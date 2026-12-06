@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T08:42:38+00:00",
+  "generatedAt": "2026-12-06T09:12:38+00:00",
   "source": "online (git ls-remote)",
   "repo": {
     "host": "https://github.com",
@@ -10,10 +10,10 @@
   },
   "refs": [
     {
-      "branch": "lab/g1d2-living-organism",
-      "sha": "a8c30cd9db9c8dfae0bbd5dad6f62c7463a76207",
-      "date": "2026-12-06T00:23:05-06:00",
-      "subject": "Handoff: G1D.2 coherence audit, gait, limb status; Resonance and habitat not built",
+      "branch": "lab/g1d3-functional-terrain",
+      "sha": "734fd2295eac6d94bebc09b3ee6ca71b1e171fda",
+      "date": "2026-12-06T03:00:28-06:00",
+      "subject": "G1D.3: functional terrain, one course, grip from verified supports",
       "remoteSha": null,
       "state": "local-only",
       "ahead": null,
@@ -21,7 +21,7 @@
       "worktree": null
     },
     {
-      "branch": "lab/g1d3-functional-terrain",
+      "branch": "lab/g1d2-living-organism",
       "sha": "a8c30cd9db9c8dfae0bbd5dad6f62c7463a76207",
       "date": "2026-12-06T00:23:05-06:00",
       "subject": "Handoff: G1D.2 coherence audit, gait, limb status; Resonance and habitat not built",
