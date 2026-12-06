@@ -448,5 +448,3 @@ h1, h2, h3, .serif, .stat, .ms-id, .bcard .t, .gate-cell .no, .pillar .pn, .bran
   .tcard, .bcard, .dcard, .specimen-plate, .lane { break-inside: avoid; }
 }
 
-/* Hosted copy: controls that need the local server are hidden. */
-.public [data-act="sync-git"] { display: none !important; }

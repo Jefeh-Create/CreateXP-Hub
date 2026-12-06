@@ -9,9 +9,10 @@ const OPTIONAL = new Set(['git']);
 export const D = { errors: [] };
 
 export async function loadAll() {
+  D.errors = [];
   const results = await Promise.all(FILES.map(async (f) => {
     try {
-      const r = await fetch(`data/${f}.json`, { cache: 'no-store' });
+      const r = await fetch(`data/${f}.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
       return [f, await r.json()];
     } catch (e) {

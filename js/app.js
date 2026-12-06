@@ -12,7 +12,8 @@ import * as record from './views/record.js';
 import * as tracker from './tracker.js';
 
 // Hosted copy (e.g. GitHub Pages): no local server, so hide the controls that need one.
-if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) document.documentElement.classList.add('public');
+const PUBLIC = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+if (PUBLIC) document.documentElement.classList.add('public');
 
 const VIEWS = { ...orient.views, ...now.views, ...git.views, ...tracker.views, ...domains.views, ...record.views };
 const ACTIONS = { ...now.actions, ...git.actions, ...tracker.actions, ...record.actions };
@@ -61,8 +62,10 @@ function renderHeader() {
   const local = refs.filter((r) => r.state === 'local-only').length;
   const building = D.builds.find((b) => b.lifecycle === 'in-progress');
   document.getElementById('syncStrip').innerHTML = `
-    <span><span class="dot ${g.generatedAt ? '' : 'warn'}"></span>${g.generatedAt ? `Git synced <b>${esc(ago(g.generatedAt))}</b>` : '<b>Git not synced</b> — run Open Command Center.cmd'}</span>
-    <button class="btn sm ghost" data-act="sync-git" title="Re-read the game repository (needs tools/serve.py)">${icon('loop')} Sync Git</button>
+    <span><span class="dot ${g.generatedAt ? '' : 'warn'}"></span>${g.generatedAt ? `${PUBLIC ? 'Updated' : 'Git synced'} <b>${esc(ago(g.generatedAt))}</b>` : '<b>Git not synced</b> — run Open Command Center.cmd'}</span>
+    ${PUBLIC
+      ? `<button class="btn sm ghost" data-act="sync-git" title="Get the newest update published from Jefeh's PC (also checks by itself every 2 minutes)">${icon('loop')} Refresh</button>`
+      : `<button class="btn sm ghost" data-act="sync-git" title="Re-read the game repository and update the public site (needs tools/serve.py)">${icon('loop')} Sync Git</button>`}
     ${refs.length ? `<span><b>${pushed}</b> branches on GitHub · <b>${local}</b> only on this PC</span>` : ''}
     ${building ? `<span>Being built: <a href="#build" data-act="open-build" data-id="${esc(building.id)}">${esc(building.name)}</a></span>` : ''}
     <span class="grow"></span><span>Today ${esc(day(localDay()))}</span>`;
@@ -107,6 +110,7 @@ const COMMON = {
   async copy(el) { toast((await copyText(el.dataset.v)) ? 'Copied' : 'Copy failed'); },
   async 'sync-git'(el) {
     if (el.disabled) return;
+    if (PUBLIC) return refreshPublic(false);
     document.querySelectorAll('[data-act="sync-git"]').forEach((b) => { b.disabled = true; });
     toast('Syncing git…', 6000);
     try {
@@ -253,6 +257,25 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ------------------------------------------------------------------ boot */
+/* Hosted copy: re-download the newest published data (Jefeh's PC publishes it). */
+let lastPublished = null;
+async function refreshPublic(quiet) {
+  document.querySelectorAll('[data-act="sync-git"]').forEach((b) => { b.disabled = true; });
+  if (!quiet) toast('Checking for updates…', 4000);
+  try {
+    await loadAll();
+    if (D.errors.length) throw new Error(D.errors[0]);
+    const at = D.git.generatedAt;
+    const changed = at !== lastPublished;
+    lastPublished = at;
+    if (!quiet) toast(at ? `Up to date. Last update from Jefeh's PC: ${ago(at)}.` : 'Up to date.', 4000);
+    if (changed || !quiet) render(true);
+  } catch (e) {
+    if (!quiet) toast(`Could not refresh (${e.message}). Try again in a minute.`, 5000);
+  }
+  document.querySelectorAll('[data-act="sync-git"]').forEach((b) => { b.disabled = false; });
+}
+
 async function boot() {
   await loadAll();
   if (D.errors.length) {
@@ -268,5 +291,9 @@ async function boot() {
   document.getElementById('palBack').addEventListener('click', (e) => { if (e.target.id === 'palBack') closePalette(); });
   document.getElementById('palClose').addEventListener('click', () => closePalette());
   render(false);
+  if (PUBLIC) {
+    lastPublished = D.git.generatedAt;
+    setInterval(() => { if (!document.hidden) refreshPublic(true); }, 2 * 60 * 1000);  // follow along live
+  }
 }
 boot();
