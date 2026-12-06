@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-06T09:12:38+00:00",
-  "source": "online (git ls-remote)",
+  "generatedAt": "2026-12-06T09:27:37+00:00",
+  "source": "local tracking refs (run with --online for GitHub's live state)",
   "repo": {
     "host": "https://github.com",
     "owner": "Jefeh-Create",
@@ -157,10 +157,10 @@
       "sha": "406532bbbb47b69fece7ca57032c49c0d09a0082",
       "date": "2026-12-03T20:59:12-06:00",
       "subject": "docs: record December 3 director handoff",
-      "remoteSha": "ef8110072180969886b6bdd5493c772aae206669",
-      "state": "remote-newer",
-      "ahead": null,
-      "behind": null,
+      "remoteSha": "0bb2c1f988e791e250602c800e00475dee7e5e59",
+      "state": "behind",
+      "ahead": 0,
+      "behind": 6,
       "worktree": null
     },
     {
