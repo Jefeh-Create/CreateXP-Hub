@@ -245,7 +245,6 @@
       "saves": "All 9 saved hunters load; files byte-identical",
       "report": "docs/reports/build_1_roots_first.md",
       "reportRef": "roots-first",
-      "launch": "underbloom-night/game3d/Play.cmd",
       "director": {
         "state": "reviewed",
         "text": "Playtested: not rejected, not unconditionally accepted. Combat 5, defense 3, challenge 7, readability 4, immersion 4, performance 8, desire 5.",
@@ -297,7 +296,6 @@
       "perf": "avg 11.9 / 99th 22.2 ms; traits 14.0 / 31.4 ms",
       "report": "docs/reports/clean_hits_2026-11-30.md",
       "reportRef": "clean-hits",
-      "launch": "underbloom-night/game3d/Play.cmd",
       "director": {
         "state": "none",
         "text": "“Nobody has played this build.”",
@@ -323,7 +321,6 @@
       "perf": "avg 12.2 / 99th 21.9 ms; traits 13.8 / 30.9 ms",
       "report": "docs/reports/known_defects.md",
       "reportRef": "clean-hits-qa",
-      "launch": "underbloom-qa/game3d/Play.cmd",
       "director": {
         "state": "partial",
         "text": "Your level-30 playtest is quoted (combat fun as a dungeon crawler; R of little use). Acceptance was never recorded; later work built on b0c53ea.",
@@ -347,7 +344,6 @@
       "tests": "434 (3D) · playtester 42/42",
       "report": "docs/reports/locomotion_prototype.md",
       "reportRef": "locomotion-prototype",
-      "launch": "underbloom-locomotion/game3d/Play.cmd",
       "director": {
         "state": "none",
         "text": "A/B playtest requested; result not in the handoff.",
@@ -371,7 +367,6 @@
       "tests": "476 (3D) · playtester 42/42",
       "report": "docs/reports/genesis_2026-12-01.md",
       "reportRef": "genesis-creature",
-      "launch": "underbloom-genesis/game3d/Play.cmd",
       "director": {
         "state": "reviewed",
         "text": "Provisionally accepted as a research prototype. Playtest 78/140 (about 5.6/10).",
@@ -396,7 +391,6 @@
       "tests": "491 (3D) · 291 (2D) · playtester 42/42",
       "report": "docs/reports/g0_2026-12-02.md",
       "reportRef": "genesis-g0-stabilization",
-      "launch": "underbloom-g0/game3d/Play.cmd",
       "director": {
         "state": "reviewed",
         "text": "Playtested; reported V-then-click going somewhere uncommanded (still open). Approved G1.",
@@ -419,7 +413,6 @@
       "tests": "530 (3D) · playtester passed · save compat 19/19",
       "report": "docs/reports/g1_2026-12-02.md",
       "reportRef": "genesis-g1-creator",
-      "launch": "underbloom-g1/game3d/Play.cmd",
       "director": {
         "state": "reviewed",
         "text": "Engineering foundations provisionally accepted. Creative side incomplete: of 41 criteria, 10 passed, 29 need refinement, 2 failed.",
@@ -443,7 +436,6 @@
       "tests": "604 · playtester passed · save compat 4/4",
       "report": "docs/reports/g1b_2026-12-02.md",
       "reportRef": "mycogenesis-g1b-laboratory",
-      "launch": "underbloom-g1b/game3d/PlayCreator.cmd",
       "director": {
         "state": "none",
         "text": "Playtest requested; D-561 later names the next candidate and “the three review findings”.",
@@ -471,7 +463,6 @@
       "tests": "613 · playtester passed · real saves match backups",
       "report": "docs/reports/g1b2_body_plans_2026-12-03.md",
       "reportRef": "mycogenesis-g1b2-body-plans",
-      "launch": "underbloom-g1b2/game3d/PlayCreator.cmd",
       "director": {
         "state": "none",
         "text": "Playtest requested.",
@@ -494,7 +485,6 @@
       "tests": "625",
       "report": "docs/reports/g1c1_living_anatomy_2026-12-03.md",
       "reportRef": "mycogenesis-g1c1-living-anatomy",
-      "launch": "underbloom-g1c1/game3d/PlayCreator.cmd",
       "director": {
         "state": "none",
         "text": "Playtest requested. Open: D-565 (should duties spend capacity?).",
@@ -519,7 +509,6 @@
       "from": "g1c1",
       "summary": "Duties never load into or save from the adventure; failed saves warn and stay up; “Save and quit” asks first; a stranded .tmp is never overwritten.",
       "tests": "636",
-      "launch": "underbloom-g1c1-savefix/game3d/PlayCreator.cmd",
       "director": {
         "state": "none",
         "text": "Nothing played by hand.",
@@ -546,7 +535,6 @@
       "tests": "656",
       "report": "docs/reports/g1c2_handles_2026-12-04.md",
       "reportRef": "auto/g1c2-night-creator-habitat",
-      "launch": "underbloom-g1c2/game3d/PlayCreator.cmd",
       "director": {
         "state": "none",
         "text": "“No human has used the handles with a real mouse” at handoff.",
@@ -615,7 +603,6 @@
       "from": "g1c2d",
       "summary": "Walk preview no longer silently hides handles; picking along the whole tendril; H (stem height) beside W.",
       "tests": "671 → 677 → 680",
-      "launch": "underbloom-g1c2-stabilize/game3d/PlayCreator.cmd",
       "director": {
         "state": "reviewed",
         "text": "Ran d703622: “alright the fixes are good get ready for next phase.” Picking “feels alot better.” “The H selector works.”",
@@ -636,7 +623,6 @@
       "from": "g1c2s",
       "summary": "Day and night lines reconciled; seated mounts; Tip offset; part category words; a Resonant root lane in the chamber (grants no ability); selector faults and the ball at the tendril root fixed.",
       "tests": "700 → 711",
-      "launch": "MycoQuest-Overnight/agent-worktrees/g1c2-night-creator-habitat/game3d/PlayCreator.cmd",
       "director": {
         "state": "reviewed",
         "text": "Dec 5 director review: 7 passes, 7 refinements, 0 failures; top refinement: replace the ball-joint look with editor-only selector overlays.",
@@ -665,7 +651,6 @@
       "summary": "Four body joints (Base, Lower, Middle, Upper), each with Bend, Swing, Twist, Length, Girth. Mesh, cap, mounts and picking all follow one axis. Save block v8; the adventure strips it.",
       "tests": "733",
       "perf": "avg 16.8 → 14.0 ms, 99th 47.7 → 33.2 ms (one noisy run each; 20 ms goal missed both times); a shaped-body pick ≈ 8–9 ms",
-      "launch": "MycoQuest-Overnight/agent-worktrees/g1c3-growth-axis/game3d/PlayCreator.cmd",
       "director": {
         "state": "pending",
         "text": "Director-authorised. No playtest record in the repository.",
@@ -702,7 +687,6 @@
       "from": "g1c3",
       "summary": "P0 only: a tendril's root flare (was 1.9×) and mount foot (1.7×) now stay within 1.3× — no more ball joint. P1–P5 not started in this build.",
       "tests": "734",
-      "launch": "(no worktree — underbloom-g1d1 now holds G1D.2)",
       "director": {
         "state": "pending",
         "text": "Waiting for Codex review and your playtest. Is 1.3× too thin or abrupt? That is the first thing to judge.",
@@ -730,7 +714,6 @@
       "from": "g1d1",
       "summary": "Walking limbs now change how a creature moves in the chamber (stride → speed, planted limbs → grip; floored so no layout traps you). One status for what a limb is doing (assigned vs operating vs available). A dash during the lash wind-up does no damage and leaves no lash.",
       "tests": "747 passed, 0 failed (local check log, 00:01 Dec 6)",
-      "launch": "Undergrowth.RPG/underbloom-g1d1/game3d/PlayCreator.cmd",
       "director": {
         "state": "pending",
         "text": "In progress — no handoff entry or report yet. Its authorisation is not recorded in the files read.",
