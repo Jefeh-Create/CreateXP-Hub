@@ -1,0 +1,229 @@
+{
+  "project": "MycoQuest.UnderGrowth",
+  "workspace": "Playtest Command Center",
+  "tagline": "Discover life · understand life · evolve life · restore the fungal realm",
+  "premise": "Not a human hero in a mushroom hat, but a living fungal organism waking in a vast, scarred ecological world. Every tendril, cap, gill and rhizomorph is living anatomy; you digest what you fell; restoring a severed realm visibly heals the web around you.",
+  "repo": {
+    "host": "https://github.com",
+    "owner": "Jefeh-Create",
+    "name": "Mycoquest.Undergrowth",
+    "private": true,
+    "note": "Private repository. Links open for collaborators signed in to GitHub; anyone else sees a 404. Branches that exist only on this PC have no GitHub page until pushed.",
+    "registryBranch": "auto/g1c2-night-creator-habitat",
+    "registryPath": "docs/bible/decision_registry.md"
+  },
+  "separation": "Separate playtest workspace. Not the MycoQuest.UnderGrowth coordination hub (Living Research Bible) and not the Creature Evolution & Combat Design workspace.",
+  "epistemic": {
+    "approved": {
+      "label": "Approved",
+      "cls": "approved",
+      "glyph": "●",
+      "def": "The director approved it: registry [A], or confirmed by you in this workspace."
+    },
+    "baseline": {
+      "label": "Working baseline",
+      "cls": "baseline",
+      "glyph": "■",
+      "def": "In the game today. Changeable; not approved as final."
+    },
+    "proposed": {
+      "label": "Proposed",
+      "cls": "proposed",
+      "glyph": "◈",
+      "def": "An idea or plan. Never permission to build."
+    },
+    "open": {
+      "label": "Open question",
+      "cls": "open",
+      "glyph": "?",
+      "def": "Needs the director, or a rule that is not settled."
+    },
+    "historical": {
+      "label": "Historical / unverified snapshot",
+      "cls": "historical",
+      "glyph": "◌",
+      "def": "An older build, a superseded record, or a claim this workspace could not verify in the repository."
+    }
+  },
+  "lifecycle": {
+    "in-progress": {
+      "label": "Being built now",
+      "rank": 0,
+      "cls": "live"
+    },
+    "awaiting-playtest": {
+      "label": "Built · awaiting your playtest",
+      "rank": 1,
+      "cls": "await"
+    },
+    "awaiting-review": {
+      "label": "Built · awaiting Codex review",
+      "rank": 2,
+      "cls": "await"
+    },
+    "reviewed": {
+      "label": "Director reviewed",
+      "rank": 3,
+      "cls": "done"
+    },
+    "superseded": {
+      "label": "Superseded",
+      "rank": 4,
+      "cls": "past"
+    },
+    "historical": {
+      "label": "Historical",
+      "rank": 5,
+      "cls": "past"
+    }
+  },
+  "eras": [
+    {
+      "id": "grove2d",
+      "name": "The Grove (2D)",
+      "span": "Nov 22 – 26",
+      "note": "The original 2D slice on main. Paused by ADR 0007.",
+      "short": "2D"
+    },
+    {
+      "id": "hunt3d",
+      "name": "The Hunt — first 3D builds",
+      "span": "Nov 27 – 28",
+      "note": "Built largely overnight from Claude's picks; self-reviewed, mostly not played by a person.",
+      "short": "The Hunt"
+    },
+    {
+      "id": "first12",
+      "name": "The First Twelve",
+      "span": "Nov 29 – 30",
+      "note": "Assessment, Roots First, Stage A, Clean Hits and its QA.",
+      "short": "First Twelve"
+    },
+    {
+      "id": "genesis",
+      "name": "Genesis: First Awakening",
+      "span": "Dec 1 – 2",
+      "note": "Creature creator becomes the priority (D-518). Locomotion, Genesis V0.1, G0, G1.",
+      "short": "Genesis"
+    },
+    {
+      "id": "mycogenesis",
+      "name": "Project MycoGenesis — the Laboratory",
+      "span": "Dec 2 – now",
+      "note": "Creature creation is the flagship (D-546). G1B → G1D, all in the laboratory.",
+      "short": "MycoGenesis"
+    }
+  ],
+  "constraints": [
+    [
+      "Godot",
+      "The game is Godot 4 (3D, game3d/). Nothing here proposes another engine."
+    ],
+    [
+      "Scalable, professional architecture",
+      "Modular, data-driven, additive versioned saves, profiled before and after, no speculative abstractions (D-193, D-529)."
+    ],
+    [
+      "Fungal biology is the primary identity",
+      "A fungal action RPG, not an action RPG decorated with mushrooms (D-194, D-007)."
+    ],
+    [
+      "Adaptation without forcing evolution",
+      "Physical evolution is encouraged and never mandatory (D-526)."
+    ],
+    [
+      "Capabilities independent of silhouette",
+      "Keep a beloved morphology indefinitely and still progress (D-527). Looks-only parts grant nothing."
+    ],
+    [
+      "Meaningful gameplay over feature bloat",
+      "Every system must matter and be visible (D-006). Unrelated expansion stays deferred (D-557)."
+    ],
+    [
+      "Strong single-player core",
+      "Saves protected; the laboratory never writes adventure saves (D-558)."
+    ],
+    [
+      "Discovery over checklists",
+      "Curiosity and experimentation drive progression — no chores, grind or predatory mechanics (D-003, D-010)."
+    ],
+    [
+      "No self-approval",
+      "Nothing is approved, accepted, validated or personally playtested unless you mark it here. Source-recorded approvals are labelled with their source."
+    ]
+  ],
+  "roles": [
+    {
+      "id": "director",
+      "name": "Director — Jefeh",
+      "lane": "Authority",
+      "text": "Creative vision, final decisions, hands-on playtesting. Only the director approves, accepts, merges or marks something personally playtested.",
+      "basis": "D-009, D-196"
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "lane": "Builder",
+      "text": "Primary implementation: Godot architecture, code, tests, benchmarks, build reports and handoffs. Commits and pushes when told; never merges without authorisation.",
+      "basis": "D-196"
+    },
+    {
+      "id": "gpt",
+      "name": "GPT / Codex",
+      "lane": "Reviewer",
+      "text": "Independent review of pushed snapshots (read-only), systems critique and design partnership. Codex reviews have driven fixes on G1C.1, G1C.2 and G1C.3.",
+      "basis": "D-196; handoffs Dec 2–5"
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "lane": "Research",
+      "text": "Independent research and creative exploration: fungal biology, comparative design, testable proposals. Research and design only — no code edits or roadmap changes.",
+      "basis": "gemini-research-lane branch"
+    }
+  ],
+  "identity": [
+    [
+      "The premise",
+      "approved",
+      "A sentient fungal creature explores a 3D fungal universe inside the real world: descending, digesting remains, evolving its organism, and reconnecting blighted lands into the web.",
+      "D-001, D-400"
+    ],
+    [
+      "Biology first",
+      "approved",
+      "Real fungal behaviour anchors the game: turgor pressure, rhizomorphic traction, hyphal growth, symbiosis, decomposition. Fantasy freedom sits on top; inspiration is adapted, never copied.",
+      "D-007, D-194"
+    ],
+    [
+      "Mycelial Resonance makes it extraordinary",
+      "approved",
+      "Resonance may later extend biological structures into extraordinary capabilities. Approved as direction only — nothing is implemented; the lab shows it as “offered, not running”.",
+      "D-554 (direction)"
+    ],
+    [
+      "Keep the body you love",
+      "approved",
+      "A player may keep a beloved morphology indefinitely and still progress meaningfully. Evolution is encouraged, never mandatory.",
+      "D-526, D-527"
+    ],
+    [
+      "Creation is the flagship",
+      "approved",
+      "The creature creator is the primary biological development platform; one shared biological engine drives creation, testing and adventure.",
+      "D-546, D-547, D-548"
+    ],
+    [
+      "Restoration changes the world",
+      "approved",
+      "Restored land stays restored. Local hearts and kingdom-level web restoration are distinct layers.",
+      "D-005, D-153, D-524"
+    ],
+    [
+      "Discovery over checklists",
+      "approved",
+      "Systems are meaningful, visible and discoverable by playing — no chores, grind or predatory mechanics.",
+      "D-006, D-003, D-010"
+    ]
+  ]
+}

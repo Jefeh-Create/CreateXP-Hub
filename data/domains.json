@@ -1,0 +1,30 @@
+{
+  "_doc": "Domain pages. 'systems' and 'dec' are ids joined from systems.json and decisions.json; tests and observations are joined by their 'd'/'domain' field.",
+  "order": ["anatomy", "morphology", "locomotion", "combat", "editor", "save"],
+  "domains": {
+    "anatomy": { "name": "Fungal Anatomy", "glyph": "anatomy",
+      "intro": "Every ability should read as a body part of a fungus, not a held weapon. Bracket Fists are the benchmark (D-404); in the laboratory, the lash now comes from your own limb.",
+      "systems": ["sys-anatomy", "sys-traits"], "dec": ["D-404", "D-537", "D-559", "D-564", "AW-ARCH", "AW-SPHERE"],
+      "lens": ["Fungal biology is the primary identity.", "Looks-only parts grant nothing; capability comes from duties and anatomy tags."] },
+    "morphology": { "name": "Morphology", "glyph": "morphology",
+      "intro": "Morphology is both looks and function (D-171), organic and not humanoid (D-172). The laboratory now sculpts one continuous body along a Growth Axis.",
+      "systems": ["sys-morph", "sys-capacity"], "dec": ["D-171", "D-526", "D-527", "D-541", "D-562", "AW-SPINE"],
+      "lens": ["Keep a beloved body forever and still progress (D-527).", "Statistics never come from silhouette sliders (D-562 asks whether looks and numbers should separate further)."] },
+    "locomotion": { "name": "Locomotion", "glyph": "locomotion",
+      "intro": "Movement expresses anatomy (D-406). G1D.2 is the first build where the limbs you attach change how the creature moves — in the chamber only.",
+      "systems": ["sys-anatomy", "sys-descent"], "dec": ["D-110", "D-181", "D-406", "D-513", "D-565"],
+      "lens": ["No layout may trap a creature — gait is floored.", "Dodge-to-sprint stays (D-110)."] },
+    "combat": { "name": "Combat", "glyph": "combat",
+      "intro": "A fungal action RPG, not an action RPG decorated with mushrooms (D-194). Full combat redesign waits for G2; the lab proves one lash from custom anatomy.",
+      "systems": ["sys-combat", "sys-defense", "sys-companions"], "dec": ["D-121", "D-405", "D-533", "D-542", "D-553", "D-521"],
+      "lens": ["Meaningful gameplay over feature bloat.", "Defense is frozen, not settled."] },
+    "editor": { "name": "Editor Behaviour", "glyph": "editor",
+      "intro": "The Creature Creation Laboratory is the flagship (D-546): part workshop, handles, picking, undo, and a chamber that runs the real Hero.",
+      "systems": ["sys-lab"], "dec": ["D-546", "D-549", "D-560", "D-566", "D-567", "AW-ARCH"],
+      "lens": ["One drag = one undo step; cancel never adds one.", "Preview-only aids must never reach a saved creature."] },
+    "save": { "name": "Save Integrity", "glyph": "save",
+      "intro": "Existing saves are preserved (D-008). The laboratory has its own library and never writes adventure saves (D-558). Every new save field is additive with a neutral default.",
+      "systems": ["sys-saves", "sys-tools"], "dec": ["D-008", "D-193", "D-541", "D-558", "BLK-ATOM", "BLK-MERGE"],
+      "lens": ["Nothing may ever cost you a hunter or a creation.", "save_compat.gd was skipped on most lab builds — your reload checks matter."] }
+  }
+}

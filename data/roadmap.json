@@ -1,0 +1,106 @@
+{
+  "_doc": "Release progression. Item 'state' is what Claude's reports say was built (built | partial | not-started | deferred | blocked). Completion % is computed from these states; it is never typed in. Director verification is a separate checkbox you tick in the app (stored in your browser). Milestone status follows docs/plan/genesis_first_awakening.md.",
+  "stateWeights": { "built": 1, "partial": 0.5, "not-started": 0, "blocked": 0, "deferred": null },
+  "tracks": [
+    {
+      "id": "genesis", "name": "Genesis: First Awakening", "epi": "approved", "decision": "D-517",
+      "note": "The current milestone — about 45–60 minutes of representative play. Stages from docs/plan/genesis_first_awakening.md.",
+      "milestones": [
+        { "id": "G0", "name": "Assessment & stabilisation", "status": "done", "decision": "D-530", "builds": ["g0"],
+          "playtest": "Your G0 playtest surfaced the V-then-click defect (D-542, still open).",
+          "items": [
+            { "id": "G0.1", "t": "Real Git baseline; reconcile morphology and capacity architecture", "state": "built", "builds": ["g0"] },
+            { "id": "G0.2", "t": "Fix input agency: stale swing for an abandoned pursuit", "state": "built", "builds": ["g0"] },
+            { "id": "G0.3", "t": "Back up before the first write over an older hunter", "state": "built", "builds": ["g0"] },
+            { "id": "G0.4", "t": "Regression and performance baselines; G1 proposal", "state": "built", "builds": ["g0"] }
+          ] },
+        { "id": "G1", "name": "Functional Creature Creator → MycoGenesis Laboratory", "status": "active", "decision": "D-534, D-545", "builds": ["g1", "g1b", "g1b2", "g1c1", "g1c1s", "g1c2", "g1c2d", "g1c2n", "g1c2s", "g1c2h", "g1c3", "g1d1", "g1d2"],
+          "playtest": "G1: 10 of 41 criteria passed, 29 need refinement, 2 failed (D-544). Dec 5: “the fixes are good”, picking “feels alot better”, “the H selector works”.",
+          "depends": ["G0"],
+          "items": [
+            { "id": "G1.1", "t": "Unified morphology, capacity ledger, organ contract", "state": "built", "builds": ["g1"] },
+            { "id": "G1.2", "t": "Three derived properties; Bracket cap as fourth family", "state": "built", "builds": ["g1"] },
+            { "id": "G1.3", "t": "Laboratory with its own library and testing chamber", "state": "built", "builds": ["g1b"] },
+            { "id": "G1.4", "t": "Body plans: radial crawler, upright, quadruped", "state": "built", "builds": ["g1b2"] },
+            { "id": "G1.5", "t": "Walk/strike duties; a lash from your own limb", "state": "built", "builds": ["g1c1", "g1c1s"] },
+            { "id": "G1.6", "t": "Limb handles: tip, bend, joint B/S/T, belly W, height H", "state": "built", "builds": ["g1c2", "g1c2d", "g1c2s"] },
+            { "id": "G1.7", "t": "Picking along the whole limb", "state": "built", "builds": ["g1c2s", "g1c2h"] },
+            { "id": "G1.8", "t": "Parts visibly seated in the body", "state": "partial", "builds": ["g1c2h", "g1d1"], "note": "Plates and anchor roots still seat on a sphere." },
+            { "id": "G1.9", "t": "Growth Axis body sculpting", "state": "built", "builds": ["g1c3"] },
+            { "id": "G1.10", "t": "Walking limbs change movement", "state": "partial", "builds": ["g1d2"], "note": "Lab chamber only; in progress." },
+            { "id": "G1.11", "t": "Spore-like draggable spine and back ridges", "state": "not-started", "note": "You asked for both; not authorised yet." },
+            { "id": "G1.12", "t": "Part categories and origins (fungal, digested, fantasy)", "state": "not-started", "note": "Claude's proposal; awaiting you." },
+            { "id": "G1.13", "t": "First looks-only sensory part (antenna)", "state": "not-started" },
+            { "id": "G1.14", "t": "Mycelial Resonance as a running capability", "state": "deferred", "note": "D-554: direction only." }
+          ] },
+        { "id": "G2", "name": "Biological Action Library", "status": "next", "decision": "D-553", "depends": ["G1"],
+          "items": [
+            { "id": "G2.1", "t": "Bracket Fists keep their identity", "state": "not-started" },
+            { "id": "G2.2", "t": "Whips respond to direction", "state": "not-started" },
+            { "id": "G2.3", "t": "One shared entanglement family", "state": "not-started" },
+            { "id": "G2.4", "t": "One readable spore discharge from a real organ", "state": "not-started", "note": "Design exists: docs/plan/biological_discharge_library.md" },
+            { "id": "G2.5", "t": "Locomotion refinement", "state": "partial", "builds": ["loco", "g1d2"] },
+            { "id": "G2.6", "t": "B3 and B4 re-read against the capability architecture", "state": "not-started" }
+          ] },
+        { "id": "G3", "name": "The Living Creature", "status": "planned", "depends": ["G2"], "decision": "D-523",
+          "items": [
+            { "id": "G3.1", "t": "One integrated biological resource design (Pip, metabolism, decomposition, equipment)", "state": "blocked", "note": "Design before implementation (D-523)." },
+            { "id": "G3.2", "t": "Loop: explore, encounter, decompose, absorb, discover, develop", "state": "not-started" }
+          ] },
+        { "id": "G4", "name": "The Living World", "status": "planned", "depends": ["G3"],
+          "items": [
+            { "id": "G4.1", "t": "One two-way symbiotic relationship", "state": "not-started", "note": "D-522" },
+            { "id": "G4.2", "t": "A small, distinct enemy roster and one memorable boss", "state": "not-started" },
+            { "id": "G4.3", "t": "Restoration hierarchy: hearts vs kingdom web", "state": "not-started", "note": "D-524" },
+            { "id": "G4.4", "t": "Skill Web meaningful across morphologies", "state": "not-started", "note": "D-525" },
+            { "id": "G4.5", "t": "Defense towers", "state": "deferred", "note": "Frozen pending Living Defense design (D-521)." }
+          ] },
+        { "id": "G5", "name": "First Awakening vertical slice", "status": "planned", "depends": ["G4"],
+          "items": [ { "id": "G5.1", "t": "Integrate, with representative visuals and essential sound", "state": "not-started" } ] },
+        { "id": "G6", "name": "Independent playtest", "status": "planned", "depends": ["G5"],
+          "items": [ { "id": "G6.1", "t": "Independent playtest after you accept the slice", "state": "not-started" } ] }
+      ]
+    },
+    {
+      "id": "first12", "name": "The First Twelve (broader scope)", "epi": "historical", "decision": "D-517",
+      "note": "Kept as broader scope by D-517; its build order is no longer the active sequence.",
+      "milestones": [
+        { "id": "F1", "name": "Roots First", "status": "done", "builds": ["rf"], "items": [ { "id": "F1.1", "t": "Mushrooms keep pace; Morel Kingdom named; Old Morel speaks", "state": "built", "builds": ["rf"] } ] },
+        { "id": "FA", "name": "Stage A", "status": "done", "builds": ["sa"], "items": [ { "id": "FA.1", "t": "Assessment, registry, gate, testing corrections", "state": "built", "builds": ["sa"] } ] },
+        { "id": "F2", "name": "Clean Hits (B1, B2)", "status": "done", "builds": ["ch1", "ch2"], "items": [
+          { "id": "F2.1", "t": "B1 damage identity", "state": "built", "builds": ["ch1"] },
+          { "id": "F2.2", "t": "B2 buffering and dash cancelling", "state": "built", "builds": ["ch1"] },
+          { "id": "F2.3", "t": "B3 role scaling, B4", "state": "deferred", "note": "Re-read in G2." } ] },
+        { "id": "F3", "name": "Living Defense", "status": "planned", "items": [ { "id": "F3.1", "t": "Colonies that link", "state": "deferred", "note": "D-521 frozen." } ] },
+        { "id": "F4", "name": "Rot and Reward / Depths", "status": "planned", "items": [
+          { "id": "F4.1", "t": "Decomposition loot", "state": "blocked", "note": "D-523 resource design first." },
+          { "id": "F4.2", "t": "Floor ledger: persistent depths + fresh expeditions", "state": "not-started", "note": "Design approved (D-151); D-157a open." } ] },
+        { "id": "F5", "name": "Homecoming / Knowing", "status": "planned", "items": [
+          { "id": "F5.1", "t": "Layered tooltips", "state": "not-started", "note": "D-157 approved." },
+          { "id": "F5.2", "t": "Essential sound", "state": "not-started", "note": "D-159 approved." } ] }
+      ]
+    }
+  ],
+  "gate": {
+    "_doc": "Core Mechanics Quality Gate (D-413). Statuses as written in docs/plan/core_mechanics_gate.md — last updated in the repo on 2026-11-30; laboratory work since then has not been re-scored there.",
+    "asOf": "2026-11-30",
+    "criteria": [
+      [1, "Abilities visibly come from fungal anatomy", "Needs refinement", "C"],
+      [2, "Ranged attacks use distinct biological discharge", "Needs refinement", "C"],
+      [3, "Three locomotion profiles feel different", "Not implemented", "C"],
+      [4, "One damage and effects pipeline for all", "Needs refinement", "B"],
+      [5, "Types, resistances, afflictions with counters", "Needs refinement", "B, D"],
+      [6, "Digestion and metabolism give sustainable recovery", "Not implemented", "D"],
+      [7, "No unrecoverable injuries or afflictions", "Implemented, unverified", "D"],
+      [8, "Pip offers biological strategic choices", "Not implemented", "D"],
+      [9, "Companions give two-way interactions", "Needs refinement", "E"],
+      [10, "Cultivation: positioning, targeting, upgrades, synergy", "Needs refinement", "E"],
+      [11, "Wave defense needs decisions and involvement", "Needs refinement", "E"],
+      [12, "Hearts encourage discovery", "Not implemented", "F"],
+      [13, "Bosses reflect organism identity", "Needs refinement", "F"],
+      [14, "Several viable builds clear the tested floors", "Implemented, unverified", "G"],
+      [15, "Save compatibility, regression, performance", "Needs refinement", "every stage"],
+      [16, "Definitions, bibles and code agree", "Needs refinement", "B onwards"]
+    ]
+  }
+}

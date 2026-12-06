@@ -1,0 +1,28 @@
+{
+  "_doc": "Suggested next handoffs derived from the latest handoff entries. 'cond' is a decision id: the item is shown as waiting until that decision is Confirmed on your board.",
+  "lanes": [
+    ["director", "You", "dir"],
+    ["claude", "Claude Code", "claude"],
+    ["gpt", "GPT / Codex", "gpt"],
+    ["gemini", "Gemini · research only", "gemini"]
+  ],
+  "items": [
+    { "to": "director", "t": "Play G1D.2 with the Director Checklist", "d": "It contains G1D.1's root fix and G1C.3's Growth Axis, so one session covers all three. Save as new.", "link": "checklist" },
+    { "to": "director", "t": "Judge the tendril root and the Growth Axis", "d": "Answer AW-G1D1 and AW-G1C3 on the board.", "link": "decisions" },
+    { "to": "director", "t": "Decide on pushing the lab branches", "d": "Codex cannot review work that exists only on this PC (AW-PUSH).", "link": "branches" },
+    { "to": "director", "t": "Spine and part architecture", "d": "AW-SPINE and AW-ARCH unlock the next sculpting slice.", "link": "decisions" },
+
+    { "to": "claude", "t": "Write the G1D.2 handoff entry and report", "d": "Commits exist (b56fa21, 04f51c6); no handoff yet. Include what was authorised and what was not run.", "cond": "" },
+    { "to": "claude", "t": "Run what was skipped", "d": "tools/save_compat.gd, --perf and balance.gd on the lab line; a screenshot of the narrowed root.", "cond": "" },
+    { "to": "claude", "t": "Push lab branches for review", "d": "Only after your yes.", "cond": "AW-PUSH" },
+    { "to": "claude", "t": "Spine slice (Spore-like) and back ridges", "d": "Only after authorisation.", "cond": "AW-SPINE" },
+
+    { "to": "gpt", "t": "Review G1C.3 → G1D.2 read-only", "d": "body/morphology_state.gd, body/growth_axis.gd, morphology_validator axis_problems, lab/limb_handles.gd, LivingAnatomy.gait/status.", "cond": "AW-PUSH" },
+    { "to": "gpt", "t": "Critique D-565 now that gait changes movement", "d": "Should limbs spend capacity? Should gait ever reach adventure numbers?", "cond": "" },
+
+    { "to": "gemini", "t": "Rhizomorphic anchoring and turgor-driven gait", "d": "Real mechanisms behind stride and grip, to sanity-check G1D.2's model. Testable proposals only.", "cond": "" },
+    { "to": "gemini", "t": "Sensory and digested anatomy", "d": "Fungal and fantasy sensing (antennae, eyes, bark, antlers from digested creatures) with an origin label for each.", "cond": "" },
+    { "to": "gemini", "t": "Biological discharge: preparation → release → dispersal → recovery", "d": "For G2's one readable spore discharge (docs/plan/biological_discharge_library.md).", "cond": "" },
+    { "to": "gemini", "t": "Reminder: research and design only", "d": "No code edits, no roadmap changes; proposals return to the director.", "cond": "" }
+  ]
+}

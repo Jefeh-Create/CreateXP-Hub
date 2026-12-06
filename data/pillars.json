@@ -1,0 +1,31 @@
+{
+  "_doc": "Five research pillars from the director's notebook, joined to what the repository actually holds. 'docs' are repo paths (linked on GitHub).",
+  "pillars": [
+    { "n": 1, "name": "Functional Fungal Anatomy Library", "epi": "proposed", "domain": "anatomy",
+      "sum": "Shared biological logic across playable creatures, wild organisms, bosses, companions and cultivated growths — each entry pairs form, function, trade-off and a way to discover it.",
+      "today": "Parts are data with stable ids, roles, anchors, duties and anatomy tags (D-537, D-559). The library is designed but only the Hyphal Tendril, Bracket Plate and body plans are playable in the lab.",
+      "next": "Part categories and origins (fungal, digested, fantasy) — Claude's proposal, awaiting you.",
+      "docs": ["docs/plan/anatomy_library_design.md"], "dec": ["D-537", "D-549", "D-559", "D-404", "AW-ARCH"] },
+    { "n": 2, "name": "Locomotion, MycoGenesis & Living Body", "epi": "approved", "domain": "locomotion",
+      "sum": "Rhizomorphic anchoring and release, turgor-driven movement and flexible appendages, with procedural Godot animation — no copied vertebrate muscles, no Spore clone, and morphology free of capability penalties.",
+      "today": "Locomotion Prototype 1 (rhizomorph pull); Growth Axis sculpting (G1C.3); walking limbs now change stride and grip in the chamber (G1D.2, in progress).",
+      "next": "Spore-like spine; leg animation (defect 35); whether gait should change adventure numbers (D-565).",
+      "docs": ["docs/reports/locomotion_prototype.md"], "dec": ["D-181", "D-406", "D-526", "D-527", "D-565", "AW-SPINE"] },
+    { "n": 3, "name": "Decompose → Assimilate → Express", "epi": "approved", "domain": "morphology",
+      "sum": "Decomposition and living exchange gather biological material; traits then express differently on different bodies (e.g. elasticity as a hop on a puffball vs landing recovery on a quadruped) instead of generic loot.",
+      "today": "Discover → assimilate → express exists for organs in G1 (V and the creator express only what was assimilated; rest is not forgetting). Decomposition as loot is approved but not built.",
+      "next": "One integrated biological resource design first (D-523, blocked).",
+      "docs": ["docs/plan/g1_functional_creature_creator_proposal.md"], "dec": ["D-130", "D-523", "D-540", "D-551", "BLK-RES"] },
+    { "n": 4, "name": "Biological Discharge & Combat Foundations", "epi": "approved", "domain": "combat",
+      "sum": "Ranged and melee actions grounded in readable preparation, release, dispersal and recovery, with unified damage and effect rules, scaling and affliction counters. Defense mechanics are not treated as settled.",
+      "today": "B1/B2 combat rules; a lash from your own limb; clean lash cancel (G1D.2). Spore Pods still fire a flying ball. Towers frozen (D-521).",
+      "next": "G2 Biological Action Library: one readable spore discharge from a real organ.",
+      "docs": ["docs/plan/biological_discharge_library.md"], "dec": ["D-555", "D-553", "D-121", "D-405", "D-521"] },
+    { "n": 5, "name": "Living Codex & First Playable Route", "epi": "historical", "domain": "editor",
+      "sum": "Observation, experimentation and restoration become a personal memory network, paired with a readable route that teaches movement through terrain, creature cues and visible restoration.",
+      "today": "A codex exists; layered tooltips (D-157) and the Mycopedia (D-158) do not. The route below is in your notebook and the Living Bible, not in the repository.",
+      "next": "Confirm the route before anything is built around it.",
+      "route": ["Morel Nursery", "Broken Crossing", "Severed Node"], "routeNotes": ["Movement through terrain", "Creature cues and obstacles", "Visible restoration"],
+      "docs": [], "dec": ["D-157", "D-158", "D-524", "Q-ROUTE"] }
+  ]
+}

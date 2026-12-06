@@ -1,0 +1,26 @@
+{
+  "_doc": "Studio chronology, oldest first. 'build' links a build card; 'sha' a commit; 'decision' a registry id. 'k' is the epistemic tag that colours the marker. Your own actions are appended in the app (Your record).",
+  "events": [
+    { "d": "2026-11-22", "k": "historical", "kind": "build", "t": "The Grove begins (2D)", "b": "Be the Mushroom through The Grove, step by step, each played by the owner. Still the tip of main.", "build": "grove" },
+    { "d": "2026-11-27", "k": "approved", "kind": "decision", "t": "ADR 0007: the 3D game becomes the active road", "b": "Never pixel art; non-predatory purchases; restored land stays restored.", "decision": "D-001" },
+    { "d": "2026-11-27", "k": "historical", "kind": "build", "t": "The Hunt — first 3D builds, mostly overnight", "b": "The Defense, Evolution 1–2, Body and Forms, Living Network. Self-reviewed; not played by a person.", "build": "evo1" },
+    { "d": "2026-11-28", "k": "historical", "kind": "build", "t": "Foundations → Teeth and Treasure → Hidden Villages", "b": "Life cycle, wild foes, loot and town; your Nov 28 playtest shapes ailments and treasure; the mycelial map and three wild lands.", "build": "hv" },
+    { "d": "2026-11-29", "k": "proposed", "kind": "plan", "t": "“The First Twelve” assessment and decision registry", "b": "Claude's findings against the code and an eight-build sequence. No game code changed.", "sha": "cae0113" },
+    { "d": "2026-11-29", "k": "historical", "kind": "build", "t": "Build 1 — Roots First", "b": "Mushrooms keep pace with depth; Morel Kingdom named; Old Morel speaks. 330 tests.", "build": "rf" },
+    { "d": "2026-11-29", "k": "approved", "kind": "playtest", "t": "You playtest Build 1", "b": "Combat 5, defense 3, challenge 7, readability 4, immersion 4, performance 8, desire 5. Not rejected, not unconditionally accepted.", "decision": "D-198" },
+    { "d": "2026-11-29", "k": "approved", "kind": "decision", "t": "Directive: restore the mycelial universe; Stage A only", "b": "Biological combat identity, one rule set, locomotion prototypes, the 16-criterion quality gate.", "decision": "D-413" },
+    { "d": "2026-11-30", "k": "historical", "kind": "build", "t": "Clean Hits, then its overnight QA", "b": "B1 damage identity, B2 buffering. QA corrects a false-pass playtester and shows D-505 is not atomic. Acceptance never recorded.", "build": "ch2" },
+    { "d": "2026-12-01", "k": "historical", "kind": "build", "t": "Locomotion Prototype 1 → Project Genesis V0.1", "b": "Rhizomorph pull; a creature creator where anatomy changes play; the hyphal lash.", "build": "genesis" },
+    { "d": "2026-12-01", "k": "approved", "kind": "decision", "t": "The creature creator becomes the priority", "b": "Genesis accepted as a research prototype (78/140). Towers frozen. Keep a beloved body forever.", "decision": "D-518" },
+    { "d": "2026-12-02", "k": "historical", "kind": "build", "t": "G0 stabilisation → G1 Functional Creature Creator", "b": "Input agency fixed; morphology, capacity ledger and organ contract unified. 530 tests.", "build": "g1" },
+    { "d": "2026-12-02", "k": "approved", "kind": "playtest", "t": "You playtest G1", "b": "Foundations provisionally accepted. Creative side: 10 of 41 passed, 29 refine, 2 failed.", "decision": "D-544" },
+    { "d": "2026-12-02", "k": "approved", "kind": "decision", "t": "Project MycoGenesis: creation is the flagship", "b": "G1B Creature Creation Laboratory authorised; one shared biological engine.", "decision": "D-546" },
+    { "d": "2026-12-03", "k": "historical", "kind": "build", "t": "G1B.2 body plans → G1C.1 living anatomy", "b": "Radial crawler, upright, quadruped; walk and strike duties; GPT review: “fix first” → three rounds of save fixes.", "build": "g1c1" },
+    { "d": "2026-12-04", "k": "historical", "kind": "build", "t": "G1C.2 handles — and a day line and a night line", "b": "Tip and bend handles, then joints and belly (day) and reach and stance (night), each fixed after Codex review.", "build": "g1c2" },
+    { "d": "2026-12-05", "k": "approved", "kind": "playtest", "t": "You: “the fixes are good”, picking “feels alot better”, “the H selector works”", "b": "And new direction: freer placement, visible joints, part categories, a vertical body control, a Spore-like spine, sensory and fantasy anatomy.", "build": "g1c2s" },
+    { "d": "2026-12-05", "k": "historical", "kind": "build", "t": "G1C.2 stabilisation and the Resonant habitat", "b": "Day and night lines reconciled; seated mounts; part words; a root lane and pulse. Last build pushed to GitHub.", "build": "g1c2h" },
+    { "d": "2026-12-05", "k": "historical", "kind": "playtest", "t": "Dec 5 director review: 7 passes, 7 refinements, 0 failures", "b": "Recorded in the Living Research Bible, not in the repository.", "build": "g1c2h" },
+    { "d": "2026-12-05", "k": "open", "kind": "build", "t": "G1C.3 Growth Axis → G1D.1 tendril root", "b": "Four body joints sculpt one continuous body; the ball at the tendril root is gone. Both local only, awaiting your playtest.", "build": "g1c3" },
+    { "d": "2026-12-06", "k": "open", "kind": "build", "t": "G1D.2 Living Organism — being built now", "b": "Walking limbs change movement in the chamber; one status per limb; a clean lash cancel. 747 checks pass.", "build": "g1d2", "now": true }
+  ]
+}

@@ -1,0 +1,746 @@
+{
+  "_doc": "Curated build ledger, oldest first. Branch heads, push state and worktree paths are joined at runtime from git.json (tools/sync_git.py). 'from' is the build this one grew from (verified with git merge-base). Director lines quote the registry or handoff; they are not new approvals.",
+  "current": "g1d2",
+  "builds": [
+    {
+      "id": "grove",
+      "name": "The Grove (2D slice)",
+      "era": "grove2d",
+      "date": "2026-11-26",
+      "branch": "main",
+      "sha": "e3b4d15",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "summary": "The original 2D slice: Be the Mushroom, The Grove, shrine fight, full graybox map, title and settings. Still the tip of main — nothing from the 3D line has been merged.",
+      "tests": "—",
+      "director": {
+        "state": "played",
+        "text": "Steps 2–15a each played by the owner (“feels good”).",
+        "source": "docs/roadmap.md (2D)"
+      },
+      "short": "2D Grove"
+    },
+    {
+      "id": "defense",
+      "name": "The Defense, 2",
+      "era": "hunt3d",
+      "date": "2026-11-27",
+      "branch": "3d-descent",
+      "sha": "79d6f11",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": null,
+      "summary": "First 3D descent: random floors, stairs, boss defense every 5th floor, Hearthcap town, Puffball Mortar and Lantern Sentinel.",
+      "tests": "166",
+      "perf": "99th 16–18 ms (40 foes, 6 growths)",
+      "director": {
+        "state": "none",
+        "text": "By a person: nothing from that night.",
+        "source": "handoff"
+      },
+      "short": "Defense 2"
+    },
+    {
+      "id": "evo1",
+      "name": "Evolution, 1",
+      "era": "hunt3d",
+      "date": "2026-11-27",
+      "branch": "evolution-a",
+      "sha": "9aefb98",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "defense",
+      "summary": "Eat what falls near you; five traits sprout. Old Morel asks you to restore the Morel Kingdom.",
+      "tests": "194",
+      "director": {
+        "state": "none",
+        "text": "Self-review only.",
+        "source": "handoff"
+      },
+      "short": "Evolution 1"
+    },
+    {
+      "id": "evo2",
+      "name": "Evolution, 2",
+      "era": "hunt3d",
+      "date": "2026-11-27",
+      "branch": "evolution-b",
+      "sha": "a90ec04",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "evo1",
+      "summary": "Cinder Warden, ten trait branches, kingdom pictures.",
+      "tests": "212",
+      "perf": "99th 18.5 ms with traits",
+      "director": {
+        "state": "none",
+        "text": "Self-review only.",
+        "source": "handoff"
+      },
+      "short": "Evolution 2"
+    },
+    {
+      "id": "forms",
+      "name": "Body and Forms, 1",
+      "era": "hunt3d",
+      "date": "2026-11-27",
+      "branch": "body-forms",
+      "sha": "cb2072a",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "evo2",
+      "summary": "Five attack forms, swapped at the hearth.",
+      "tests": "—",
+      "director": {
+        "state": "none",
+        "text": "—",
+        "source": "handoff"
+      },
+      "short": "Body & Forms"
+    },
+    {
+      "id": "network",
+      "name": "Living Network, 1",
+      "era": "hunt3d",
+      "date": "2026-11-27",
+      "branch": "growth-matters",
+      "sha": "06765e2",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "forms",
+      "summary": "Living Morel Kingdom, bosses (Rot Matron), growth that matters, cultivation bed.",
+      "tests": "—",
+      "director": {
+        "state": "none",
+        "text": "Self-review only.",
+        "source": "handoff"
+      },
+      "short": "Living Network"
+    },
+    {
+      "id": "lifecycle",
+      "name": "Life Cycle, 1",
+      "era": "hunt3d",
+      "date": "2026-11-28",
+      "branch": "foundations-a",
+      "sha": "b4972b3",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "network",
+      "summary": "Life stages by level, clearer Hypha threads.",
+      "tests": "—",
+      "director": {
+        "state": "none",
+        "text": "Self-review only.",
+        "source": "handoff"
+      },
+      "short": "Life Cycle"
+    },
+    {
+      "id": "wildfoes",
+      "name": "Wild Foes, 1",
+      "era": "hunt3d",
+      "date": "2026-11-28",
+      "branch": "foundations-a2",
+      "sha": "183d301",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "lifecycle",
+      "summary": "Foe moves, warning caps, cheaper snare.",
+      "tests": "—",
+      "perf": "99th 20–25 ms with traits",
+      "director": {
+        "state": "none",
+        "text": "—",
+        "source": "handoff"
+      },
+      "short": "Wild Foes"
+    },
+    {
+      "id": "foundations",
+      "name": "Foundations, 1",
+      "era": "hunt3d",
+      "date": "2026-11-28",
+      "branch": "foundations-b",
+      "sha": "fb939eb",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "wildfoes",
+      "summary": "Loot and bag, town, companions; no buying rare essence.",
+      "tests": "—",
+      "director": {
+        "state": "none",
+        "text": "Not played by a person.",
+        "source": "handoff"
+      },
+      "short": "Foundations"
+    },
+    {
+      "id": "teeth",
+      "name": "Teeth and Treasure, 1",
+      "era": "hunt3d",
+      "date": "2026-11-28",
+      "branch": "playtest-feel",
+      "sha": "afac6f2",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "foundations",
+      "summary": "Ailments, new curves, legendaries from bosses, husks, fairy-ring choices — from the owner's Nov 28 playtest.",
+      "tests": "—",
+      "perf": "99th 21–25 ms with traits",
+      "director": {
+        "state": "none",
+        "text": "Tuning unproven by a person.",
+        "source": "handoff"
+      },
+      "short": "Teeth & Treasure"
+    },
+    {
+      "id": "hv",
+      "name": "Hidden Villages, 1",
+      "era": "hunt3d",
+      "date": "2026-11-28",
+      "branch": "mycelial-map",
+      "sha": "b01e55e",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "teeth",
+      "summary": "Mycelial map, three wild lands, villages and keepers (placeholders for the owner's story). Open: the distant call.",
+      "tests": "—",
+      "perf": "99th 17 ms, 22 ms with traits",
+      "director": {
+        "state": "none",
+        "text": "Not played by a person.",
+        "source": "handoff"
+      },
+      "short": "Hidden Villages"
+    },
+    {
+      "id": "rf",
+      "name": "Roots First, 1",
+      "era": "first12",
+      "date": "2026-11-29",
+      "branch": "roots-first",
+      "sha": "5d8d7af",
+      "code": "aac6607",
+      "base": "cae0113",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "hv",
+      "summary": "Build 1: mushrooms keep pace with depth; map names the Morel Kingdom; Old Morel speaks; idle modifiers say so; balance and playtest tools.",
+      "tests": "330 (3D) · 291 (2D) · playtester 38/38",
+      "perf": "99th ~20 ms, 27 ms with traits",
+      "saves": "All 9 saved hunters load; files byte-identical",
+      "report": "docs/reports/build_1_roots_first.md",
+      "reportRef": "roots-first",
+      "launch": "underbloom-night/game3d/Play.cmd",
+      "director": {
+        "state": "reviewed",
+        "text": "Playtested: not rejected, not unconditionally accepted. Combat 5, defense 3, challenge 7, readability 4, immersion 4, performance 8, desire 5.",
+        "source": "D-198"
+      },
+      "review": {
+        "text": "GPT reviewed 5d8d7af; its four testing findings were confirmed and fixed in Stage A.",
+        "source": "Stage A report §2"
+      },
+      "short": "Roots First"
+    },
+    {
+      "id": "sa",
+      "name": "Stage A",
+      "era": "first12",
+      "date": "2026-11-29",
+      "branch": "stage-a",
+      "sha": "a43e031",
+      "base": "5d8d7af",
+      "kind": "docs",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "rf",
+      "summary": "Assessment, document reconciliation, testing corrections. No gameplay design, numbers or saves changed.",
+      "tests": "331 (3D) · 291 (2D) · playtester 39/39",
+      "report": "docs/reports/stage_a_2026-11-29.md",
+      "reportRef": "stage-a",
+      "director": {
+        "state": "reviewed",
+        "text": "Accepted as the working foundation.",
+        "source": "D-500"
+      },
+      "short": "Stage A"
+    },
+    {
+      "id": "ch1",
+      "name": "Clean Hits, 1",
+      "era": "first12",
+      "date": "2026-11-30",
+      "branch": "clean-hits",
+      "sha": "8571d1a",
+      "base": "a43e031",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "sa",
+      "summary": "B1 damage identity, B2 attack buffering and dash cancelling, visible healing, safer collection saves, archived hunters.",
+      "tests": "377 (3D) · 291 (2D) · playtester 41/41",
+      "perf": "avg 11.9 / 99th 22.2 ms; traits 14.0 / 31.4 ms",
+      "report": "docs/reports/clean_hits_2026-11-30.md",
+      "reportRef": "clean-hits",
+      "launch": "underbloom-night/game3d/Play.cmd",
+      "director": {
+        "state": "none",
+        "text": "“Nobody has played this build.”",
+        "source": "Clean Hits report"
+      },
+      "short": "Clean Hits 1"
+    },
+    {
+      "id": "ch2",
+      "name": "Clean Hits, 2 (QA)",
+      "era": "first12",
+      "date": "2026-11-30",
+      "branch": "clean-hits-qa",
+      "sha": "2c77c72",
+      "code": "b0c53ea",
+      "base": "8571d1a",
+      "kind": "qa",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "ch1",
+      "summary": "Overnight QA: Strangler errors fixed, save protection hardened, playtester false pass corrected, D-505 shown not atomic on Windows.",
+      "tests": "399 (3D) · 291 (2D) · playtester 42/42",
+      "perf": "avg 12.2 / 99th 21.9 ms; traits 13.8 / 30.9 ms",
+      "report": "docs/reports/known_defects.md",
+      "reportRef": "clean-hits-qa",
+      "launch": "underbloom-qa/game3d/Play.cmd",
+      "director": {
+        "state": "partial",
+        "text": "Your level-30 playtest is quoted (combat fun as a dungeon crawler; R of little use). Acceptance was never recorded; later work built on b0c53ea.",
+        "source": "QA report"
+      },
+      "short": "Clean Hits QA"
+    },
+    {
+      "id": "loco",
+      "name": "Locomotion Prototype 1",
+      "era": "genesis",
+      "date": "2026-12-01",
+      "branch": "locomotion-prototype",
+      "sha": "73da7da",
+      "base": "b0c53ea",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "ch2",
+      "summary": "Today's body against a rhizomorph pull — the first functional morphology prototype (a locomotion organ, D-181).",
+      "tests": "434 (3D) · playtester 42/42",
+      "report": "docs/reports/locomotion_prototype.md",
+      "reportRef": "locomotion-prototype",
+      "launch": "underbloom-locomotion/game3d/Play.cmd",
+      "director": {
+        "state": "none",
+        "text": "A/B playtest requested; result not in the handoff.",
+        "source": "handoff"
+      },
+      "short": "Locomotion 1"
+    },
+    {
+      "id": "genesis",
+      "name": "Project Genesis V0.1",
+      "era": "genesis",
+      "date": "2026-12-01",
+      "branch": "genesis-creature",
+      "sha": "d771433",
+      "base": "73da7da",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "loco",
+      "summary": "Creature creator, anatomy that changes play, hyphal lash.",
+      "tests": "476 (3D) · playtester 42/42",
+      "report": "docs/reports/genesis_2026-12-01.md",
+      "reportRef": "genesis-creature",
+      "launch": "underbloom-genesis/game3d/Play.cmd",
+      "director": {
+        "state": "reviewed",
+        "text": "Provisionally accepted as a research prototype. Playtest 78/140 (about 5.6/10).",
+        "source": "D-516"
+      },
+      "short": "Genesis 0.1"
+    },
+    {
+      "id": "g0",
+      "name": "G0 · Stabilisation",
+      "era": "genesis",
+      "date": "2026-12-02",
+      "branch": "genesis-g0-stabilization",
+      "sha": "ab871b4",
+      "code": "531ae9a",
+      "base": "d771433",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "genesis",
+      "summary": "Stale-swing input defect fixed, backup before first write over an older hunter, read-only save tool, baselines.",
+      "tests": "491 (3D) · 291 (2D) · playtester 42/42",
+      "report": "docs/reports/g0_2026-12-02.md",
+      "reportRef": "genesis-g0-stabilization",
+      "launch": "underbloom-g0/game3d/Play.cmd",
+      "director": {
+        "state": "reviewed",
+        "text": "Playtested; reported V-then-click going somewhere uncommanded (still open). Approved G1.",
+        "source": "D-542, D-534"
+      }
+    },
+    {
+      "id": "g1",
+      "name": "G1 · Functional Creature Creator",
+      "era": "genesis",
+      "date": "2026-12-02",
+      "branch": "genesis-g1-creator",
+      "sha": "d330125",
+      "base": "ab871b4",
+      "kind": "adventure",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "g0",
+      "summary": "Unified morphology, capacity ledger, organ contract, three derived properties, Bracket cap family, creator feedback.",
+      "tests": "530 (3D) · playtester passed · save compat 19/19",
+      "report": "docs/reports/g1_2026-12-02.md",
+      "reportRef": "genesis-g1-creator",
+      "launch": "underbloom-g1/game3d/Play.cmd",
+      "director": {
+        "state": "reviewed",
+        "text": "Engineering foundations provisionally accepted. Creative side incomplete: of 41 criteria, 10 passed, 29 need refinement, 2 failed.",
+        "source": "D-543, D-544"
+      }
+    },
+    {
+      "id": "g1b",
+      "name": "G1B · Creature Creation Laboratory",
+      "era": "mycogenesis",
+      "date": "2026-12-02",
+      "branch": "mycogenesis-g1b-laboratory",
+      "sha": "35d8fc1",
+      "code": "94de7e0",
+      "base": "d330125",
+      "kind": "lab",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "g1",
+      "summary": "A separate laboratory with its own library and a testing chamber; parts attach, move, turn, resize, tint, pair.",
+      "tests": "604 · playtester passed · save compat 4/4",
+      "report": "docs/reports/g1b_2026-12-02.md",
+      "reportRef": "mycogenesis-g1b-laboratory",
+      "launch": "underbloom-g1b/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "none",
+        "text": "Playtest requested; D-561 later names the next candidate and “the three review findings”.",
+        "source": "handoff, D-561"
+      },
+      "review": {
+        "text": "Codex asked to review against d330125 (one owner for structure? can a lab path write the adventure save?). Three findings fixed in G1B.2.",
+        "source": "handoff"
+      }
+    },
+    {
+      "id": "g1b2",
+      "name": "G1B.2 · Body Plans",
+      "era": "mycogenesis",
+      "date": "2026-12-03",
+      "branch": "mycogenesis-g1b2-body-plans",
+      "sha": "4979483",
+      "code": "3d7bf82",
+      "base": "35d8fc1",
+      "kind": "lab",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "g1b",
+      "summary": "Radial crawler, upright and quadruped body plans from shared controls; the three review findings fixed.",
+      "tests": "613 · playtester passed · real saves match backups",
+      "report": "docs/reports/g1b2_body_plans_2026-12-03.md",
+      "reportRef": "mycogenesis-g1b2-body-plans",
+      "launch": "underbloom-g1b2/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "none",
+        "text": "Playtest requested.",
+        "source": "handoff"
+      }
+    },
+    {
+      "id": "g1c1",
+      "name": "G1C.1 · Living Anatomy",
+      "era": "mycogenesis",
+      "date": "2026-12-03",
+      "branch": "mycogenesis-g1c1-living-anatomy",
+      "sha": "5ae4ccf",
+      "base": "4979483",
+      "kind": "lab",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "g1b2",
+      "summary": "Anatomical roles (walk or strike duty), limb articulation, one attack from custom anatomy, a usable chamber.",
+      "tests": "625",
+      "report": "docs/reports/g1c1_living_anatomy_2026-12-03.md",
+      "reportRef": "mycogenesis-g1c1-living-anatomy",
+      "launch": "underbloom-g1c1/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "none",
+        "text": "Playtest requested. Open: D-565 (should duties spend capacity?).",
+        "source": "handoff"
+      },
+      "review": {
+        "text": "GPT/Codex review verdict: “fix first” — duties could reach adventure saves; an unusable duty dropped its part.",
+        "source": "handoff (G1C.1 save fixes)"
+      }
+    },
+    {
+      "id": "g1c1s",
+      "name": "G1C.1 · Save fixes",
+      "era": "mycogenesis",
+      "date": "2026-12-03",
+      "branch": "fix/g1c1-duty-saves",
+      "sha": "ee479d4",
+      "base": "5ae4ccf",
+      "kind": "lab",
+      "lifecycle": "historical",
+      "epi": "historical",
+      "from": "g1c1",
+      "summary": "Duties never load into or save from the adventure; failed saves warn and stay up; “Save and quit” asks first; a stranded .tmp is never overwritten.",
+      "tests": "636",
+      "launch": "underbloom-g1c1-savefix/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "none",
+        "text": "Nothing played by hand.",
+        "source": "handoff"
+      },
+      "review": {
+        "text": "Three GPT review rounds, each answered (first fix, second review, third review).",
+        "source": "handoff"
+      }
+    },
+    {
+      "id": "g1c2",
+      "name": "G1C.2 · Limb handles",
+      "era": "mycogenesis",
+      "date": "2026-12-04",
+      "branch": "mycogenesis-g1c2-handles",
+      "sha": "2bbb8d3",
+      "base": "ee479d4",
+      "kind": "lab",
+      "lifecycle": "superseded",
+      "epi": "historical",
+      "from": "g1c1s",
+      "summary": "Tip handle (stretch 0.6–1.6) and bend handle on the Hyphal Tendril; cancel never adds an undo step.",
+      "tests": "656",
+      "report": "docs/reports/g1c2_handles_2026-12-04.md",
+      "reportRef": "auto/g1c2-night-creator-habitat",
+      "launch": "underbloom-g1c2/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "none",
+        "text": "“No human has used the handles with a real mouse” at handoff.",
+        "source": "handoff"
+      }
+    },
+    {
+      "id": "g1c2d",
+      "name": "G1C.2 · Joints & belly (day)",
+      "era": "mycogenesis",
+      "date": "2026-12-04",
+      "branch": "auto/g1c2-day-joints-sculpt",
+      "sha": "1d1e969",
+      "base": "2bbb8d3",
+      "kind": "lab",
+      "lifecycle": "superseded",
+      "epi": "historical",
+      "from": "g1c2",
+      "summary": "Joint B/S/T on the tendril; belly W prototype. Folded into the night reconciliation by cherry-pick.",
+      "tests": "665",
+      "director": {
+        "state": "none",
+        "text": "Nothing looked at or played at handoff.",
+        "source": "handoff"
+      },
+      "review": {
+        "text": "Codex review fixes: adventure load isolation, twin offsets, damaged belly guard.",
+        "source": "commit 1d1e969"
+      }
+    },
+    {
+      "id": "g1c2n",
+      "name": "G1C.2 · Reach & stance (night)",
+      "era": "mycogenesis",
+      "date": "2026-12-04",
+      "branch": "auto/g1c2-night-tendril-contact",
+      "sha": "6521048",
+      "base": "2bbb8d3",
+      "kind": "lab",
+      "lifecycle": "superseded",
+      "epi": "historical",
+      "from": "g1c2",
+      "summary": "Tendril reach, stance and lab experiments. Folded into the night reconciliation by cherry-pick.",
+      "tests": "—",
+      "director": {
+        "state": "none",
+        "text": "—",
+        "source": "handoff"
+      },
+      "review": {
+        "text": "Codex review fixes: floor plants, stale joint offsets, handles with Joints off.",
+        "source": "commit 6521048"
+      }
+    },
+    {
+      "id": "g1c2s",
+      "name": "G1C.2 · Stabilise, picking, H handle",
+      "era": "mycogenesis",
+      "date": "2026-12-05",
+      "branch": "g1c2-stabilize",
+      "sha": "e9a4f81",
+      "base": "51d41a1",
+      "kind": "lab",
+      "lifecycle": "superseded",
+      "epi": "historical",
+      "from": "g1c2d",
+      "summary": "Walk preview no longer silently hides handles; picking along the whole tendril; H (stem height) beside W.",
+      "tests": "671 → 677 → 680",
+      "launch": "underbloom-g1c2-stabilize/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "reviewed",
+        "text": "Ran d703622: “alright the fixes are good get ready for next phase.” Picking “feels alot better.” “The H selector works.”",
+        "source": "handoff; direction 2026-12-05"
+      }
+    },
+    {
+      "id": "g1c2h",
+      "name": "G1C.2 · Stabilisation & Resonant habitat",
+      "era": "mycogenesis",
+      "date": "2026-12-05",
+      "branch": "auto/g1c2-night-creator-habitat",
+      "sha": "b750c1a",
+      "base": "e9a4f81",
+      "kind": "lab",
+      "lifecycle": "reviewed",
+      "epi": "historical",
+      "from": "g1c2s",
+      "summary": "Day and night lines reconciled; seated mounts; Tip offset; part category words; a Resonant root lane in the chamber (grants no ability); selector faults and the ball at the tendril root fixed.",
+      "tests": "700 → 711",
+      "launch": "MycoQuest-Overnight/agent-worktrees/g1c2-night-creator-habitat/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "reviewed",
+        "text": "Dec 5 director review: 7 passes, 7 refinements, 0 failures; top refinement: replace the ball-joint look with editor-only selector overlays.",
+        "source": "Living Research Bible (CHR-10) — not in the repository"
+      },
+      "notDone": [
+        "Nothing looked at in a window at handoff; no physical mouse; --perf, balance.gd and save_compat.gd not run."
+      ],
+      "absorbs": [
+        "g1c2d",
+        "g1c2n"
+      ]
+    },
+    {
+      "id": "g1c3",
+      "name": "G1C.3 · Growth Axis",
+      "era": "mycogenesis",
+      "date": "2026-12-05",
+      "branch": "lab/g1c3-growth-axis",
+      "sha": "8cb965f",
+      "base": "b750c1a",
+      "kind": "lab",
+      "lifecycle": "awaiting-playtest",
+      "epi": "open",
+      "from": "g1c2h",
+      "summary": "Four body joints (Base, Lower, Middle, Upper), each with Bend, Swing, Twist, Length, Girth. Mesh, cap, mounts and picking all follow one axis. Save block v8; the adventure strips it.",
+      "tests": "733",
+      "perf": "avg 16.8 → 14.0 ms, 99th 47.7 → 33.2 ms (one noisy run each; 20 ms goal missed both times); a shaped-body pick ≈ 8–9 ms",
+      "launch": "MycoQuest-Overnight/agent-worktrees/g1c3-growth-axis/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "pending",
+        "text": "Director-authorised. No playtest record in the repository.",
+        "source": "handoff (G1C.3, G1D.1)"
+      },
+      "review": {
+        "text": "Codex found a picking fault (foot and shoulder on thick or bent bodies); reproduced and fixed with one radius profile.",
+        "source": "handoff"
+      },
+      "notDone": [
+        "Physical mouse or hand play",
+        "tools/save_compat.gd",
+        "A copy of the director's save"
+      ],
+      "open": [
+        "Intermittent selector glitch not reproduced",
+        "Collision stays a 0.45 m capsule whatever the shape",
+        "Limb meshes may pass through a bent body or cap",
+        "Picking through a limb ignores the body in front"
+      ]
+    },
+    {
+      "id": "g1d1",
+      "name": "G1D.1 · Tendril root fix",
+      "era": "mycogenesis",
+      "date": "2026-12-05",
+      "branch": "lab/g1d1-functional-expression",
+      "sha": "2b9bcbe",
+      "code": "b8b3bd5",
+      "base": "8cb965f",
+      "kind": "lab",
+      "lifecycle": "awaiting-playtest",
+      "epi": "open",
+      "from": "g1c3",
+      "summary": "P0 only: a tendril's root flare (was 1.9×) and mount foot (1.7×) now stay within 1.3× — no more ball joint. P1–P5 not started in this build.",
+      "tests": "734",
+      "launch": "(no worktree — underbloom-g1d1 now holds G1D.2)",
+      "director": {
+        "state": "pending",
+        "text": "Waiting for Codex review and your playtest. Is 1.3× too thin or abrupt? That is the first thing to judge.",
+        "source": "handoff"
+      },
+      "notDone": [
+        "balance.gd, --perf, save_compat.gd not run",
+        "Nothing checked in a window; no screenshot of the narrowed root"
+      ],
+      "open": [
+        "Not confirmed that the white ring and B/S/T dots are preview-only"
+      ]
+    },
+    {
+      "id": "g1d2",
+      "name": "G1D.2 · Living Organism",
+      "era": "mycogenesis",
+      "date": "2026-12-06",
+      "branch": "lab/g1d2-living-organism",
+      "sha": "04f51c6",
+      "base": "2b9bcbe",
+      "kind": "lab",
+      "lifecycle": "in-progress",
+      "epi": "open",
+      "from": "g1d1",
+      "summary": "Walking limbs now change how a creature moves in the chamber (stride → speed, planted limbs → grip; floored so no layout traps you). One status for what a limb is doing (assigned vs operating vs available). A dash during the lash wind-up does no damage and leaves no lash.",
+      "tests": "747 passed, 0 failed (local check log, 00:01 Dec 6)",
+      "launch": "Undergrowth.RPG/underbloom-g1d1/game3d/PlayCreator.cmd",
+      "director": {
+        "state": "pending",
+        "text": "In progress — no handoff entry or report yet. Its authorisation is not recorded in the files read.",
+        "source": "commits b56fa21, 04f51c6"
+      },
+      "notDone": [
+        "No handoff or report yet",
+        "Not pushed — no GitHub page until it is",
+        "Lab only: Hero.gait_* default to 1 outside the chamber"
+      ]
+    }
+  ]
+}
