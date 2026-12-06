@@ -401,6 +401,13 @@ tr:hover td { background: rgba(237, 230, 214, .02); }
   .bcard > .stack-sm { text-align: left !important; min-width: 0 !important; }
   .layout, .topbar-in, .sync-in, .footer { padding-left: 14px; padding-right: 14px; }
   .search-btn { min-width: 0; }
+  .field-inline { min-width: 0; max-width: 100%; }
+  #buildSel { min-width: 0; flex: 1; max-width: 100%; }
+  /* Long words, ids and paths wrap instead of pushing panels past the screen edge. */
+  .grid > *, .stack > *, .page-turn { min-width: 0; }
+  main { overflow-wrap: break-word; }
+  .lock { flex-wrap: wrap; }
+  .lock > * { min-width: 0; }
   .hero { padding: 22px 18px; }
 }
 .lineage .node.superseded circle.core { opacity: .6; }
