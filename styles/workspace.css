@@ -1,0 +1,17 @@
+.hub-header, .hub-main { max-width: 1080px; margin: auto; padding: 1.25rem; }
+.hub-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; border-bottom: 1px solid rgba(237,230,214,.13); }
+.hub-header nav { display: flex; flex-wrap: wrap; gap: .75rem 1.2rem; }
+.hub-header strong { font: 700 1.5rem Georgia, serif; }
+.hub-header a[aria-current] { color: #46e8b5; text-decoration: underline; }
+.hub-main h1 { font-size: clamp(2rem,6vw,3.5rem); }
+.hub-panel { padding: clamp(1rem,4vw,2rem); margin-block: 1rem; }
+.hub-panel p, .hub-panel dd { overflow-wrap: anywhere; }
+.hub-panel dt { font-weight: 700; margin-top: .55rem; }
+.hub-panel dd { margin: .2rem 0 .8rem; }
+.hub-panel form { display: grid; gap: .65rem; max-width: 44rem; margin-top: 1rem; }
+.hub-panel select, .hub-panel textarea { width: 100%; }
+.hub-panel button { justify-self: start; }
+.hub-state { color: #46e8b5; font-family: "JetBrains Mono", monospace; }
+.hub-history li { margin: .75rem 0; }
+.hub-main :focus-visible, .hub-header :focus-visible { outline: 2px solid #46e8b5; outline-offset: 3px; }
+.mycohub-legacy #syncStrip [data-act="sync-git"] { display: none; }

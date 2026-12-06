@@ -1,0 +1,94 @@
+from contextlib import closing
+import http.client
+import json
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+
+from server import ROOT, make_server
+from store import Conflict, Store
+
+
+class PhaseOne(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "test.sqlite3"
+        config = json.loads((ROOT / "local/workspaces/undergrowth.json").read_text())
+        self.task = config["tasks"][0]
+        fixture = {"id": "fixture", "name": "Library fixture", "tasks": [self.task]}
+        self.store = Store(self.path, [config, fixture])
+        self.record = lambda revision, kind, outcome: dict(revision=revision,
+            candidate=self.task["candidate"], kind=kind, outcome=outcome, note="Fixture evidence")
+
+    def save(self, revision, kind, outcome):
+        self.store.record("undergrowth", self.task["id"], self.record(revision, kind, outcome))
+
+    def task_in(self, workspace, store=None):
+        return (store or self.store).workspace(workspace)["tasks"][0]
+
+    def test_lifecycle_restart_backup_and_amendment(self):
+        self.save(0, "handoff", "permission-required")
+        self.assertEqual(self.task_in("undergrowth")["state"], "awaiting-approval")
+        with self.assertRaises(Conflict):
+            self.save(1, "qa", "pass")
+        self.save(1, "handoff", "sent")
+        self.save(2, "qa", "fix-first")
+        self.save(3, "disposition", "revision-requested")
+        self.save(4, "disposition", "rejected")
+        with self.assertRaises(Conflict):
+            self.save(4, "disposition", "accepted")
+        self.assertEqual(self.task_in("fixture")["state"], "draft")
+        backup = self.path.with_name("backup.sqlite3")
+        self.store.backup(backup)
+        for path in (self.path, backup):
+            task = self.task_in("undergrowth", Store(path, []))
+            self.assertEqual(task["state"], "rejected")
+            self.assertEqual(len(task["history"]), 5)
+            self.assertEqual(task["history"][3]["outcome"], "revision-requested")
+
+    def test_failed_update_rolls_back_event(self):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("""CREATE TRIGGER fail_write BEFORE UPDATE ON tasks BEGIN
+                        SELECT raise(ABORT, 'fixture failure'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.save(0, "handoff", "sent")
+        self.assertEqual(self.task_in("undergrowth")["history"], [])
+
+    def test_candidate_and_reviewer_validation(self):
+        payload = self.record(0, "handoff", "sent")
+        payload["candidate"] = "0" * 40
+        with self.assertRaises(Conflict):
+            self.store.record("undergrowth", self.task["id"], payload)
+        with self.assertRaises(ValueError):
+            Store.validate_task(dict(self.task, reviewer=self.task["author"].upper()))
+
+    def test_http_origin_token_and_asset_boundary(self):
+        server = make_server(0, self.store)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = http.client.HTTPConnection(server.host, timeout=3)
+        self.addCleanup(client.close)
+        route = "/api/workspaces/undergrowth/tasks/" + self.task["id"] + "/records"
+
+        def request(method, path, headers=None, body=None):
+            client.request(method, path, body, headers or {})
+            result = client.getresponse()
+            return result.status, result.read()
+
+        body = json.dumps(self.record(0, "handoff", "sent"))
+        headers = {"Content-Type": "application/json", "Origin": "http://" + server.host}
+        self.assertEqual(request("POST", route, headers, body)[0], 403)
+        token = json.loads(request("GET", "/api/session")[1])["token"]
+        headers["X-MycoHub-Session"] = token
+        self.assertEqual(request("POST", route, dict(headers, Origin="https://example.com"), body)[0], 403)
+        self.assertEqual(request("POST", route, headers, "{")[0], 400)
+        self.assertEqual(request("POST", route, headers, body)[0], 201)
+        self.assertEqual(request("GET", "/local/workspaces/undergrowth.json")[0], 404)
+        self.assertEqual(request("GET", "/data/../local/workspaces/undergrowth.json")[0], 404)
+        self.assertEqual(request("GET", "/")[0], 200)
+        self.assertIn(b"MycoHub workspace", request("GET", "/index.html")[1])

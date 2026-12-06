@@ -1,0 +1,123 @@
+"""SQLite workflow and append-only evidence for the local Phase 1 pilot."""
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+import json
+import re
+import sqlite3
+
+
+class Conflict(ValueError):
+    pass
+
+
+class Store:
+    def __init__(self, path, configs):
+        self.path = path
+        with self.transaction() as db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1):
+                raise ValueError("Unsupported database version")
+            db.execute("""CREATE TABLE IF NOT EXISTS workspaces (
+                id TEXT PRIMARY KEY, config TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS tasks (
+                workspace TEXT REFERENCES workspaces(id), id TEXT, config TEXT NOT NULL,
+                state TEXT NOT NULL DEFAULT 'draft', revision INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (workspace, id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS events (
+                workspace TEXT, task TEXT, revision INTEGER, recorded TEXT NOT NULL,
+                prior TEXT NOT NULL, state TEXT NOT NULL, record TEXT NOT NULL,
+                PRIMARY KEY (workspace, task, revision),
+                FOREIGN KEY (workspace, task) REFERENCES tasks(workspace, id))""")
+            db.execute("PRAGMA user_version = 1")
+            for config in configs:
+                db.execute("INSERT OR IGNORE INTO workspaces VALUES (?, ?)",
+                           (config["id"], json.dumps({k:v for k,v in config.items() if k != "tasks"})))
+                for task in config["tasks"]:
+                    self.validate_task(task)
+                    db.execute("INSERT OR IGNORE INTO tasks (workspace,id,config) VALUES (?,?,?)",
+                               (config["id"], task["id"], json.dumps(task)))
+
+    @staticmethod
+    def validate_task(task):
+        for field in ("candidate", "baseline"):
+            if not re.fullmatch("[a-f0-9]{40}", task[field]):
+                raise ValueError("A full commit SHA is required")
+        if task["author"].casefold() == task["reviewer"].casefold():
+            raise ValueError("The reviewer must be independent of the author")
+
+    @contextmanager
+    def transaction(self):
+        with closing(sqlite3.connect(self.path, isolation_level=None)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                yield db
+            except BaseException:
+                db.rollback()
+                raise
+            else:
+                db.commit()
+
+    def workspace(self, workspace):
+        with self.transaction() as db:
+            row = db.execute("SELECT config FROM workspaces WHERE id=?", (workspace,)).fetchone()
+            if not row:
+                raise KeyError("Workspace not found")
+            data = json.loads(row["config"])
+            data["tasks"] = []
+            for item in db.execute("SELECT * FROM tasks WHERE workspace=? ORDER BY id", (workspace,)):
+                history = db.execute("SELECT * FROM events WHERE workspace=? AND task=? ORDER BY revision",
+                                     (workspace, item["id"]))
+                data["tasks"].append(dict(json.loads(item["config"]), state=item["state"],
+                    revision=item["revision"], history=[dict(json.loads(event["record"]),
+                    revision=event["revision"], recorded=event["recorded"], prior=event["prior"],
+                    state=event["state"]) for event in history]))
+            return data
+
+    def record(self, workspace, task_id, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        kind, outcome = request.get("kind"), request.get("outcome")
+        note = request.get("note")
+        revision = request.get("revision")
+        if not isinstance(note, str) or not note.strip() or len(note) > 4000:
+            raise ValueError("Enter evidence or a rationale of 1 to 4000 characters")
+        if type(revision) is not int or revision < 0:
+            raise ValueError("Expected a task revision")
+        with self.transaction() as db:
+            row = db.execute("SELECT * FROM tasks WHERE workspace=? AND id=?",
+                             (workspace, task_id)).fetchone()
+            if not row:
+                raise KeyError("Task not found")
+            task = json.loads(row["config"])
+            if row["revision"] != revision or request.get("candidate") != task["candidate"]:
+                raise Conflict("Task changed. Reload it before saving.")
+            prior = row["state"]
+            if kind == "handoff" and prior in ("draft", "awaiting-approval"):
+                if outcome not in ("sent", "permission-required"):
+                    raise ValueError("Choose a handoff outcome")
+                next_state = "awaiting-response" if outcome == "sent" else "awaiting-approval"
+                actor, attributed_to = "director", task["author"]
+            elif kind == "qa" and prior == "awaiting-response":
+                if outcome not in ("pass", "fix-first", "inconclusive"):
+                    raise ValueError("Choose a QA outcome")
+                next_state = "needs-disposition"
+                actor, attributed_to = "director", task["reviewer"]
+            elif kind == "disposition" and prior in ("needs-disposition", "accepted", "revision-requested", "rejected"):
+                if outcome not in ("accepted", "revision-requested", "rejected"):
+                    raise ValueError("Choose a director disposition")
+                next_state = outcome
+                actor = attributed_to = "director"
+            else:
+                raise Conflict("This action is not available in the current state")
+            record = dict(kind=kind, outcome=outcome, actor=actor, attributedTo=attributed_to,
+                          note=note.strip(), candidate=task["candidate"], source=task["source"])
+            db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?)", (workspace, task_id, revision + 1,
+                datetime.now(timezone.utc).isoformat(), prior, next_state, json.dumps(record)))
+            db.execute("UPDATE tasks SET state=?, revision=? WHERE workspace=? AND id=?",
+                       (next_state, revision + 1, workspace, task_id))
+
+    def backup(self, destination):
+        with closing(sqlite3.connect(self.path)) as source, closing(sqlite3.connect(destination)) as target:
+            source.backup(target)
