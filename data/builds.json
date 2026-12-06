@@ -38,7 +38,7 @@
       "director": {
         "state": "none",
         "text": "By a person: nothing from that night.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Defense 2"
     },
@@ -58,7 +58,7 @@
       "director": {
         "state": "none",
         "text": "Self-review only.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Evolution 1"
     },
@@ -79,7 +79,7 @@
       "director": {
         "state": "none",
         "text": "Self-review only.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Evolution 2"
     },
@@ -99,7 +99,7 @@
       "director": {
         "state": "none",
         "text": "—",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Body & Forms"
     },
@@ -119,7 +119,7 @@
       "director": {
         "state": "none",
         "text": "Self-review only.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Living Network"
     },
@@ -139,7 +139,7 @@
       "director": {
         "state": "none",
         "text": "Self-review only.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Life Cycle"
     },
@@ -160,7 +160,7 @@
       "director": {
         "state": "none",
         "text": "—",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Wild Foes"
     },
@@ -180,7 +180,7 @@
       "director": {
         "state": "none",
         "text": "Not played by a person.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Foundations"
     },
@@ -201,7 +201,7 @@
       "director": {
         "state": "none",
         "text": "Tuning unproven by a person.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Teeth & Treasure"
     },
@@ -222,7 +222,7 @@
       "director": {
         "state": "none",
         "text": "Not played by a person.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Hidden Villages"
     },
@@ -299,7 +299,7 @@
       "director": {
         "state": "none",
         "text": "“Nobody has played this build.”",
-        "source": "Clean Hits report"
+        "source": "Clean Hits report; checked against Codex's records, 6 Dec"
       },
       "short": "Clean Hits 1"
     },
@@ -347,7 +347,7 @@
       "director": {
         "state": "none",
         "text": "A/B playtest requested; result not in the handoff.",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "short": "Locomotion 1"
     },
@@ -438,8 +438,8 @@
       "reportRef": "mycogenesis-g1b-laboratory",
       "director": {
         "state": "none",
-        "text": "Playtest requested; D-561 later names the next candidate and “the three review findings”.",
-        "source": "handoff, D-561"
+        "text": "No human use at handoff. The Lab was later launched for you, but no result was recorded.",
+        "source": "G1B handoff; Codex's records, 6 Dec"
       },
       "review": {
         "text": "Codex asked to review against d330125 (one owner for structure? can a lab path write the adventure save?). Three findings fixed in G1B.2.",
@@ -465,8 +465,8 @@
       "reportRef": "mycogenesis-g1b2-body-plans",
       "director": {
         "state": "none",
-        "text": "Playtest requested.",
-        "source": "handoff"
+        "text": "Report records synthetic mouse testing and asks you to judge feel. No verdict found.",
+        "source": "G1B.2 Body Plans report; Codex's records, 6 Dec"
       }
     },
     {
@@ -488,7 +488,7 @@
       "director": {
         "state": "none",
         "text": "Playtest requested. Open: D-565 (should duties spend capacity?).",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "review": {
         "text": "GPT/Codex review verdict: “fix first” — duties could reach adventure saves; an unusable duty dropped its part.",
@@ -511,8 +511,8 @@
       "tests": "636",
       "director": {
         "state": "none",
-        "text": "Nothing played by hand.",
-        "source": "handoff"
+        "text": "Nothing played by hand at handoff. Later launched for you (ee479d4), no result recorded.",
+        "source": "save-fix handoff; Codex's records, 6 Dec"
       },
       "review": {
         "text": "Three GPT review rounds, each answered (first fix, second review, third review).",
@@ -536,9 +536,9 @@
       "report": "docs/reports/g1c2_handles_2026-12-04.md",
       "reportRef": "auto/g1c2-night-creator-habitat",
       "director": {
-        "state": "none",
-        "text": "“No human has used the handles with a real mouse” at handoff.",
-        "source": "handoff"
+        "state": "played",
+        "text": "Played, not approved: feedback recorded against 2bbb8d3 asked for clearer joint manipulation and deeper body sculpting. No explicit approval found.",
+        "source": "docs/director/playtest-log.md; Codex's records, 6 Dec"
       }
     },
     {
@@ -556,9 +556,9 @@
       "summary": "Joint B/S/T on the tendril; belly W prototype. Folded into the night reconciliation by cherry-pick.",
       "tests": "665",
       "director": {
-        "state": "none",
-        "text": "Nothing looked at or played at handoff.",
-        "source": "handoff"
+        "state": "played",
+        "text": "Played at a later commit on this branch (51d41a1): Dec 5 feedback records disappearing controls. No verdict for 1d1e969 itself.",
+        "source": "docs/director/playtest-log.md; G1C.2 independent QA 51d41a1; Codex's records, 6 Dec"
       },
       "review": {
         "text": "Codex review fixes: adventure load isolation, twin offsets, damaged belly guard.",
@@ -582,7 +582,7 @@
       "director": {
         "state": "none",
         "text": "—",
-        "source": "handoff"
+        "source": "handoff; checked against Codex's records, 6 Dec"
       },
       "review": {
         "text": "Codex review fixes: floor plants, stale joint offsets, handles with Joints off.",
@@ -645,16 +645,16 @@
       "sha": "8cb965f",
       "base": "b750c1a",
       "kind": "lab",
-      "lifecycle": "awaiting-playtest",
+      "lifecycle": "reviewed",
       "epi": "open",
       "from": "g1c2h",
       "summary": "Four body joints (Base, Lower, Middle, Upper), each with Bend, Swing, Twist, Length, Girth. Mesh, cap, mounts and picking all follow one axis. Save block v8; the adventure strips it.",
       "tests": "733",
       "perf": "avg 16.8 → 14.0 ms, 99th 47.7 → 33.2 ms (one noisy run each; 20 ms goal missed both times); a shaped-body pick ≈ 8–9 ms",
       "director": {
-        "state": "pending",
-        "text": "Director-authorised. No playtest record in the repository.",
-        "source": "handoff (G1C.3, G1D.1)"
+        "state": "reviewed",
+        "text": "Evening playtest: 9 pass, 3 refine, 2 fail, 2 n/a. Organic geometry and attachment integrity failed. Creator closeout later accepted; cosmetic root-joint and tissue-continuity refinements deferred.",
+        "source": "Director playtest; Codex's records, 6 Dec"
       },
       "review": {
         "text": "Codex found a picking fault (foot and shoulder on thick or bent bodies); reproduced and fixed with one radius profile.",
@@ -682,15 +682,15 @@
       "code": "b8b3bd5",
       "base": "8cb965f",
       "kind": "lab",
-      "lifecycle": "awaiting-playtest",
+      "lifecycle": "reviewed",
       "epi": "open",
       "from": "g1c3",
       "summary": "P0 only: a tendril's root flare (was 1.9×) and mount foot (1.7×) now stay within 1.3× — no more ball joint. P1–P5 not started in this build.",
       "tests": "734",
       "director": {
-        "state": "pending",
-        "text": "Waiting for Codex review and your playtest. Is 1.3× too thin or abrupt? That is the first thing to judge.",
-        "source": "handoff"
+        "state": "reviewed",
+        "text": "Accepted for continued development at b8b3bd5. Playtest: 4 pass, 3 refine, 0 fail. Functional expression development authorised.",
+        "source": "Director playtest; Codex's records, 6 Dec"
       },
       "notDone": [
         "balance.gd, --perf, save_compat.gd not run",
@@ -709,15 +709,15 @@
       "sha": "04f51c6",
       "base": "2b9bcbe",
       "kind": "lab",
-      "lifecycle": "in-progress",
+      "lifecycle": "reviewed",
       "epi": "open",
       "from": "g1d1",
       "summary": "Walking limbs now change how a creature moves in the chamber (stride → speed, planted limbs → grip; floored so no layout traps you). One status for what a limb is doing (assigned vs operating vs available). A dash during the lash wind-up does no damage and leaves no lash.",
       "tests": "747 passed, 0 failed (local check log, 00:01 Dec 6)",
       "director": {
-        "state": "pending",
-        "text": "In progress — no handoff entry or report yet. Its authorisation is not recorded in the files read.",
-        "source": "commits b56fa21, 04f51c6"
+        "state": "reviewed",
+        "text": "Playtest: 3 pass, 8 refine, 1 fail, 5 n/a, 1 unrated. Ground contact, runtime morphology and persistence passed; meaningful anatomical differences failed. Movement improved; functional terrain and actions are needed to judge differences between bodies.",
+        "source": "Director playtest; Codex's records, 6 Dec"
       },
       "notDone": [
         "No handoff or report yet",

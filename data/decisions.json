@@ -1,127 +1,828 @@
 {
-  "_doc": "Decision board seed. 'col' is the board column; 'epi' overrides the epistemic tag the column implies. Registry ids quote docs/bible/decision_registry.md (latest on lab/g1d2-living-organism). Moving an item to Confirmed in the app requires your confirmation and is stored in your browser only.",
-  "columns": [
-    ["awaiting",   "Awaiting my confirmation", "A specific yes/no or choice is needed from you now."],
-    ["blocked",    "Blocked",                  "Cannot proceed until something else happens."],
-    ["unresolved", "Unresolved questions",     "Open design questions; registry “?”."],
-    ["proposed",   "Proposed changes",         "Registry “P” or a suggestion. Never permission to build."],
-    ["deferred",   "Deferred",                 "Intentionally postponed or frozen."],
-    ["baseline",   "Working baselines",        "In the game today; changeable; not approved as final."],
-    ["confirmed",  "Confirmed decisions",      "Registry “A”, or confirmed by you here."]
+ "_doc": "Decision board seed. 'col' is the board column; 'epi' overrides the epistemic tag the column implies. Registry ids quote docs/bible/decision_registry.md (latest on lab/g1d2-living-organism). Moving an item to Confirmed in the app requires your confirmation and is stored in your browser only.",
+ "columns": [
+  [
+   "awaiting",
+   "Awaiting my confirmation",
+   "A specific yes/no or choice is needed from you now."
   ],
-  "items": [
-    { "id": "AW-G1D1", "col": "awaiting", "date": "2026-12-05", "t": "Judge the narrowed tendril root (G1D.1): is 1.3× right, too thin, or too abrupt?", "src": "G1D.1 handoff", "links": ["build:g1d1"] },
-    { "id": "AW-G1C3", "col": "awaiting", "date": "2026-12-05", "t": "Playtest G1C.3 Growth Axis — the repository holds no playtest record for it, and later work is built on it.", "src": "G1D.1 handoff", "links": ["build:g1c3"] },
-    { "id": "AW-G1D2", "col": "awaiting", "date": "2026-12-06", "t": "G1D.2 (walking limbs change movement, limb status, lash cancel) is being built with no recorded authorisation in the files read. Confirm its scope.", "src": "commits b56fa21, 04f51c6", "links": ["build:g1d2"] },
-    { "id": "AW-PUSH", "col": "awaiting", "date": "2026-12-06", "t": "Push the lab branches for review? G1C.3, G1D.1 and G1D.2 exist only on this PC: Codex cannot review them and they have no GitHub page.", "src": "git.json (sync)", "links": ["view:branches"] },
-    { "id": "AW-SPINE", "col": "awaiting", "date": "2026-12-05", "t": "Authorise the Spore-like draggable spine (and back ridges/spikes)? You answered “both”; not yet authorised to build.", "src": "Director direction 2026-12-05" },
-    { "id": "AW-ARCH", "col": "awaiting", "date": "2026-12-05", "t": "Approve the part architecture order: seated attachment → categories (movement, striking, defence, sensing, ornament) → freer placement → a first looks-only antenna. Each part gets an origin: fungal, digested or fantasy.", "src": "Claude's suggestions, direction 2026-12-05" },
-    { "id": "AW-SPHERE", "col": "awaiting", "date": "2026-12-05", "t": "Plates and anchor roots still seat on a sphere, and the tendril's small pale twist bud is deliberate. Keep, restyle or remove?", "src": "G1C.2 stabilisation handoff" },
-    { "id": "AW-MERGE", "col": "awaiting", "date": "2026-12-06", "t": "Merge strategy: main is still the Nov 26 2D slice; every 3D build lives on a chain of branches. When and what should reach main?", "src": "git.json; handoff" },
-
-    { "id": "BLK-REVIEW", "col": "blocked", "date": "2026-12-06", "t": "Codex review of G1C.3 → G1D.2 is blocked: the branches are not pushed.", "src": "git.json", "links": ["view:branches"] },
-    { "id": "BLK-MERGE", "col": "blocked", "date": "2026-12-01", "t": "Any merge is blocked until the save folder name (“Underbloom 3D Genesis”) is restored — otherwise a merged build would not find your hunter.", "src": "Known defect 25" },
-    { "id": "BLK-D542", "col": "blocked", "date": "2026-12-02", "t": "Fixing V-then-click (D-542) is blocked on your exact situation; it has never been reproduced.", "src": "Known defects 27, 29" },
-    { "id": "BLK-RES", "col": "blocked", "date": "2026-12-02", "t": "Pip, resources, metabolism, decomposition and equipment need one integrated biological resource design before any implementation.", "src": "D-523" },
-    { "id": "BLK-ATOM", "col": "blocked", "date": "2026-11-30", "t": "A truly atomic Windows save needs native code or a platform decision (D-505 not met).", "src": "Known defect 24" },
-
-    { "id": "D-533", "col": "unresolved", "date": "2026-12-02", "t": "What each attack family does with a committed, cancelled or buffered swing when you give a new order.", "src": "Registry" },
-    { "id": "D-542", "col": "unresolved", "date": "2026-12-02", "t": "Open defect: after pressing V and clicking, the creature sometimes goes somewhere you did not command.", "src": "Registry" },
-    { "id": "D-560", "col": "unresolved", "date": "2026-12-02", "t": "Should Confirm in the adventure creator adopt the part workshop, or does the laboratory stay a separate place?", "src": "Registry" },
-    { "id": "D-562", "col": "unresolved", "date": "2026-12-03", "t": "Body-plan controls change no number, while part size changes mass. Should looks and statistics be separated?", "src": "Registry" },
-    { "id": "D-565", "col": "unresolved", "date": "2026-12-03", "t": "Should walking and striking limbs spend structural or coordination capacity, and should gait ever change movement numbers? (G1D.2 now changes movement in the lab chamber.)", "src": "Registry" },
-    { "id": "D-514", "col": "unresolved", "date": "2026-11-30", "t": "Is 20 ms the heavy-fight target? G1C.3 measured 99th 33–48 ms.", "src": "Registry" },
-    { "id": "D-157a", "col": "unresolved", "date": "2026-11-29", "t": "Fresh-expedition reset rules, reward eligibility and balance.", "src": "Registry", "grp": "mechanics" },
-    { "id": "D-119", "col": "unresolved", "date": "2026-11-29", "t": "Recovery amounts, activation, costs, restrictions.", "src": "Registry", "grp": "mechanics" },
-    { "id": "D-123", "col": "unresolved", "date": "2026-11-29", "t": "Planting charge, mushroom costs, root heart toughness (towers frozen meanwhile, D-521).", "src": "Registry", "grp": "mechanics" },
-    { "id": "D-175", "col": "unresolved", "date": "2026-11-29", "t": "Face and limbs — partly answered by your Dec 5 direction (sensory parts, antennae, fantasy forms).", "src": "Registry", "grp": "mechanics" },
-    { "id": "D-176", "col": "unresolved", "date": "2026-11-29", "t": "Do chosen colours always win over gear and trait colours?", "src": "Registry", "grp": "mechanics" },
-    { "id": "D-177", "col": "unresolved", "date": "2026-11-29", "t": "Cost of reshaping (suggested: free for looks).", "src": "Registry", "grp": "mechanics" },
-    { "id": "D-408a", "col": "unresolved", "date": "2026-11-29", "t": "Pip's final identity.", "src": "Registry", "grp": "narrative" },
-    { "id": "Q-CALL", "col": "unresolved", "date": "2026-11-28", "t": "What lies behind “the distant call” — the second kingdom's story.", "src": "docs/bible/world_and_lore.md; Hidden Villages handoff", "grp": "narrative" },
-    { "id": "Q-ARC", "col": "unresolved", "date": "2026-11-30", "t": "The broader story arc. Only a working origin concept exists (D-511, not canon).", "src": "Registry D-511", "grp": "narrative" },
-    { "id": "Q-VILL", "col": "unresolved", "date": "2026-11-28", "t": "Distinct village identities and substrate uses — today's names, peoples and words are placeholders.", "src": "D-202, D-131", "grp": "narrative" },
-    { "id": "Q-MOTIV", "col": "unresolved", "date": "2026-11-28", "t": "What motivates play after the first lands are restored? (“Whether the map should also hold the next big goal.”)", "src": "Hidden Villages handoff", "grp": "narrative" },
-    { "id": "Q-WEB", "col": "unresolved", "date": "2026-12-05", "t": "Naming: your notebook says “Mycological Wide Web”; Claude's QA proposed “Mycelial Wide Web”. Neither phrase appears in the repository's docs.", "src": "Notebook vs QA report", "grp": "narrative", "epi": "historical" },
-    { "id": "Q-ROUTE", "col": "unresolved", "date": "2026-12-05", "t": "First playable route Morel Nursery → Broken Crossing → Severed Node: in your notebook and the Living Bible, not in the repository.", "src": "Notebook", "grp": "narrative", "epi": "historical" },
-
-    { "id": "D-535", "col": "proposed", "date": "2026-12-02", "t": "Three capacities (structural, metabolic, coordination), whole numbers 1–4. Numbers provisional.", "src": "Registry" },
-    { "id": "D-536", "col": "proposed", "date": "2026-12-02", "t": "One property, one consequence: mass → acceleration, density → knockback taken, elasticity → dash recovery.", "src": "Registry" },
-    { "id": "D-538", "col": "proposed", "date": "2026-12-02", "t": "Bracket cap as the fourth family: dense, stiff, heavy; withholds the rooted base.", "src": "Registry" },
-    { "id": "D-550", "col": "proposed", "date": "2026-12-02", "t": "Biological capacity stays provisional; the ledger may change after more playtesting.", "src": "Registry" },
-    { "id": "D-564", "col": "proposed", "date": "2026-12-03", "t": "Roles as built: optional walk or strike duty; at most 2 striking limbs; duties cost nothing.", "src": "Registry" },
-    { "id": "D-567", "col": "proposed", "date": "2026-12-04", "t": "Handles as built: Hyphal Tendril only; length 0.6–1.6; no number changes; length never enters the adventure save.", "src": "Registry" },
-    { "id": "D-113", "col": "proposed", "date": "2026-11-29", "t": "“Living Defense”: interconnected fungal colonies. Towers frozen pending this design (D-521).", "src": "Registry" },
-    { "id": "D-117", "col": "proposed", "date": "2026-11-29", "t": "Species-inspired boss encounters with their own biological abilities.", "src": "Registry" },
-    { "id": "D-122", "col": "proposed", "date": "2026-11-29", "t": "Attack family directions: Fists weight; Whips reach; Tendrils entangle; Pods saturation; Ashcap territory.", "src": "Registry" },
-    { "id": "D-158", "col": "proposed", "date": "2026-11-29", "t": "A player library, provisionally the “Mycopedia”.", "src": "Registry" },
-    { "id": "D-179", "col": "proposed", "date": "2026-11-29", "t": "Budgets: heavy fight 99th ≤ 20 ms; build a body < 50 ms; editor response < 100 ms.", "src": "Registry" },
-    { "id": "D-508", "col": "proposed", "date": "2026-11-30", "t": "Pathways under study: parasitic colonisation, reproductive specialisation, mutualism (labels, not classes).", "src": "Registry" },
-    { "id": "D-511", "col": "proposed", "date": "2026-11-30", "t": "“The First Awakening” origin concept — not canon.", "src": "Registry" },
-
-    { "id": "D-521", "col": "deferred", "epi": "approved", "date": "2026-12-01", "t": "Mushroom tower expansion is frozen pending Living Defense design; existing towers stay.", "src": "Registry" },
-    { "id": "D-553", "col": "deferred", "epi": "approved", "date": "2026-12-02", "t": "Full combat redesign is deferred to G2.", "src": "Registry" },
-    { "id": "D-557", "col": "deferred", "epi": "approved", "date": "2026-12-02", "t": "Unrelated feature expansion remains deferred.", "src": "Registry" },
-    { "id": "D-507", "col": "deferred", "epi": "approved", "date": "2026-11-30", "t": "Minion-oriented specialisation: long-term direction; implementation deferred.", "src": "Registry" },
-    { "id": "D-174", "col": "deferred", "date": "2026-11-29", "t": "Rebirth rules for the new morphology.", "src": "Registry" },
-    { "id": "D-402", "col": "deferred", "date": "2026-11-29", "t": "Sea travel, aquatic realms, a seamless world.", "src": "Registry" },
-    { "id": "DEF-HAB", "col": "deferred", "date": "2026-12-05", "t": "Resonant Habitat (beyond the chamber's root lane) — deferred by G1C.3.", "src": "G1C.3 handoff" },
-
-    { "id": "D-200", "col": "baseline", "date": "2026-11-29", "t": "Life stages by level; five forms; five eaten traits with two branches each.", "src": "Registry" },
-    { "id": "D-201", "col": "baseline", "date": "2026-11-29", "t": "Ailments from floor 3; husks; fairy ring reward choice; six legendaries.", "src": "Registry" },
-    { "id": "D-202", "col": "baseline", "date": "2026-11-29", "t": "Mycelial map, three wild lands and adaptations; names are placeholders.", "src": "Registry" },
-    { "id": "D-203", "col": "baseline", "date": "2026-11-29", "t": "Substrate currencies: straw, rye berries, wood pellets, bran.", "src": "Registry" },
-    { "id": "D-204", "col": "baseline", "date": "2026-11-29", "t": "Three symbiotic companions: mutualism, parasitism, commensalism.", "src": "Registry" },
-
-    { "id": "D-001", "col": "confirmed", "date": "2026-11-27", "t": "The active game is the 3D Godot game in game3d/.", "src": "ADR 0007" },
-    { "id": "D-002", "col": "confirmed", "date": "2026-11-27", "t": "Never pixel art.", "src": "ADR 0002" },
-    { "id": "D-005", "col": "confirmed", "date": "2026-11-27", "t": "Restored land stays restored.", "src": "Registry" },
-    { "id": "D-007", "col": "confirmed", "date": "2026-11-29", "t": "Rooted in real fungal biology with fantasy freedom; inspiration adapted, never copied.", "src": "Registry" },
-    { "id": "D-008", "col": "confirmed", "date": "2026-11-29", "t": "Existing saves are preserved.", "src": "Registry" },
-    { "id": "D-110", "col": "confirmed", "date": "2026-11-29", "t": "Keep the dodge-to-sprint feel.", "src": "Registry" },
-    { "id": "D-115", "col": "confirmed", "date": "2026-11-30", "t": "Two recoveries: absorption from remains and active regeneration. No potions, no new meter.", "src": "Registry" },
-    { "id": "D-121", "col": "confirmed", "date": "2026-11-29", "t": "Each attack family gets its own identity from its anatomy.", "src": "Registry" },
-    { "id": "D-130", "col": "confirmed", "date": "2026-11-30", "t": "Decomposition is a core mechanic and the defining loot interaction.", "src": "Registry" },
-    { "id": "D-151", "col": "confirmed", "date": "2026-11-30", "t": "Persistent depths keep their state; a deliberate fresh expedition regenerates eligible encounters without undoing restoration.", "src": "Registry" },
-    { "id": "D-157", "col": "confirmed", "date": "2026-11-29", "t": "Layered tooltips: hover for essentials, Shift-hover for detail, from the game's own calculations.", "src": "Registry" },
-    { "id": "D-159", "col": "confirmed", "date": "2026-11-29", "t": "Essential combat and environment sound; consistent visual identity.", "src": "Registry" },
-    { "id": "D-170", "col": "confirmed", "date": "2026-11-29", "t": "Classless play.", "src": "Registry" },
-    { "id": "D-171", "col": "confirmed", "date": "2026-11-29", "t": "Morphology is both looks and function.", "src": "Registry" },
-    { "id": "D-172", "col": "confirmed", "date": "2026-11-29", "t": "Organic fungal anatomy, not humanoid.", "src": "Registry" },
-    { "id": "D-180", "col": "confirmed", "date": "2026-11-30", "t": "A limited functional procedural morphology prototype — not the full Growth Editor.", "src": "Registry" },
-    { "id": "D-181", "col": "confirmed", "date": "2026-11-30", "t": "A locomotion organ is the first functional morphology prototype.", "src": "Registry" },
-    { "id": "D-193", "col": "confirmed", "date": "2026-11-29", "t": "Save backups before migrations; additive versioned changes; modular, data-driven; profile before and after.", "src": "Registry" },
-    { "id": "D-194", "col": "confirmed", "date": "2026-11-29", "t": "A fungal action RPG, not an action RPG decorated with mushrooms.", "src": "Registry" },
-    { "id": "D-196", "col": "confirmed", "date": "2026-11-29", "t": "Claude implements; GPT/Codex reviews pushed snapshots read-only; the director has final authority. No merge without authorisation.", "src": "Registry" },
-    { "id": "D-404", "col": "confirmed", "date": "2026-11-29", "t": "Biological combat identity: every form reads as anatomy, not a held weapon.", "src": "Registry" },
-    { "id": "D-406", "col": "confirmed", "date": "2026-11-29", "t": "Movement expresses anatomy: investigate locomotion prototypes.", "src": "Registry" },
-    { "id": "D-413", "col": "confirmed", "date": "2026-11-29", "t": "Core Mechanics Quality Gate: Verified needs technical evidence and your judgement.", "src": "Registry" },
-    { "id": "D-516", "col": "confirmed", "date": "2026-12-01", "t": "Project Genesis V0.1 provisionally accepted as a research prototype (78/140).", "src": "Registry" },
-    { "id": "D-517", "col": "confirmed", "date": "2026-12-01", "t": "Next milestone: Genesis: First Awakening, about 45–60 minutes of representative play.", "src": "Registry" },
-    { "id": "D-518", "col": "confirmed", "date": "2026-12-01", "t": "The functional creature creator and morphology system are the primary development priority.", "src": "Registry" },
-    { "id": "D-522", "col": "confirmed", "date": "2026-12-01", "t": "The opening slice contains one meaningful two-way symbiotic relationship.", "src": "Registry" },
-    { "id": "D-524", "col": "confirmed", "date": "2026-12-01", "t": "Local Mycelial Hearts and kingdom-level Web restoration are distinct progression layers.", "src": "Registry" },
-    { "id": "D-526", "col": "confirmed", "date": "2026-12-01", "t": "Physical evolution is encouraged and never mandatory.", "src": "Registry" },
-    { "id": "D-527", "col": "confirmed", "date": "2026-12-01", "t": "A player may keep a beloved morphology indefinitely and still progress meaningfully.", "src": "Registry" },
-    { "id": "D-528", "col": "confirmed", "date": "2026-12-01", "t": "Player-facing term: “creature”, not “character”.", "src": "Registry" },
-    { "id": "D-537", "col": "confirmed", "date": "2026-12-02", "t": "One organ contract that forms and locomotion extend. No parallel system.", "src": "Registry" },
-    { "id": "D-540", "col": "confirmed", "date": "2026-12-02", "t": "Rest is not forgetting: a body that cannot host an organ rests it and keeps it learned.", "src": "Registry" },
-    { "id": "D-543", "col": "confirmed", "date": "2026-12-02", "t": "G1 engineering foundations provisionally accepted.", "src": "Registry" },
-    { "id": "D-546", "col": "confirmed", "date": "2026-12-02", "t": "Creature creation is a flagship feature.", "src": "Registry" },
-    { "id": "D-548", "col": "confirmed", "date": "2026-12-02", "t": "One shared biological engine for creation, testing and adventure; the chamber runs the real Hero.", "src": "Registry" },
-    { "id": "D-549", "col": "confirmed", "date": "2026-12-02", "t": "Modular anatomical placement, transformation and expressive customisation.", "src": "Registry" },
-    { "id": "D-551", "col": "confirmed", "date": "2026-12-02", "t": "Anatomical restrictions are solvable by compatible biological additions.", "src": "Registry" },
-    { "id": "D-554", "col": "confirmed", "date": "2026-12-02", "t": "Mycelial Resonance may later extend biological structures. Direction only; not implemented.", "src": "Registry" },
-    { "id": "D-555", "col": "confirmed", "date": "2026-12-02", "t": "Anatomy-driven projectiles and dispersal are approved creative direction.", "src": "Registry" },
-    { "id": "D-558", "col": "confirmed", "date": "2026-12-02", "t": "The laboratory is separate from adventure saves.", "src": "Registry" },
-    { "id": "D-559", "col": "confirmed", "date": "2026-12-02", "t": "Part contract: at most 12 parts, depth 3; invalid data is dropped and counted, never trusted.", "src": "Registry" },
-    { "id": "D-563", "col": "confirmed", "date": "2026-12-03", "t": "G1C.1 Living Anatomy authorised (laboratory only).", "src": "Registry" },
-    { "id": "D-566", "col": "confirmed", "date": "2026-12-04", "t": "G1C.2 first slice authorised: tip and bend handles.", "src": "Registry" },
-
-    { "id": "H-CH1", "col": "unresolved", "epi": "historical", "grp": "history", "date": "2026-11-30", "t": "Accept Clean Hits? Never recorded — Locomotion and everything after were built on its QA candidate b0c53ea.", "src": "Clean Hits QA §10.1" },
-    { "id": "H-CH3", "col": "unresolved", "epi": "historical", "grp": "history", "date": "2026-11-30", "t": "A tapped attack with a creature selected gives two swings — keep?", "src": "Clean Hits QA §10.3" },
-    { "id": "H-CH4", "col": "unresolved", "epi": "historical", "grp": "history", "date": "2026-11-30", "t": "Rootgrasp: what is it for? No marker, no controller button.", "src": "Clean Hits QA §10.4" },
-    { "id": "H-CH5", "col": "unresolved", "epi": "historical", "grp": "history", "date": "2026-11-30", "t": "Symbiotes: rename the weapon slot or give it an effect?", "src": "Clean Hits QA §10.5" },
-    { "id": "H-CH6", "col": "unresolved", "epi": "historical", "grp": "history", "date": "2026-11-30", "t": "Credit rule for poison and ailments (now re-read in G2 with B3).", "src": "Clean Hits QA §10.6" }
+  [
+   "blocked",
+   "Blocked",
+   "Cannot proceed until something else happens."
+  ],
+  [
+   "unresolved",
+   "Unresolved questions",
+   "Open design questions; registry “?”."
+  ],
+  [
+   "proposed",
+   "Proposed changes",
+   "Registry “P” or a suggestion. Never permission to build."
+  ],
+  [
+   "deferred",
+   "Deferred",
+   "Intentionally postponed or frozen."
+  ],
+  [
+   "baseline",
+   "Working baselines",
+   "In the game today; changeable; not approved as final."
+  ],
+  [
+   "confirmed",
+   "Confirmed decisions",
+   "Registry “A”, or confirmed by you here."
   ]
+ ],
+ "items": [
+  {
+   "id": "AW-G1D1",
+   "col": "confirmed",
+   "date": "2026-12-05",
+   "t": "G1D.1 tendril root accepted for continued development at b8b3bd5 (playtest 4 pass, 3 refine, 0 fail); functional expression authorised.",
+   "src": "Director playtest; Codex's records, 6 Dec",
+   "links": [
+    "build:g1d1"
+   ]
+  },
+  {
+   "id": "AW-G1C3",
+   "col": "confirmed",
+   "date": "2026-12-05",
+   "t": "G1C.3 Growth Axis was playtested: 9 pass, 3 refine, 2 fail; closeout accepted, cosmetic root and tissue refinements deferred.",
+   "src": "Director playtest; Codex's records, 6 Dec",
+   "links": [
+    "build:g1c3"
+   ]
+  },
+  {
+   "id": "AW-G1D2",
+   "col": "awaiting",
+   "date": "2026-12-06",
+   "t": "G1D.2 (walking limbs change movement, limb status, lash cancel) is being built with no recorded authorisation in the files read. Confirm its scope.",
+   "src": "commits b56fa21, 04f51c6; playtested (3 pass, 8 refine, 1 fail) but authorisation still not found in Codex's records, 6 Dec",
+   "links": [
+    "build:g1d2"
+   ]
+  },
+  {
+   "id": "AW-PUSH",
+   "col": "awaiting",
+   "date": "2026-12-06",
+   "t": "Push the lab branches for review? G1C.3, G1D.1 and G1D.2 exist only on this PC: Codex cannot review them and they have no GitHub page.",
+   "src": "git.json (sync); G1C.1 was pushed on your word, no blanket approval to push lab branches (Codex's records, 6 Dec)",
+   "links": [
+    "view:branches"
+   ]
+  },
+  {
+   "id": "AW-SPINE",
+   "col": "awaiting",
+   "date": "2026-12-05",
+   "t": "Authorise building the Spore-like draggable spine and back ridges? Your direction (Dec 5): “both but more like spore creature creator whichever gives the player more control and creative freedome”. Direction is recorded; a go-ahead to build is not.",
+   "src": "docs/plan/director-direction-2026-12-05-creator.md; Codex's records, 6 Dec"
+  },
+  {
+   "id": "AW-ARCH",
+   "col": "awaiting",
+   "date": "2026-12-05",
+   "t": "Approve the part architecture order: seated attachment → categories (movement, striking, defence, sensing, ornament) → freer placement → a first looks-only antenna. Each part gets an origin: fungal, digested or fantasy.",
+   "src": "Claude's suggestions, direction 2026-12-05; you asked for connected parts, clearer categories and freer placement; the order itself is Claude’s suggestion (Codex's records, 6 Dec)"
+  },
+  {
+   "id": "AW-SPHERE",
+   "col": "awaiting",
+   "date": "2026-12-05",
+   "t": "You deferred cosmetic ball-joint and tissue-continuity refinements (Dec 5). Still open: the tendril’s small pale twist bud. Keep, restyle or remove?",
+   "src": "docs/handoff.md; Codex's records, 6 Dec"
+  },
+  {
+   "id": "AW-MERGE",
+   "col": "awaiting",
+   "date": "2026-12-06",
+   "t": "Merge strategy: main is still the Nov 26 2D slice; every 3D build lives on a chain of branches. When and what should reach main?",
+   "src": "git.json; handoff; no merge strategy decided (Codex's records, 6 Dec)"
+  },
+  {
+   "id": "BLK-REVIEW",
+   "col": "blocked",
+   "date": "2026-12-06",
+   "t": "Codex review of G1C.3 → G1D.2 is blocked: the branches are not pushed.",
+   "src": "git.json",
+   "links": [
+    "view:branches"
+   ]
+  },
+  {
+   "id": "BLK-MERGE",
+   "col": "blocked",
+   "date": "2026-12-01",
+   "t": "Any merge is blocked until the save folder name (“Underbloom 3D Genesis”) is restored — otherwise a merged build would not find your hunter.",
+   "src": "Known defect 25"
+  },
+  {
+   "id": "BLK-D542",
+   "col": "blocked",
+   "date": "2026-12-02",
+   "t": "Fixing V-then-click (D-542) is blocked on your exact situation; it has never been reproduced.",
+   "src": "Known defects 27, 29"
+  },
+  {
+   "id": "BLK-RES",
+   "col": "blocked",
+   "date": "2026-12-02",
+   "t": "Pip, resources, metabolism, decomposition and equipment need one integrated biological resource design before any implementation.",
+   "src": "D-523"
+  },
+  {
+   "id": "BLK-ATOM",
+   "col": "blocked",
+   "date": "2026-11-30",
+   "t": "A truly atomic Windows save needs native code or a platform decision (D-505 not met).",
+   "src": "Known defect 24"
+  },
+  {
+   "id": "D-533",
+   "col": "unresolved",
+   "date": "2026-12-02",
+   "t": "What each attack family does with a committed, cancelled or buffered swing when you give a new order.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-542",
+   "col": "unresolved",
+   "date": "2026-12-02",
+   "t": "Open defect: after pressing V and clicking, the creature sometimes goes somewhere you did not command.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-560",
+   "col": "unresolved",
+   "date": "2026-12-02",
+   "t": "Should Confirm in the adventure creator adopt the part workshop, or does the laboratory stay a separate place?",
+   "src": "Registry"
+  },
+  {
+   "id": "D-562",
+   "col": "unresolved",
+   "date": "2026-12-03",
+   "t": "Body-plan controls change no number, while part size changes mass. Should looks and statistics be separated?",
+   "src": "Registry"
+  },
+  {
+   "id": "D-565",
+   "col": "unresolved",
+   "date": "2026-12-03",
+   "t": "Should walking and striking limbs spend structural or coordination capacity, and should gait ever change movement numbers? (G1D.2 now changes movement in the lab chamber.)",
+   "src": "Registry"
+  },
+  {
+   "id": "D-514",
+   "col": "unresolved",
+   "date": "2026-11-30",
+   "t": "Is 20 ms the heavy-fight target? G1C.3 measured 99th 33–48 ms.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-157a",
+   "col": "unresolved",
+   "date": "2026-11-29",
+   "t": "Fresh-expedition reset rules, reward eligibility and balance.",
+   "src": "Registry",
+   "grp": "mechanics"
+  },
+  {
+   "id": "D-119",
+   "col": "unresolved",
+   "date": "2026-11-29",
+   "t": "Recovery amounts, activation, costs, restrictions.",
+   "src": "Registry",
+   "grp": "mechanics"
+  },
+  {
+   "id": "D-123",
+   "col": "unresolved",
+   "date": "2026-11-29",
+   "t": "Planting charge, mushroom costs, root heart toughness (towers frozen meanwhile, D-521).",
+   "src": "Registry",
+   "grp": "mechanics"
+  },
+  {
+   "id": "D-175",
+   "col": "unresolved",
+   "date": "2026-11-29",
+   "t": "Face and limbs — partly answered by your Dec 5 direction (sensory parts, antennae, fantasy forms).",
+   "src": "Registry",
+   "grp": "mechanics"
+  },
+  {
+   "id": "D-176",
+   "col": "unresolved",
+   "date": "2026-11-29",
+   "t": "Do chosen colours always win over gear and trait colours?",
+   "src": "Registry",
+   "grp": "mechanics"
+  },
+  {
+   "id": "D-177",
+   "col": "unresolved",
+   "date": "2026-11-29",
+   "t": "Cost of reshaping (suggested: free for looks).",
+   "src": "Registry",
+   "grp": "mechanics"
+  },
+  {
+   "id": "D-408a",
+   "col": "unresolved",
+   "date": "2026-11-29",
+   "t": "Pip's final identity.",
+   "src": "Registry",
+   "grp": "narrative"
+  },
+  {
+   "id": "Q-CALL",
+   "col": "unresolved",
+   "date": "2026-11-28",
+   "t": "What lies behind “the distant call” — the second kingdom's story.",
+   "src": "docs/bible/world_and_lore.md; Hidden Villages handoff",
+   "grp": "narrative"
+  },
+  {
+   "id": "Q-ARC",
+   "col": "unresolved",
+   "date": "2026-11-30",
+   "t": "The broader story arc. Only a working origin concept exists (D-511, not canon).",
+   "src": "Registry D-511",
+   "grp": "narrative"
+  },
+  {
+   "id": "Q-VILL",
+   "col": "unresolved",
+   "date": "2026-11-28",
+   "t": "Distinct village identities and substrate uses — today's names, peoples and words are placeholders.",
+   "src": "D-202, D-131",
+   "grp": "narrative"
+  },
+  {
+   "id": "Q-MOTIV",
+   "col": "unresolved",
+   "date": "2026-11-28",
+   "t": "What motivates play after the first lands are restored? (“Whether the map should also hold the next big goal.”)",
+   "src": "Hidden Villages handoff",
+   "grp": "narrative"
+  },
+  {
+   "id": "Q-WEB",
+   "col": "unresolved",
+   "date": "2026-12-05",
+   "t": "Naming: your notebook says “Mycological Wide Web”; Claude's QA proposed “Mycelial Wide Web”. Neither phrase appears in the repository's docs.",
+   "src": "Notebook vs QA report",
+   "grp": "narrative",
+   "epi": "historical"
+  },
+  {
+   "id": "Q-ROUTE",
+   "col": "unresolved",
+   "date": "2026-12-05",
+   "t": "First playable route Morel Nursery → Broken Crossing → Severed Node: in your notebook and the Living Bible, not in the repository.",
+   "src": "Notebook",
+   "grp": "narrative",
+   "epi": "historical"
+  },
+  {
+   "id": "D-535",
+   "col": "proposed",
+   "date": "2026-12-02",
+   "t": "Three capacities (structural, metabolic, coordination), whole numbers 1–4. Numbers provisional.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-536",
+   "col": "proposed",
+   "date": "2026-12-02",
+   "t": "One property, one consequence: mass → acceleration, density → knockback taken, elasticity → dash recovery.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-538",
+   "col": "proposed",
+   "date": "2026-12-02",
+   "t": "Bracket cap as the fourth family: dense, stiff, heavy; withholds the rooted base.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-550",
+   "col": "proposed",
+   "date": "2026-12-02",
+   "t": "Biological capacity stays provisional; the ledger may change after more playtesting.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-564",
+   "col": "proposed",
+   "date": "2026-12-03",
+   "t": "Roles as built: optional walk or strike duty; at most 2 striking limbs; duties cost nothing.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-567",
+   "col": "proposed",
+   "date": "2026-12-04",
+   "t": "Handles as built: Hyphal Tendril only; length 0.6–1.6; no number changes; length never enters the adventure save.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-113",
+   "col": "proposed",
+   "date": "2026-11-29",
+   "t": "“Living Defense”: interconnected fungal colonies. Towers frozen pending this design (D-521).",
+   "src": "Registry"
+  },
+  {
+   "id": "D-117",
+   "col": "proposed",
+   "date": "2026-11-29",
+   "t": "Species-inspired boss encounters with their own biological abilities.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-122",
+   "col": "proposed",
+   "date": "2026-11-29",
+   "t": "Attack family directions: Fists weight; Whips reach; Tendrils entangle; Pods saturation; Ashcap territory.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-158",
+   "col": "proposed",
+   "date": "2026-11-29",
+   "t": "A player library, provisionally the “Mycopedia”.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-179",
+   "col": "proposed",
+   "date": "2026-11-29",
+   "t": "Budgets: heavy fight 99th ≤ 20 ms; build a body < 50 ms; editor response < 100 ms.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-508",
+   "col": "proposed",
+   "date": "2026-11-30",
+   "t": "Pathways under study: parasitic colonisation, reproductive specialisation, mutualism (labels, not classes).",
+   "src": "Registry"
+  },
+  {
+   "id": "D-511",
+   "col": "proposed",
+   "date": "2026-11-30",
+   "t": "“The First Awakening” origin concept — not canon.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-521",
+   "col": "deferred",
+   "epi": "approved",
+   "date": "2026-12-01",
+   "t": "Mushroom tower expansion is frozen pending Living Defense design; existing towers stay.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-553",
+   "col": "deferred",
+   "epi": "approved",
+   "date": "2026-12-02",
+   "t": "Full combat redesign is deferred to G2.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-557",
+   "col": "deferred",
+   "epi": "approved",
+   "date": "2026-12-02",
+   "t": "Unrelated feature expansion remains deferred.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-507",
+   "col": "deferred",
+   "epi": "approved",
+   "date": "2026-11-30",
+   "t": "Minion-oriented specialisation: long-term direction; implementation deferred.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-174",
+   "col": "deferred",
+   "date": "2026-11-29",
+   "t": "Rebirth rules for the new morphology.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-402",
+   "col": "deferred",
+   "date": "2026-11-29",
+   "t": "Sea travel, aquatic realms, a seamless world.",
+   "src": "Registry"
+  },
+  {
+   "id": "DEF-HAB",
+   "col": "deferred",
+   "date": "2026-12-05",
+   "t": "Resonant Habitat (beyond the chamber's root lane) — deferred by G1C.3.",
+   "src": "G1C.3 handoff"
+  },
+  {
+   "id": "D-200",
+   "col": "baseline",
+   "date": "2026-11-29",
+   "t": "Life stages by level; five forms; five eaten traits with two branches each.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-201",
+   "col": "baseline",
+   "date": "2026-11-29",
+   "t": "Ailments from floor 3; husks; fairy ring reward choice; six legendaries.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-202",
+   "col": "baseline",
+   "date": "2026-11-29",
+   "t": "Mycelial map, three wild lands and adaptations; names are placeholders.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-203",
+   "col": "baseline",
+   "date": "2026-11-29",
+   "t": "Substrate currencies: straw, rye berries, wood pellets, bran.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-204",
+   "col": "baseline",
+   "date": "2026-11-29",
+   "t": "Three symbiotic companions: mutualism, parasitism, commensalism.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-001",
+   "col": "confirmed",
+   "date": "2026-11-27",
+   "t": "The active game is the 3D Godot game in game3d/.",
+   "src": "ADR 0007"
+  },
+  {
+   "id": "D-002",
+   "col": "confirmed",
+   "date": "2026-11-27",
+   "t": "Never pixel art.",
+   "src": "ADR 0002"
+  },
+  {
+   "id": "D-005",
+   "col": "confirmed",
+   "date": "2026-11-27",
+   "t": "Restored land stays restored.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-007",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Rooted in real fungal biology with fantasy freedom; inspiration adapted, never copied.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-008",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Existing saves are preserved.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-110",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Keep the dodge-to-sprint feel.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-115",
+   "col": "confirmed",
+   "date": "2026-11-30",
+   "t": "Two recoveries: absorption from remains and active regeneration. No potions, no new meter.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-121",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Each attack family gets its own identity from its anatomy.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-130",
+   "col": "confirmed",
+   "date": "2026-11-30",
+   "t": "Decomposition is a core mechanic and the defining loot interaction.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-151",
+   "col": "confirmed",
+   "date": "2026-11-30",
+   "t": "Persistent depths keep their state; a deliberate fresh expedition regenerates eligible encounters without undoing restoration.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-157",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Layered tooltips: hover for essentials, Shift-hover for detail, from the game's own calculations.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-159",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Essential combat and environment sound; consistent visual identity.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-170",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Classless play.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-171",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Morphology is both looks and function.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-172",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Organic fungal anatomy, not humanoid.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-180",
+   "col": "confirmed",
+   "date": "2026-11-30",
+   "t": "A limited functional procedural morphology prototype — not the full Growth Editor.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-181",
+   "col": "confirmed",
+   "date": "2026-11-30",
+   "t": "A locomotion organ is the first functional morphology prototype.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-193",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Save backups before migrations; additive versioned changes; modular, data-driven; profile before and after.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-194",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "A fungal action RPG, not an action RPG decorated with mushrooms.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-196",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Claude implements; GPT/Codex reviews pushed snapshots read-only; the director has final authority. No merge without authorisation.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-404",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Biological combat identity: every form reads as anatomy, not a held weapon.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-406",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Movement expresses anatomy: investigate locomotion prototypes.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-413",
+   "col": "confirmed",
+   "date": "2026-11-29",
+   "t": "Core Mechanics Quality Gate: Verified needs technical evidence and your judgement.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-516",
+   "col": "confirmed",
+   "date": "2026-12-01",
+   "t": "Project Genesis V0.1 provisionally accepted as a research prototype (78/140).",
+   "src": "Registry"
+  },
+  {
+   "id": "D-517",
+   "col": "confirmed",
+   "date": "2026-12-01",
+   "t": "Next milestone: Genesis: First Awakening, about 45–60 minutes of representative play.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-518",
+   "col": "confirmed",
+   "date": "2026-12-01",
+   "t": "The functional creature creator and morphology system are the primary development priority.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-522",
+   "col": "confirmed",
+   "date": "2026-12-01",
+   "t": "The opening slice contains one meaningful two-way symbiotic relationship.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-524",
+   "col": "confirmed",
+   "date": "2026-12-01",
+   "t": "Local Mycelial Hearts and kingdom-level Web restoration are distinct progression layers.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-526",
+   "col": "confirmed",
+   "date": "2026-12-01",
+   "t": "Physical evolution is encouraged and never mandatory.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-527",
+   "col": "confirmed",
+   "date": "2026-12-01",
+   "t": "A player may keep a beloved morphology indefinitely and still progress meaningfully.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-528",
+   "col": "confirmed",
+   "date": "2026-12-01",
+   "t": "Player-facing term: “creature”, not “character”.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-537",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "One organ contract that forms and locomotion extend. No parallel system.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-540",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "Rest is not forgetting: a body that cannot host an organ rests it and keeps it learned.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-543",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "G1 engineering foundations provisionally accepted.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-546",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "Creature creation is a flagship feature.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-548",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "One shared biological engine for creation, testing and adventure; the chamber runs the real Hero.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-549",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "Modular anatomical placement, transformation and expressive customisation.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-551",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "Anatomical restrictions are solvable by compatible biological additions.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-554",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "Mycelial Resonance may later extend biological structures. Direction only; not implemented.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-555",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "Anatomy-driven projectiles and dispersal are approved creative direction.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-558",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "The laboratory is separate from adventure saves.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-559",
+   "col": "confirmed",
+   "date": "2026-12-02",
+   "t": "Part contract: at most 12 parts, depth 3; invalid data is dropped and counted, never trusted.",
+   "src": "Registry"
+  },
+  {
+   "id": "D-563",
+   "col": "confirmed",
+   "date": "2026-12-03",
+   "t": "G1C.1 Living Anatomy authorised (laboratory only).",
+   "src": "Registry"
+  },
+  {
+   "id": "D-566",
+   "col": "confirmed",
+   "date": "2026-12-04",
+   "t": "G1C.2 first slice authorised: tip and bend handles.",
+   "src": "Registry"
+  },
+  {
+   "id": "H-CH1",
+   "col": "unresolved",
+   "epi": "historical",
+   "grp": "history",
+   "date": "2026-11-30",
+   "t": "Accept Clean Hits? Never recorded — Locomotion and everything after were built on its QA candidate b0c53ea.",
+   "src": "Clean Hits QA §10.1"
+  },
+  {
+   "id": "H-CH3",
+   "col": "unresolved",
+   "epi": "historical",
+   "grp": "history",
+   "date": "2026-11-30",
+   "t": "A tapped attack with a creature selected gives two swings — keep?",
+   "src": "Clean Hits QA §10.3"
+  },
+  {
+   "id": "H-CH4",
+   "col": "unresolved",
+   "epi": "historical",
+   "grp": "history",
+   "date": "2026-11-30",
+   "t": "Rootgrasp: what is it for? No marker, no controller button.",
+   "src": "Clean Hits QA §10.4"
+  },
+  {
+   "id": "H-CH5",
+   "col": "unresolved",
+   "epi": "historical",
+   "grp": "history",
+   "date": "2026-11-30",
+   "t": "Symbiotes: rename the weapon slot or give it an effect?",
+   "src": "Clean Hits QA §10.5"
+  },
+  {
+   "id": "H-CH6",
+   "col": "unresolved",
+   "epi": "historical",
+   "grp": "history",
+   "date": "2026-11-30",
+   "t": "Credit rule for poison and ailments (now re-read in G2 with B3).",
+   "src": "Clean Hits QA §10.6"
+  }
+ ]
 }
