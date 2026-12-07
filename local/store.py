@@ -22,7 +22,7 @@ class Store:
         self.path = path
         with self.transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3):
+            if version not in (0, 1, 2, 3, 4):
                 raise ValueError("Unsupported database version")
             db.execute("""CREATE TABLE IF NOT EXISTS workspaces (
                 id TEXT PRIMARY KEY, config TEXT NOT NULL)""")
@@ -58,6 +58,24 @@ class Store:
                 FOREIGN KEY (workspace, directive_id, revision)
                     REFERENCES directive_revisions(workspace, directive_id, revision),
                 FOREIGN KEY (workspace, candidate_id) REFERENCES tasks(workspace, id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS github_sync_checks (
+                workspace TEXT NOT NULL REFERENCES workspaces(id),
+                repository TEXT NOT NULL, branch TEXT NOT NULL, checked_at TEXT NOT NULL,
+                tip_sha TEXT,
+                PRIMARY KEY (workspace, repository, branch))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS github_sync_previews (
+                workspace TEXT NOT NULL REFERENCES workspaces(id),
+                repository TEXT NOT NULL, branch TEXT NOT NULL, snapshot_id TEXT NOT NULL,
+                checked_at TEXT NOT NULL, tip_sha TEXT, items TEXT NOT NULL,
+                PRIMARY KEY (workspace, repository, branch), UNIQUE (snapshot_id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS github_sync_applied (
+                workspace TEXT NOT NULL REFERENCES workspaces(id),
+                repository TEXT NOT NULL, sha TEXT NOT NULL, branch TEXT NOT NULL,
+                title TEXT NOT NULL, parent_sha TEXT, author TEXT NOT NULL,
+                committed_at TEXT NOT NULL, commit_url TEXT NOT NULL, applied_at TEXT NOT NULL,
+                task_id TEXT,
+                PRIMARY KEY (workspace, repository, sha),
+                FOREIGN KEY (workspace, task_id) REFERENCES tasks(workspace, id))""")
             db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS directive_approval_once
                 ON directive_events(workspace, directive_id, revision) WHERE kind='approved'""")
             db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS directive_manual_dispatch_once
@@ -87,7 +105,7 @@ class Store:
                      evidence,actor,recorded) VALUES (?,?,1,?,?,?,?,?,NULL,'[]','director',?)""",
                     (row["workspace"], row["id"], row["agent"], row["title"], row["body"],
                      row["body"], row["source"], row["recorded"]))
-            db.execute("PRAGMA user_version = 3")
+            db.execute("PRAGMA user_version = 4")
             for config in configs:
                 db.execute("INSERT OR IGNORE INTO workspaces VALUES (?, ?)",
                            (config["id"], json.dumps({k:v for k,v in config.items() if k != "tasks"})))
@@ -176,7 +194,203 @@ class Store:
                     "currentRevision": current["revision"], "revisions": revisions,
                     "events": events, "legacyDispatches": legacy_dispatches,
                 })
+            data["githubSync"] = self._github_sync_view(db, workspace, data)
             return data
+
+    @staticmethod
+    def _github_sync_view(db, workspace, data):
+        repository = data.get("repository", "")
+        default_branch = data.get("defaultBranch", "main")
+        check = db.execute("""SELECT repository,branch,checked_at,tip_sha
+            FROM github_sync_checks WHERE workspace=? ORDER BY checked_at DESC LIMIT 1""",
+            (workspace,)).fetchone()
+        applied = []
+        tasks_by_sha = {
+            json.loads(row["config"])["candidate"]: json.loads(row["config"])["id"]
+            for row in db.execute("SELECT config FROM tasks WHERE workspace=?", (workspace,))
+        }
+        for row in db.execute("""SELECT * FROM github_sync_applied
+            WHERE workspace=? ORDER BY applied_at DESC, sha""", (workspace,)):
+            item = dict(row)
+            item["task_id"] = item["task_id"] or tasks_by_sha.get(item["sha"])
+            applied.append(item)
+        latest_applied = applied[0] if applied else None
+        preview = db.execute("""SELECT * FROM github_sync_previews
+            WHERE workspace=? ORDER BY checked_at DESC LIMIT 1""", (workspace,)).fetchone()
+        latest_preview = None
+        if preview:
+            items = json.loads(preview["items"])
+            tracked_shas = {item["sha"] for item in applied}
+            for item in items:
+                task_id = tasks_by_sha.get(item["sha"])
+                item["status"] = "already-tracked" if item["sha"] in tracked_shas or task_id else "new"
+                item["task_id"] = task_id
+            latest_preview = dict(snapshotId=preview["snapshot_id"], repository=preview["repository"],
+                branch=preview["branch"], checkedAt=preview["checked_at"],
+                tipSha=preview["tip_sha"], items=items)
+        return {
+            "repository": repository,
+            "defaultBranch": default_branch,
+            "lastCheck": dict(check) if check else None,
+            "lastApplied": latest_applied,
+            "applied": applied,
+            "latestPreview": latest_preview,
+        }
+
+    @staticmethod
+    def validate_github_branch(branch):
+        if (not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,254}", branch)
+                or ".." in branch or "//" in branch or branch.endswith(("/", "."))):
+            raise ValueError("Choose a valid GitHub branch name")
+        return branch
+
+    @staticmethod
+    def _validate_github_items(items):
+        if not isinstance(items, list) or len(items) > 50:
+            raise ValueError("GitHub preview must contain at most 50 commits")
+        validated = []
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValueError("Invalid GitHub commit in preview")
+            sha, title, parent_sha = item.get("sha"), item.get("title"), item.get("parentSha")
+            author, committed_at, commit_url = (
+                item.get("author"), item.get("committedAt"), item.get("url"))
+            if not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{40}", sha):
+                raise ValueError("GitHub commit SHA must be a full lowercase SHA")
+            if not isinstance(title, str) or not title.strip() or len(title) > 200:
+                raise ValueError("GitHub commit title must be 1 to 200 characters")
+            if parent_sha is not None and (not isinstance(parent_sha, str)
+                    or not re.fullmatch("[a-f0-9]{40}", parent_sha)):
+                raise ValueError("GitHub parent SHA must be a full lowercase SHA")
+            if not isinstance(author, str) or not author.strip() or len(author) > 200:
+                raise ValueError("GitHub commit author must be 1 to 200 characters")
+            if not isinstance(committed_at, str) or not committed_at.strip() or len(committed_at) > 64:
+                raise ValueError("GitHub commit timestamp is invalid")
+            if (not isinstance(commit_url, str) or len(commit_url) > 500
+                    or not commit_url.startswith("https://github.com/")):
+                raise ValueError("GitHub commit URL is invalid")
+            validated.append({
+                "sha": sha, "title": title.strip(), "parentSha": parent_sha,
+                "author": author.strip(), "committedAt": committed_at,
+                "url": commit_url,
+            })
+        if len({item["sha"] for item in validated}) != len(validated):
+            raise ValueError("GitHub preview contains duplicate commits")
+        return validated
+
+    def save_github_preview(self, workspace, repository, branch, items):
+        branch = self.validate_github_branch(branch)
+        items = self._validate_github_items(items)
+        snapshot_id = uuid.uuid4().hex
+        checked_at = datetime.now(timezone.utc).isoformat()
+        tip_sha = items[0]["sha"] if items else None
+        with self.transaction() as db:
+            workspace_row = db.execute("SELECT config FROM workspaces WHERE id=?", (workspace,)).fetchone()
+            if not workspace_row:
+                raise KeyError("Workspace not found")
+            configured_repository = json.loads(workspace_row["config"]).get("repository")
+            if repository != configured_repository:
+                raise Conflict("Repository does not match the configured UnderGrowth repository")
+            db.execute("""INSERT INTO github_sync_checks
+                (workspace,repository,branch,checked_at,tip_sha) VALUES (?,?,?,?,?)
+                ON CONFLICT(workspace,repository,branch) DO UPDATE SET
+                checked_at=excluded.checked_at,tip_sha=excluded.tip_sha""",
+                (workspace, repository, branch, checked_at, tip_sha))
+            db.execute("""INSERT INTO github_sync_previews
+                (workspace,repository,branch,snapshot_id,checked_at,tip_sha,items)
+                VALUES (?,?,?,?,?,?,?)
+                ON CONFLICT(workspace,repository,branch) DO UPDATE SET
+                snapshot_id=excluded.snapshot_id,checked_at=excluded.checked_at,
+                tip_sha=excluded.tip_sha,items=excluded.items""",
+                (workspace, repository, branch, snapshot_id, checked_at, tip_sha, json.dumps(items)))
+            return dict(snapshotId=snapshot_id, repository=repository, branch=branch,
+                checkedAt=checked_at, tipSha=tip_sha, items=items)
+
+    def cancel_github_preview(self, workspace, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        snapshot_id = request.get("snapshotId")
+        if not isinstance(snapshot_id, str) or not re.fullmatch("[a-f0-9]{32}", snapshot_id):
+            raise ValueError("Choose a valid GitHub preview")
+        with self.transaction() as db:
+            cursor = db.execute("""DELETE FROM github_sync_previews
+                WHERE workspace=? AND snapshot_id=?""", (workspace, snapshot_id))
+            return dict(cancelled=cursor.rowcount == 1)
+
+    def apply_github_selection(self, workspace, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        branch = self.validate_github_branch(request.get("branch"))
+        snapshot_id = request.get("snapshotId")
+        selected = request.get("selected")
+        if not isinstance(snapshot_id, str) or not re.fullmatch("[a-f0-9]{32}", snapshot_id):
+            raise ValueError("Choose a valid GitHub preview")
+        if (not isinstance(selected, list) or not selected or len(selected) > 50
+                or any(not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{40}", sha)
+                       for sha in selected)
+                or len(set(selected)) != len(selected)):
+            raise ValueError("Select one or more distinct GitHub commits")
+        with self.transaction() as db:
+            config_row = db.execute("SELECT config FROM workspaces WHERE id=?", (workspace,)).fetchone()
+            if not config_row:
+                raise KeyError("Workspace not found")
+            repository = json.loads(config_row["config"]).get("repository")
+            preview = db.execute("""SELECT * FROM github_sync_previews
+                WHERE workspace=? AND repository=? AND branch=? AND snapshot_id=?""",
+                (workspace, repository, branch, snapshot_id)).fetchone()
+            if not preview:
+                raise Conflict("This preview expired or was canceled. Sync again before applying.")
+            preview_items = {item["sha"]: item for item in json.loads(preview["items"])}
+            if any(sha not in preview_items for sha in selected):
+                raise Conflict("Selection is not part of this preview. Refresh and retry.")
+            tasks_by_sha = {}
+            for row in db.execute("SELECT id,config FROM tasks WHERE workspace=?", (workspace,)):
+                task = json.loads(row["config"])
+                tasks_by_sha[task["candidate"]] = (row["id"], task)
+            applied = []
+            now = datetime.now(timezone.utc).isoformat()
+            for sha in selected:
+                existing = db.execute("""SELECT * FROM github_sync_applied
+                    WHERE workspace=? AND repository=? AND sha=?""",
+                    (workspace, repository, sha)).fetchone()
+                if existing:
+                    item = dict(existing)
+                    task_pair = tasks_by_sha.get(sha)
+                    if task_pair:
+                        task_id, task_config = task_pair
+                        if task_config.get("branchState") == "local-only":
+                            task_config["branchState"] = "remote"
+                            task_config["branch"] = branch
+                            db.execute("UPDATE tasks SET config=? WHERE workspace=? AND id=?",
+                                (json.dumps(task_config), workspace, task_id))
+                        if not item["task_id"]:
+                            db.execute("""UPDATE github_sync_applied SET task_id=?
+                                WHERE workspace=? AND repository=? AND sha=?""",
+                                (task_id, workspace, repository, sha))
+                            item["task_id"] = task_id
+                    item["status"] = "already-tracked"
+                    applied.append(item)
+                    continue
+                item = preview_items[sha]
+                task_pair = tasks_by_sha.get(sha)
+                task_id = task_pair[0] if task_pair else None
+                if task_pair:
+                    task_config = task_pair[1]
+                    if task_config.get("branchState") == "local-only":
+                        task_config["branchState"] = "remote"
+                        task_config["branch"] = branch
+                        db.execute("UPDATE tasks SET config=? WHERE workspace=? AND id=?",
+                            (json.dumps(task_config), workspace, task_id))
+                db.execute("""INSERT INTO github_sync_applied
+                    (workspace,repository,sha,branch,title,parent_sha,author,committed_at,
+                     commit_url,applied_at,task_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    (workspace, repository, sha, branch, item["title"], item["parentSha"],
+                     item["author"], item["committedAt"], item["url"], now, task_id))
+                applied.append(dict(workspace=workspace, repository=repository, sha=sha,
+                    branch=branch, title=item["title"], parent_sha=item["parentSha"],
+                    author=item["author"], committed_at=item["committedAt"], commit_url=item["url"],
+                    applied_at=now, task_id=task_id, status="already-tracked" if task_id else "applied"))
+            return {"applied": applied}
 
     @staticmethod
     def _directive_revision(request):

@@ -13,6 +13,8 @@ let workspace;
 let token;
 let loadError;
 let selectedTaskId;
+let githubSyncError = null;
+let previewHidden = false;
 
 const base = '/api/workspaces/undergrowth';
 const selectedTaskKey = 'mycohub.undergrowth.selected-task';
@@ -234,6 +236,96 @@ export function getWorkspace() {
   return workspace || null;
 }
 
+function githubSyncRecordMarkup(item) {
+  const task = workspace.tasks.find((candidate) =>
+    candidate.id === item.task_id || candidate.candidate === item.sha);
+  const state = task
+    ? `Candidate record · ${label(task.state)} · QA ${latestQa(task) ? label(latestQa(task).outcome) : 'not recorded'}`
+    : 'Committed on GitHub · QA and disposition not recorded';
+  return `<li class="hub-sync-record">
+    <div class="row"><a href="${esc(item.commit_url)}" target="_blank" rel="noopener noreferrer">
+      <strong>${esc(item.title)}</strong></a><span class="chip claude">Committed on GitHub</span></div>
+    <p><code>${esc(item.sha)}</code> · ${esc(item.repository)} · <code>${esc(item.branch)}</code></p>
+    <p>${esc(state)} · applied ${esc(stamp(item.applied_at))}</p>
+    ${task ? `<div class="row"><a href="${esc(candidateRecordHref(task, 'hub-tasks'))}">Open in Tasks</a>
+      <a href="${esc(candidateRecordHref(task, 'hub-desk'))}">Open in Director’s Desk</a></div>`
+      : '<p class="tiny dim">This commit record does not create QA evidence or acceptance.</p>'}
+  </li>`;
+}
+
+export function githubSyncRecordsSection() {
+  const items = workspace?.githubSync?.applied || [];
+  return `<section class="specimen-plate hub-plate hub-sync-records" aria-labelledby="github-sync-records-title">
+    <h2 id="github-sync-records-title">GitHub-synced commits</h2>
+    <p class="dim">Read-only commit facts. QA and acceptance require their own recorded evidence and decision.</p>
+    ${items.length ? `<ul class="hub-sync-list">${items.map(githubSyncRecordMarkup).join('')}</ul>`
+      : '<p class="dim">No GitHub commits have been applied to this Tracker.</p>'}
+  </section>`;
+}
+
+function githubSyncPanel() {
+  const sync = workspace.githubSync || {};
+  const preview = previewHidden ? null : sync.latestPreview;
+  const branches = [...new Set([sync.defaultBranch, sync.lastCheck?.branch,
+    preview?.branch, ...(sync.applied || []).map((item) => item.branch)].filter(Boolean))];
+  const branch = preview?.branch || sync.lastCheck?.branch || sync.defaultBranch || 'main';
+  const lastCheck = sync.lastCheck
+    ? `${stamp(sync.lastCheck.checked_at)} · ${sync.lastCheck.branch} · ${sync.lastCheck.tip_sha || 'no commits'}`
+    : 'Never';
+  const lastApplied = sync.lastApplied
+    ? `${stamp(sync.lastApplied.applied_at)} · ${sync.lastApplied.branch} · ${sync.lastApplied.sha}`
+    : 'Never';
+  const previewItems = preview?.items || [];
+  return `<section class="specimen-plate plate-corner hub-plate hub-sync-panel" aria-labelledby="github-sync-title">
+    <div class="row"><div><div class="eyebrow res">Read-only GitHub access</div>
+      <h2 id="github-sync-title">Sync from GitHub</h2></div>
+      <span class="chip pending">No changes until Apply selected</span></div>
+    <p><b>Repository:</b> <code>${esc(sync.repository || 'Not configured')}</code></p>
+    <p>Preview commits from the configured UnderGrowth repository. Applying records commits in MycoHub only; it does not mark QA, acceptance, or playtest.</p>
+    <dl class="hub-sync-times">
+      <dt>Last successful check</dt><dd>${esc(lastCheck)}</dd>
+      <dt>Last applied update</dt><dd>${esc(lastApplied)}</dd>
+    </dl>
+    ${githubSyncError ? `<p class="hub-sync-error" role="alert">${esc(githubSyncError)} Retry the read-only check; no Tracker updates were applied.</p>` : ''}
+    <form data-hub-form="github-preview" class="hub-sync-controls">
+      <label>Branch<input name="branch" data-github-branch list="github-sync-branches" maxlength="255"
+        pattern="[A-Za-z0-9][A-Za-z0-9._/-]{0,254}" required value="${esc(branch)}"></label>
+      <datalist id="github-sync-branches">${branches.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>
+      <button class="btn pri" type="submit">${githubSyncError ? 'Retry Sync from GitHub' : 'Sync from GitHub'}</button>
+    </form>
+    ${preview ? `<div class="hub-sync-preview" aria-live="polite">
+      <div class="row"><h3>Preview · ${esc(preview.branch)}</h3><span class="tiny dim">Checked ${esc(stamp(preview.checkedAt))}</span></div>
+      <p><b>Repository:</b> <code>${esc(preview.repository)}</code> · <b>Branch:</b> <code>${esc(preview.branch)}</code>
+        · <b>Tip:</b> <code>${esc(preview.tipSha || 'No commits')}</code></p>
+      ${previewItems.length ? `<form data-hub-form="github-apply">
+        <input type="hidden" name="branch" value="${esc(preview.branch)}">
+        <input type="hidden" name="snapshotId" value="${esc(preview.snapshotId)}">
+        <ul class="hub-sync-list">${previewItems.map((item) => {
+          const task = workspace.tasks.find((candidate) => candidate.candidate === item.sha);
+          const tracked = item.status === 'already-tracked';
+          return `<li class="hub-sync-record">
+            <label class="hub-sync-choice"><input type="checkbox" name="selectedSha" value="${esc(item.sha)}">
+              <span><strong>${esc(item.title)}</strong><small>${esc(tracked ? 'Already tracked' : 'New')} ·
+                <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">view commit</a></small></span></label>
+            <p><code>${esc(item.sha)}</code> · ${esc(preview.repository)} · <code>${esc(preview.branch)}</code>
+              · ${esc(item.author)} · ${esc(stamp(item.committedAt))}</p>
+            ${task?.branchState === 'local-only'
+              ? '<p class="tiny dim">This exact candidate remains Local only until you apply its matching SHA.</p>' : ''}
+          </li>`;
+        }).join('')}</ul>
+        <div class="row hub-sync-actions">
+          <button class="btn pri" type="submit"${githubSyncError ? ' disabled' : ''}>Apply selected</button>
+        </div>
+      </form>` : '<p class="dim">No commits were returned for this branch.</p>'}
+      <form data-hub-form="github-cancel" class="hub-sync-cancel">
+        <input type="hidden" name="snapshotId" value="${esc(preview.snapshotId)}">
+        <button class="btn ghost" type="submit">Cancel preview</button>
+      </form>
+    </div>` : ''}
+    ${githubSyncRecordsSection()}
+  </section>`;
+}
+
 function queueStatus(task, qa) {
   if (task.state === 'awaiting-response' && !qa) return 'Awaiting independent QA';
   return label(task.state);
@@ -342,6 +434,7 @@ function home() {
         </div></li>`;
       }).join('')}</ul>
     </section>
+    ${githubSyncPanel()}
     <section class="specimen-plate plate-corner hub-plate">
         <div class="eyebrow">MycoQuest Development Archive</div><h2>${esc(current?.name || 'Build catalogue')}</h2>
         <div class="hub-meta"><span>${builds.length} build records</span><span>${D.git.generatedAt ? 'Snapshot ' + esc(stamp(D.git.generatedAt)) : 'Snapshot undated'}</span></div>
@@ -528,6 +621,7 @@ function pilot(desk) {
       </section>
     </div>
     ${desk ? `<section class="specimen-plate hub-plate"><h2>Agent returns</h2>${ledger(reviews)}</section>` : ''}
+    ${githubSyncRecordsSection()}
     ${desk ? '' : candidateRegistrationForm()}
   </div>`;
 }
@@ -542,6 +636,73 @@ export async function submit(form, render) {
   const button = form.querySelector('button[type="submit"]');
   const formView = location.hash;
   const payload = Object.fromEntries(new FormData(form));
+  if (form.dataset.hubForm === 'github-preview') {
+    githubSyncError = null;
+    button.disabled = true;
+    try {
+      const branch = String(payload.branch || '').trim();
+      const previewUrl = `${base}/github-sync/preview?branch=${encodeURIComponent(branch)}`;
+      await request(previewUrl);
+      workspace = await request(base);
+      previewHidden = false;
+      toast(`GitHub preview loaded for ${branch}`);
+    } catch (error) {
+      githubSyncError = error.message;
+      toast(`GitHub sync failed: ${error.message}`, 6500);
+    } finally {
+      button.disabled = false;
+      render();
+    }
+    return;
+  }
+  if (form.dataset.hubForm === 'github-apply') {
+    const selected = new FormData(form).getAll('selectedSha').map(String);
+    if (!selected.length) {
+      toast('Select at least one GitHub commit to apply', 5000);
+      return;
+    }
+    githubSyncError = null;
+    button.disabled = true;
+    try {
+      await request(`${base}/github-sync/apply`, {method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token},
+        body: JSON.stringify({branch: payload.branch, snapshotId: payload.snapshotId, selected})});
+      workspace = await request(base);
+      previewHidden = false;
+      toast(`${selected.length} GitHub commit${selected.length === 1 ? '' : 's'} recorded`);
+    } catch (error) {
+      githubSyncError = error.message;
+      try {
+        workspace = await request(base);
+      } catch (reloadError) {
+        githubSyncError += ` Current state could not be reloaded: ${reloadError.message}`;
+      }
+      toast(`GitHub apply failed: ${githubSyncError}`, 7000);
+    } finally {
+      button.disabled = false;
+      render();
+    }
+    return;
+  }
+  if (form.dataset.hubForm === 'github-cancel') {
+    button.disabled = true;
+    try {
+      await request(`${base}/github-sync/cancel`, {method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token},
+        body: JSON.stringify({snapshotId: payload.snapshotId})});
+      workspace = await request(base);
+      previewHidden = true;
+      githubSyncError = null;
+      toast('Preview canceled; no Tracker updates were applied');
+    } catch (error) {
+      githubSyncError = error.message;
+      toast(`Could not cancel preview: ${error.message}`, 6500);
+    } finally {
+      button.disabled = false;
+      render();
+    }
+    return;
+  }
   let url = base + '/correspondence';
   if (form.dataset.hubForm === 'candidate') {
     url = base + '/candidates';

@@ -1,7 +1,10 @@
 # MycoHub Phase 1
 
-From the integration worktree run `python local/server.py`, then open
-[MycoHub](http://127.0.0.1:8792/). The MycoQuest Development Archive is part
+From this worktree double-click `Launch-MycoHub.cmd`, then open the Director’s
+Command Center at [MycoHub](http://127.0.0.1:8792/#hub-home). The launcher
+checks the serving worktree, build and database before reusing a running
+instance; it refuses to restart or replace a different service on the port.
+The MycoQuest Development Archive is part
 of the same interface and reads the checked-in Command Center snapshot. Its
 Git branch, build and decision views provide source references. Existing marks
 belong to the browser origin used to create them. Use the archive’s export and import controls
@@ -43,6 +46,28 @@ The service binds to loopback and creates the database in
 the workstation operator is the director. QA attribution comes from the
 workspace configuration. The task history is a local operational record.
 GitHub Pages continues to serve the static application on its existing pipeline.
+
+## Read-only GitHub sync
+
+The Command Center’s **Sync from GitHub** reads branch and commit metadata from
+the configured private UnderGrowth repository through the authenticated GitHub
+CLI (`gh api -X GET`). The configured default branch is `main`; enter another
+branch name to preview it. No repository write, push, or checkout operation is
+performed.
+
+A successful check stores a preview and its check time separately from applied
+updates. Previewing, refreshing, or canceling never changes the Tracker. Select
+individual commits and choose **Apply selected** to record them in the MycoHub
+database. The commit SHA is the idempotency key, so retrying an ambiguous save
+does not create another record. An exact selected SHA can update a matching
+candidate’s branch status from local-only to remote; other candidate workflow
+history is untouched. A synced commit is evidence of a commit only; it does not
+create QA, acceptance, authorization, or playtest records.
+
+The Command Center, Tasks, Director’s Desk and Development Tracker read the
+same applied records. **Last successful check** and **Last applied update** are
+shown separately. If GitHub is unavailable or the save fails, retry the same
+read or selection; no partial Tracker updates are committed.
 
 Create a new backup with `python local/server.py --backup <new-file>`.
 To restore, stop the service, retain a copy of the current database, and replace

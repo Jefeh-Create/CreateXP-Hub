@@ -10,7 +10,7 @@ import { D, decisionById } from './core/data.js';
 import { chip, epiChip, pageHead, decisionRefs } from './core/components.js';
 import { pathLink } from './core/gh.js';
 import { agentName, candidateRecordHref, getWorkspace, latestQa, qaEvidenceReference,
-  qaReportUrl, taskLabel, taskTitle } from './views/workspace.js';
+  qaReportUrl, taskLabel, taskTitle, githubSyncRecordsSection } from './views/workspace.js';
 
 const STATE_LABEL = { built: 'Built', partial: 'Partly built', 'not-started': 'Not started', blocked: 'Blocked', deferred: 'Deferred' };
 const STATE_CLS = { built: 'pass', partial: 'amber', 'not-started': 'pending', blocked: 'fail', deferred: 'historical' };
@@ -235,6 +235,7 @@ function mycoGenesisView() {
         `No ${esc(G1D5_BRANCH)} reference is present in this snapshot; handoff reports it as local-only.`}</p>
       ${snapshot.stale ? '<p role="status">Refresh the Git snapshot before relying on its branch inventory.</p>' : ''}
     </section>
+    ${githubSyncRecordsSection()}
   </div>`;
 }
 
@@ -271,6 +272,7 @@ export const views = {
           return `<div class="gate-cell"><div class="row top"><span class="no">${n}</span><span class="small grow">${esc(t)}</span></div>
             <div class="row" style="margin-top:8px">${chip(st, cls)}${chip('stage ' + stage)}<span class="grow"></span><label class="check"><input type="checkbox" data-verify="gate-${n}" ${v ? 'checked' : ''}> verified</label></div></div>`;
         }).join('')}</div></div>
+      ${githubSyncRecordsSection()}
     </div>`;
   },
 

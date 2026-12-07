@@ -7,9 +7,11 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
-from urllib.parse import urlsplit
+import subprocess
+from urllib.parse import parse_qs, urlsplit
 from mimetypes import guess_type
 
+from github_sync import GitHubUnavailable, list_branches, list_commits
 from store import Conflict, Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +20,8 @@ CORRESPONDENCE = re.compile(r"/api/workspaces/([a-z0-9-]+)/correspondence")
 CANDIDATES = re.compile(r"/api/workspaces/([a-z0-9-]+)/candidates")
 DIRECTIVE_ACTION = re.compile(
     r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch)")
+GITHUB_SYNC = re.compile(
+    r"/api/workspaces/([a-z0-9-]+)/github-sync/(branches|preview|apply|cancel)")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
 
 
@@ -44,12 +48,48 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/api/session":
             return self.json(200, {"token": self.server.token})
+        if path == "/api/health":
+            return self.json(200, {
+                "service": "MycoHub",
+                "root": self.server.root,
+                "build": self.server.build,
+                "database": str(Path(self.server.store.path).resolve()),
+            })
         match = ROUTE.fullmatch(path)
         if match and match[2] is None:
             try:
                 return self.json(200, self.server.store.workspace(match[1]))
             except KeyError:
                 return self.json(404, {"error": "Workspace not found"})
+        github_sync = GITHUB_SYNC.fullmatch(path)
+        if github_sync:
+            workspace, action = github_sync.groups()
+            try:
+                data = self.server.store.workspace(workspace)
+                repository = data.get("repository")
+                if action == "branches":
+                    branches = list_branches(repository)
+                    return self.json(200, {
+                        "repository": repository,
+                        "defaultBranch": data.get("defaultBranch", "main"),
+                        "branches": branches,
+                    })
+                if action == "preview":
+                    branch = parse_qs(urlsplit(self.path).query).get("branch", [""])[0]
+                    branch = self.server.store.validate_github_branch(branch)
+                    commits = list_commits(repository, branch)
+                    preview = self.server.store.save_github_preview(
+                        workspace, repository, branch, commits)
+                    return self.json(200, preview)
+            except GitHubUnavailable as exc:
+                return self.json(503, {"error": str(exc)})
+            except ValueError as exc:
+                return self.json(400, {"error": str(exc)})
+            except KeyError:
+                return self.json(404, {"error": "Workspace not found"})
+            except sqlite3.Error:
+                return self.json(503, {"error": "GitHub preview could not be saved. No Tracker updates were applied."})
+            return self.json(404, {"error": "Route not found"})
         if path == "/local/workspace.html":
             self.send_response(302)
             self.send_header("Location", "/")
@@ -77,8 +117,11 @@ class Handler(BaseHTTPRequestHandler):
         correspondence = CORRESPONDENCE.fullmatch(path)
         candidates = CANDIDATES.fullmatch(path)
         directive_action = DIRECTIVE_ACTION.fullmatch(path)
-        if not correspondence and not candidates and not directive_action and (not match or not match[2]):
+        github_sync = GITHUB_SYNC.fullmatch(path)
+        if not correspondence and not candidates and not directive_action and not github_sync and (not match or not match[2]):
             return self.json(404, {"error": "Route not found"})
+        if github_sync and github_sync[2] not in ("apply", "cancel"):
+            return self.json(405, {"error": "This GitHub sync route is read-only"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 160000 or self.headers.get_content_type() != "application/json":
@@ -88,6 +131,12 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.store.correspond(correspondence[1], request)
             elif candidates:
                 result = self.server.store.register_candidate(candidates[1], request)
+            elif github_sync:
+                workspace, action = github_sync.groups()
+                if action == "apply":
+                    result = self.server.store.apply_github_selection(workspace, request)
+                else:
+                    result = self.server.store.cancel_github_preview(workspace, request)
             elif directive_action:
                 workspace, directive_id, action = directive_action.groups()
                 directive_id = int(directive_id)
@@ -117,6 +166,13 @@ def make_server(port, store):
     server.host = f"127.0.0.1:{server.server_port}"
     server.token = secrets.token_urlsafe(32)
     server.store = store
+    server.root = str(ROOT.resolve())
+    try:
+        server.build = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=3, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        server.build = "unknown"
     return server
 
 

@@ -109,3 +109,36 @@
   .hub-references dd { margin-bottom: .45rem; }
   .myco-record-links { align-items: stretch; flex-direction: column; }
 }
+.hub-sync-panel { border-color: var(--res-700); }
+.hub-sync-panel > .row { align-items: flex-start; }
+.hub-sync-times { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); gap: .3rem .8rem; margin: .8rem 0; }
+.hub-sync-times dt { color: var(--parchment-400); }
+.hub-sync-times dd { margin: 0; overflow-wrap: anywhere; }
+.hub-sync-controls { display: flex; align-items: end; gap: .7rem; margin: .85rem 0; }
+.hub-sync-controls label { display: grid; flex: 1 1 18rem; gap: .3rem; }
+.hub-sync-error { padding: .7rem; border-left: 2px solid var(--amber-500); background: var(--soil-900); }
+.hub-sync-preview { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--hairline); }
+.hub-sync-preview > .row { align-items: baseline; }
+.hub-sync-preview h3 { margin: .2rem 0; }
+.hub-sync-list { list-style: none; margin: .65rem 0; padding: 0; }
+.hub-sync-record { min-width: 0; padding: .7rem .2rem; border-top: 1px solid var(--hairline); overflow-wrap: anywhere; }
+.hub-sync-record:last-child { border-bottom: 1px solid var(--hairline); }
+.hub-sync-record > .row { justify-content: space-between; align-items: flex-start; }
+.hub-sync-record > .row a { min-width: 0; }
+.hub-sync-record p { margin: .35rem 0; font-size: .78rem; }
+.hub-sync-choice { display: flex; align-items: flex-start; gap: .65rem; cursor: pointer; }
+.hub-sync-choice input { flex: 0 0 auto; margin-top: .25rem; }
+.hub-sync-choice span { min-width: 0; }
+.hub-sync-choice strong { display: block; overflow-wrap: anywhere; }
+.hub-sync-choice small { display: block; margin-top: .2rem; color: var(--parchment-400); }
+.hub-sync-choice small a { color: var(--res-300); }
+.hub-sync-actions { margin-top: .7rem; }
+.hub-sync-cancel { margin-top: .5rem; }
+.hub-sync-records { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .hub-sync-controls { align-items: stretch; flex-direction: column; }
+  .hub-sync-controls > *, .hub-sync-controls label { width: 100%; }
+  .hub-sync-times { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
+  .hub-sync-times dd { margin-bottom: .35rem; }
+  .hub-sync-record > .row { flex-direction: column; }
+}

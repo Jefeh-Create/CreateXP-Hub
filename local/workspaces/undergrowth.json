@@ -2,6 +2,7 @@
   "id": "undergrowth",
   "name": "MycoQuest.UnderGrowth",
   "repository": "https://github.com/Jefeh-Create/Mycoquest.Undergrowth",
+  "defaultBranch": "main",
   "tasks": [
     {
       "id": "creator-habitat",

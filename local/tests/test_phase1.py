@@ -353,4 +353,4 @@ class PhaseOne(unittest.TestCase):
         self.assertEqual(migrated["directiveWorkflows"][0]["legacyDispatches"][0]["source"], "manual receipt")
         self.assertEqual({row["id"] for row in migrated["correspondence"]}, {1, 2})
         with closing(sqlite3.connect(path)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
