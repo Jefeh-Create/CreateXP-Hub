@@ -12,6 +12,21 @@
 .hub-plate { min-width: 0; padding: clamp(1rem, 3vw, 1.65rem); border-radius: var(--r-lg); overflow-wrap: anywhere; }
 .hub-plate h2 { margin: .25rem 0 .65rem; line-height: 1.05; }
 .hub-decision-queue > h2 { margin-top: .25rem; }
+.hub-directive-queue { margin: .8rem 0 1.2rem; }
+.hub-directive-queue > h3, .hub-decision-queue > h3 { margin: .8rem 0 .45rem; }
+.hub-directive-card { margin: .65rem 0; padding: 1rem; border: 1px solid var(--hairline); border-left: 2px solid var(--amber-500); border-radius: var(--r-md); background: var(--soil-900); }
+.hub-directive-card > .row { align-items: flex-start; }
+.hub-directive-actions { justify-content: flex-start; align-items: center; margin: .8rem 0; }
+.hub-action-form { display: inline-flex; margin: 0; }
+.hub-directive-actions .tiny { flex: 1 1 16rem; }
+.hub-directive-detail { min-width: 0; }
+.hub-directive-detail > summary span { display: inline-grid; gap: .25rem; }
+.hub-directive-content { padding: .8rem 0 0; }
+.hub-directive-content h4 { margin: 1rem 0 .5rem; }
+.hub-directive-evidence { margin: .25rem 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.hub-directive-history { display: grid; gap: .45rem; margin: .6rem 0 1rem; padding-left: 1.4rem; overflow-wrap: anywhere; }
+.hub-revision-editor { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--hairline); }
+.hub-revision-editor > summary { cursor: pointer; color: var(--res-300); }
 .hub-candidate-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .hub-rows .hub-candidate-main { flex: 1; min-width: 0; }
 .hub-candidate-main > .hub-office-meta { flex-wrap: nowrap; white-space: nowrap; }
@@ -88,5 +103,9 @@
   .hub-office-meta span:first-child { display: none; }
   .hub-candidate-row { align-items: flex-start; flex-direction: column; }
   .hub-candidate-row .hub-candidate-main > .hub-office-meta { display: none; }
+  .hub-directive-actions { align-items: stretch; flex-direction: column; }
+  .hub-directive-actions > *, .hub-action-form, .hub-action-form .btn { width: 100%; }
+  .hub-references { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
+  .hub-references dd { margin-bottom: .45rem; }
   .myco-record-links { align-items: stretch; flex-direction: column; }
 }

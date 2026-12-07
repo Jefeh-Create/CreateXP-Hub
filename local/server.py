@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ROUTE = re.compile(r"/api/workspaces/([a-z0-9-]+)(?:/tasks/([a-z0-9-]+)/records)?")
 CORRESPONDENCE = re.compile(r"/api/workspaces/([a-z0-9-]+)/correspondence")
 CANDIDATES = re.compile(r"/api/workspaces/([a-z0-9-]+)/candidates")
+DIRECTIVE_ACTION = re.compile(
+    r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch)")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
 
 
@@ -74,7 +76,8 @@ class Handler(BaseHTTPRequestHandler):
         match = ROUTE.fullmatch(path)
         correspondence = CORRESPONDENCE.fullmatch(path)
         candidates = CANDIDATES.fullmatch(path)
-        if not correspondence and not candidates and (not match or not match[2]):
+        directive_action = DIRECTIVE_ACTION.fullmatch(path)
+        if not correspondence and not candidates and not directive_action and (not match or not match[2]):
             return self.json(404, {"error": "Route not found"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -82,22 +85,31 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Expected a bounded JSON request")
             request = json.loads(self.rfile.read(size))
             if correspondence:
-                self.server.store.correspond(correspondence[1], request)
+                result = self.server.store.correspond(correspondence[1], request)
             elif candidates:
-                self.server.store.register_candidate(candidates[1], request)
+                result = self.server.store.register_candidate(candidates[1], request)
+            elif directive_action:
+                workspace, directive_id, action = directive_action.groups()
+                directive_id = int(directive_id)
+                if action == "revisions":
+                    result = self.server.store.edit_directive(workspace, directive_id, request)
+                elif action == "approve":
+                    result = self.server.store.approve_directive(workspace, directive_id, request)
+                else:
+                    result = self.server.store.record_manual_dispatch(workspace, directive_id, request)
             else:
-                self.server.store.record(match[1], match[2], request)
+                result = self.server.store.record(match[1], match[2], request)
         except Conflict as exc:
             return self.json(409, {"error": str(exc)})
         except (json.JSONDecodeError, UnicodeError):
             return self.json(400, {"error": "Invalid JSON"})
         except ValueError as exc:
             return self.json(400, {"error": str(exc)})
-        except KeyError:
-            return self.json(404, {"error": "Task not found"})
+        except KeyError as exc:
+            return self.json(404, {"error": str(exc).strip("'") or "Record not found"})
         except sqlite3.Error:
             return self.json(503, {"error": "Database write failed. The record was not saved."})
-        return self.json(201, {"saved": True})
+        return self.json(201, {"saved": True, "result": result})
 
 
 def make_server(port, store):

@@ -38,6 +38,17 @@ class PhaseOne(unittest.TestCase):
             evidence=["docs/handoff.md@0cf4c63d5271b993c8373902c7bf3b9866271d0d",
                 "Claudius engineering result: 789 passed, 0 failed on 370c438"])
 
+    def directive(self, **overrides):
+        payload = dict(kind="directive", agent="claude",
+            title="G1D.5 — Invalidate bank attempts when movement resumes",
+            scope="Interrupt measuring attempts when movement resumes.",
+            body="Fix the false HELD result and verify uninterrupted attempts.",
+            source="docs/handoff.md",
+            candidateSha="370c438c19c3c40674e6ee1ffa4afe11e37e1d50",
+            evidence=["https://example.test/qa-report?candidate=370c438c19c3c40674e6ee1ffa4afe11e37e1d50&qaRevision=1"])
+        payload.update(overrides)
+        return payload
+
     def record_candidate(self, task, revision, kind, outcome, evidence="Candidate QA receipt"):
         self.store.record("undergrowth", task["id"], dict(revision=revision,
             candidate=task["candidate"], kind=kind, outcome=outcome,
@@ -180,10 +191,44 @@ class PhaseOne(unittest.TestCase):
         self.assertIn(b'meta name="mycohub-local"', request("GET", "/index.html")[1])
         self.assertEqual(request("GET", "/")[1], request("GET", "/index.html")[1])
 
+    def test_approval_and_manual_dispatch_http_routes(self):
+        server = make_server(0, self.store)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = http.client.HTTPConnection(server.host, timeout=3)
+        self.addCleanup(client.close)
+
+        def request(method, path, body=None, headers=None):
+            client.request(method, path, body, headers or {})
+            response = client.getresponse()
+            return response.status, json.loads(response.read())
+
+        _, session = request("GET", "/api/session")
+        headers = {"Content-Type": "application/json", "Origin": "http://" + server.host,
+            "X-MycoHub-Session": session["token"]}
+        status, created = request("POST", "/api/workspaces/undergrowth/correspondence",
+            json.dumps(self.directive()), headers)
+        self.assertEqual(status, 201)
+        directive_id = created["result"]
+        path = f"/api/workspaces/undergrowth/directives/{directive_id}"
+        status, rejected = request("POST", path + "/dispatch", json.dumps({"revision": 1}), headers)
+        self.assertEqual(status, 409)
+        self.assertIn("Approve this exact", rejected["error"])
+        status, approval = request("POST", path + "/approve", json.dumps({"revision": 1}), headers)
+        self.assertEqual(status, 201)
+        self.assertEqual(approval["result"]["actor"], "director")
+        status, dispatch = request("POST", path + "/dispatch", json.dumps({"revision": 1}), headers)
+        self.assertEqual(status, 201)
+        status, retry = request("POST", path + "/dispatch", json.dumps({"revision": 1}), headers)
+        self.assertEqual(status, 201)
+        self.assertEqual(retry["result"]["dispatch_id"], dispatch["result"]["dispatch_id"])
+
     def test_correspondence_provenance_and_isolation(self):
-        directive = dict(kind="directive", agent="gemini", title="Research field cues", body="Return evidence")
-        self.store.correspond("undergrowth", directive)
-        parent = self.store.workspace("undergrowth")["correspondence"][0]["id"]
+        directive = self.directive(agent="gemini", title="Research field cues",
+            scope="Evidence about field cues", body="Return evidence", candidateSha=None, evidence=[])
+        parent = self.store.correspond("undergrowth", directive)
         reply = dict(directive, kind="research", parent=parent)
         with self.assertRaises(ValueError):
             self.store.correspond("fixture", reply)
@@ -191,9 +236,121 @@ class PhaseOne(unittest.TestCase):
             self.store.correspond("undergrowth", dict(reply, agent="codex"))
         self.store.correspond("undergrowth", reply)
         dispatch = dict(reply, kind="dispatch")
-        self.store.correspond("undergrowth", dispatch)
         with self.assertRaises(Conflict):
             self.store.correspond("undergrowth", dispatch)
         rows = Store(self.path, []).workspace("undergrowth")["correspondence"]
-        self.assertEqual([row["kind"] for row in rows], ["dispatch", "research", "directive"])
-        self.assertEqual(rows[1]["parent"], parent)
+        self.assertEqual([row["kind"] for row in rows], ["research", "directive"])
+        self.assertEqual(rows[0]["parent"], parent)
+
+    def test_exact_revision_approval_and_manual_dispatch_are_idempotent(self):
+        directive_id = self.store.correspond("undergrowth", self.directive())
+        with self.assertRaisesRegex(Conflict, "Approve this exact"):
+            self.store.record_manual_dispatch("undergrowth", directive_id, {"revision": 1})
+        first_approval = self.store.approve_directive("undergrowth", directive_id, {"revision": 1})
+        self.assertEqual(self.store.approve_directive("undergrowth", directive_id, {"revision": 1}), first_approval)
+        self.assertEqual(first_approval["actor"], "director")
+        self.assertEqual(first_approval["revision"], 1)
+        self.assertTrue(first_approval["recorded"])
+
+        first_dispatch = self.store.record_manual_dispatch(
+            "undergrowth", directive_id, {"revision": 1})
+        retry = self.store.record_manual_dispatch("undergrowth", directive_id, {"revision": 1})
+        self.assertEqual(retry["id"], first_dispatch["id"])
+        self.assertEqual(retry["dispatch_id"], first_dispatch["dispatch_id"])
+        self.assertTrue(first_dispatch["dispatch_id"].startswith("manual-"))
+
+        second = self.store.edit_directive("undergrowth", directive_id,
+            dict(self.directive(agent="gemini"), revision=1))
+        self.assertEqual(second["revision"], 2)
+        self.assertEqual(self.store.record_manual_dispatch(
+            "undergrowth", directive_id, {"revision": 1})["id"], first_dispatch["id"])
+        with self.assertRaisesRegex(Conflict, "Approve this exact"):
+            self.store.record_manual_dispatch("undergrowth", directive_id, {"revision": 2})
+        stale_approval = self.store.approve_directive("undergrowth", directive_id, {"revision": 1})
+        self.assertEqual(stale_approval["id"], first_approval["id"])
+        self.assertEqual(stale_approval["revision"], 1)
+        current = self.store.workspace("undergrowth")
+        workflow = current["directiveWorkflows"][0]
+        self.assertEqual(workflow["status"], "needs-approval")
+        self.assertEqual(workflow["agent"], "gemini")
+        original = next(item for item in current["correspondence"] if item["id"] == directive_id)
+        self.assertEqual(original["agent"], "claude")
+        self.assertEqual(len(workflow["events"]), 2)
+        self.assertEqual(workflow["events"][0]["kind"], "approved")
+
+        second_approval = self.store.approve_directive("undergrowth", directive_id, {"revision": 2})
+        second_dispatch = self.store.record_manual_dispatch("undergrowth", directive_id, {"revision": 2})
+        self.assertNotEqual(second_approval["id"], first_approval["id"])
+        self.assertEqual(second_dispatch["revision"], 2)
+        self.assertEqual(self.store.workspace("undergrowth")["directiveWorkflows"][0]["status"],
+            "manually-dispatched")
+        with self.store.transaction() as db:
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                db.execute("UPDATE directive_events SET detail='changed' WHERE id=?",
+                    (first_approval["id"],))
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                db.execute("DELETE FROM directive_events WHERE id=?", (first_approval["id"],))
+
+    def test_engineering_candidate_links_to_approved_revision_without_qa_inheritance(self):
+        original = self.candidate()
+        self.store.register_candidate("undergrowth", original)
+        self.store.record("undergrowth", original["id"], dict(revision=0,
+            candidate=original["candidate"], kind="handoff", outcome="sent", note="Claudius handoff"))
+        self.store.record("undergrowth", original["id"], dict(revision=1,
+            candidate=original["candidate"], kind="qa", outcome="fix-first",
+            note="Fix before playtest", evidence="Independent QA report"))
+        directive_id = self.store.correspond("undergrowth", self.directive())
+        unapproved_candidate = dict(id="g1d5-fix-return", title="G1D.5 bank-attempt fix",
+            candidate="d" * 40, baseline=original["candidate"], source="docs/handoff.md",
+            evidence=["docs/handoff.md@fix"], handoffSha="e" * 40)
+        with self.assertRaisesRegex(Conflict, "only link to an approved"):
+            self.store.register_candidate("undergrowth", dict(unapproved_candidate,
+                directiveId=directive_id, directiveRevision=1))
+
+        self.store.approve_directive("undergrowth", directive_id, {"revision": 1})
+        with self.assertRaisesRegex(Conflict, "Record manual dispatch"):
+            self.store.register_candidate("undergrowth", dict(unapproved_candidate,
+                directiveId=directive_id, directiveRevision=1))
+        self.store.record_manual_dispatch("undergrowth", directive_id, {"revision": 1})
+        self.store.register_candidate("undergrowth", dict(unapproved_candidate,
+            directiveId=directive_id, directiveRevision=1))
+        data = Store(self.path, []).workspace("undergrowth")
+        old = next(task for task in data["tasks"] if task["candidate"] == original["candidate"])
+        returned = next(task for task in data["tasks"] if task["id"] == "g1d5-fix-return")
+        workflow = next(item for item in data["directiveWorkflows"] if item["id"] == directive_id)
+        self.assertEqual(old["history"][-1]["outcome"], "fix-first")
+        self.assertEqual(returned["state"], "awaiting-response")
+        self.assertFalse(any(event["kind"] == "qa" for event in returned["history"]))
+        self.assertEqual(returned["directiveId"], directive_id)
+        self.assertEqual(returned["directiveRevision"], 1)
+        self.assertEqual(workflow["status"], "acknowledged")
+        with self.assertRaisesRegex(Conflict, "current state"):
+            self.store.record("undergrowth", returned["id"], dict(revision=1,
+                candidate=returned["candidate"], kind="disposition", outcome="accepted",
+                note="Must wait for independent QA"))
+
+    def test_legacy_directives_and_manual_receipts_survive_schema_migration(self):
+        path = self.path.with_name("legacy.sqlite3")
+        config = json.loads((ROOT / "local/workspaces/undergrowth.json").read_text())
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE workspaces (id TEXT PRIMARY KEY, config TEXT NOT NULL);
+                CREATE TABLE correspondence (
+                    id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, parent INTEGER,
+                    agent TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
+                    body TEXT NOT NULL, source TEXT NOT NULL, recorded TEXT NOT NULL);
+            """)
+            db.execute("INSERT INTO workspaces VALUES (?,?)",
+                ("undergrowth", json.dumps({k: v for k, v in config.items() if k != "tasks"})))
+            db.execute("INSERT INTO correspondence VALUES (1,'undergrowth',NULL,'claude','directive',?,?,?,?)",
+                ("Legacy pilot", "Preserve the draft", "legacy-run-42", "2026-12-01T10:00:00+00:00"))
+            db.execute("INSERT INTO correspondence VALUES (2,'undergrowth',1,'claude','dispatch',?,?,?,?)",
+                ("Legacy receipt", "Recorded before approval controls", "manual receipt", "2026-12-01T11:00:00+00:00"))
+            db.execute("PRAGMA user_version = 2")
+            db.commit()
+        migrated = Store(path, [config]).workspace("undergrowth")
+        self.assertEqual(migrated["directiveWorkflows"][0]["revisions"][0]["scope"], "Preserve the draft")
+        self.assertEqual(migrated["directiveWorkflows"][0]["legacyDispatches"][0]["source"], "manual receipt")
+        self.assertEqual({row["id"] for row in migrated["correspondence"]}, {1, 2})
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)

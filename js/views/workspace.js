@@ -28,7 +28,12 @@ const label = (value) => ({
   'pass': 'Pass',
   'accepted': 'Accepted',
   'revision-requested': 'Revision requested',
-  'rejected': 'Rejected'
+  'rejected': 'Rejected',
+  'approved-awaiting-dispatch': 'Approved · awaiting dispatch',
+  'needs-approval': 'Revision needs approval',
+  'manually-dispatched': 'Manually dispatched · awaiting Claudius acknowledgement',
+  'acknowledged': 'Acknowledged by Claudius',
+  'dispatch-failed': 'Dispatch failed'
 }[value] || value.replaceAll('-', ' '));
 export const agentName = (id) => offices.find(([key]) => key === id)?.[1] || id;
 export const taskTitle = (task) => task.candidate === legacyG1D4Sha
@@ -66,6 +71,164 @@ export function qaEvidenceReference(task, qa) {
 
 export const candidateRecordHref = (task, view = 'hub-desk') =>
   `?candidate=${encodeURIComponent(task.id)}#${view}`;
+
+function directiveWorkflow(id) {
+  return workspace.directiveWorkflows?.find((item) => item.id === id);
+}
+
+function currentDirectiveRevision(workflow) {
+  return workflow?.revisions.find((item) => item.revision === workflow.currentRevision);
+}
+
+function evidenceList(references) {
+  if (!references?.length) return '<span class="dim">No evidence references recorded.</span>';
+  return `<ul class="hub-directive-evidence">${references.map((reference) => {
+    try {
+      const url = new URL(reference);
+      if (['http:', 'https:'].includes(url.protocol)) {
+        return `<li><a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(reference)}</a></li>`;
+      }
+    } catch { /* Non-URL references remain readable text. */ }
+    return `<li>${esc(reference)}</li>`;
+  }).join('')}</ul>`;
+}
+
+function directiveApprovalForm(id, revision) {
+  return `<form data-hub-form="approve-directive" class="hub-action-form">
+    <input type="hidden" name="directiveId" value="${id}">
+    <input type="hidden" name="revision" value="${revision}">
+    <button class="btn pri" type="submit">Approve directive</button>
+  </form>`;
+}
+
+function directiveDispatchForm(id, revision) {
+  return `<form data-hub-form="dispatch-directive" class="hub-action-form">
+    <input type="hidden" name="directiveId" value="${id}">
+    <input type="hidden" name="revision" value="${revision}">
+    <button class="btn" type="submit">Record manual dispatch</button>
+  </form>`;
+}
+
+function directiveEditForm(entry, revision) {
+  return `<details class="hub-revision-editor"><summary>Create a new directive revision</summary>
+    <p class="dim">The current revision and its approval remain in history. This revision needs fresh approval.</p>
+    <form data-hub-form="edit-directive" class="hub-form">
+      <input type="hidden" name="directiveId" value="${entry.id}">
+      <input type="hidden" name="revision" value="${revision.revision}">
+      <label>Recipient<select name="agent" required>
+        ${offices.map(([id, name]) => `<option value="${id}"${revision.agent === id ? ' selected' : ''}>${name}</option>`).join('')}
+      </select></label>
+      <label>Directive title<input name="title" required maxlength="160" value="${esc(revision.title)}"></label>
+      <label>Scope<textarea name="scope" required maxlength="4000" rows="3">${esc(revision.scope)}</textarea></label>
+      <label>Candidate SHA (if applicable)<input name="candidateSha" maxlength="40" pattern="[a-f0-9]{40}" value="${esc(revision.candidate_sha || '')}"></label>
+      <label>Evidence references<textarea name="evidence" maxlength="3000" rows="3">${esc((revision.evidence || []).join('\n'))}</textarea></label>
+      <label>Directive instructions<textarea name="body" required maxlength="12000" rows="7">${esc(revision.body)}</textarea></label>
+      <label>Source<input name="source" maxlength="500" value="${esc(revision.source || '')}"></label>
+      <button class="btn pri" type="submit">Save new revision</button>
+    </form>
+  </details>`;
+}
+
+function candidateQaSummary(task) {
+  const qa = latestQa(task);
+  if (!qa) return task.state === 'awaiting-response' ? 'Awaiting independent QA' : 'No QA recorded';
+  return `${label(qa.outcome)} · ${agentName(qa.attributedTo)} · ${stamp(qa.recorded)} · ${qaEvidenceReference(task, qa)}`;
+}
+
+function directiveHistory(entry, workflow, revision) {
+  const history = workflow.revisions.map((item) => ({
+    recorded: item.recorded, markup: `<li><strong>Revision ${item.revision} filed</strong>
+      · ${esc(item.actor === 'director' ? 'Director' : item.actor)} · ${esc(stamp(item.recorded))}</li>`
+  }));
+  for (const event of workflow.events) {
+    const actor = event.actor === 'director' ? 'Director' : event.actor === 'claude' ? 'Claudius' : agentName(event.actor);
+    let text;
+    if (event.kind === 'approved') text = `Approved by ${actor} · revision ${event.revision}`;
+    else if (event.kind === 'manual-dispatch') text =
+      `Manually dispatched by ${actor} · revision ${event.revision} · dispatch ID ${event.dispatch_id} · awaiting Claudius acknowledgement`;
+    else if (event.kind === 'acknowledged') text = `Acknowledged by ${actor} · revision ${event.revision}`;
+    else if (event.kind === 'engineering-handoff') {
+      const task = workspace.tasks.find((candidate) => candidate.id === event.candidate_id);
+      text = `Claudius handoff · ${task?.candidate || event.detail} · awaiting independent QA`;
+    } else text = `Dispatch failed · ${event.detail}`;
+    history.push({recorded: event.recorded, markup: `<li><strong>${esc(text)}</strong>
+      · ${esc(stamp(event.recorded))}</li>`});
+  }
+  for (const receipt of workflow.legacyDispatches || []) {
+    history.push({recorded: receipt.recorded, markup: `<li><strong>Legacy manual dispatch record</strong>
+      · ${esc(stamp(receipt.recorded))} · ${esc(receipt.source || receipt.body)}</li>`});
+  }
+  const baseCandidate = workspace.tasks.find((task) => task.candidate === revision.candidate_sha);
+  if (baseCandidate) {
+    history.push({recorded: '', markup: `<li><strong>Bug-containing candidate</strong>
+      · <a href="${esc(candidateRecordHref(baseCandidate))}">${esc(taskTitle(baseCandidate))}</a>
+      · <code>${esc(baseCandidate.candidate)}</code>
+      · Independent QA: ${candidateQaSummary(baseCandidate)}</li>`});
+  }
+  const linkedCandidates = workspace.tasks.filter((task) =>
+    task.directiveId === entry.id && task.directiveRevision === revision.revision);
+  for (const candidate of linkedCandidates) {
+    history.push({recorded: candidate.history[0]?.recorded || '', markup: `<li><strong>Engineering handoff</strong>
+      · Claudius · <a href="${esc(candidateRecordHref(candidate))}">${esc(taskTitle(candidate))}</a>
+      · <code>${esc(candidate.candidate)}</code> · Independent QA: ${candidateQaSummary(candidate)}</li>`});
+  }
+  history.sort((a, b) => (a.recorded || '').localeCompare(b.recorded || ''));
+  return `<ol class="hub-directive-history">${history.map((item) => item.markup).join('') || '<li>Draft filed; no approval or dispatch yet.</li>'}</ol>`;
+}
+
+function directiveActions(entry, workflow, revision) {
+  const controls = [];
+  controls.push(`<button class="btn res sm" type="button" data-act="hub-copy-packet" data-id="${entry.id}">Copy directive packet</button>`);
+  if (workflow.status === 'draft' || workflow.status === 'needs-approval') {
+    controls.push(directiveApprovalForm(entry.id, revision.revision));
+  } else if (workflow.status === 'approved-awaiting-dispatch') {
+    controls.push(directiveDispatchForm(entry.id, revision.revision));
+  }
+  return `<div class="row hub-directive-actions">${controls.join('')}
+    <span class="tiny dim">Copying the packet does not dispatch it. Approval does not accept or authorize a candidate.</span>
+  </div>`;
+}
+
+function directiveDetails(entry, expanded = false) {
+  const workflow = directiveWorkflow(entry.id);
+  const revision = currentDirectiveRevision(workflow);
+  if (!workflow || !revision) return '';
+  return `<details class="hub-directive-detail"${expanded ? ' open' : ''}>
+    <summary><span><strong>${esc(revision.title)}</strong>
+      <small>${esc(agentName(revision.agent))} · revision ${revision.revision} · ${esc(label(workflow.status))}</small></span></summary>
+    <div class="hub-directive-content">
+      <dl class="hub-references">
+        <dt>Recipient</dt><dd>${esc(agentName(revision.agent))}</dd>
+        <dt>Scope</dt><dd>${esc(revision.scope)}</dd>
+        <dt>Candidate SHA</dt><dd>${revision.candidate_sha ? `<code>${esc(revision.candidate_sha)}</code>` : 'Not linked'}</dd>
+        <dt>Evidence</dt><dd>${evidenceList(revision.evidence)}</dd>
+        <dt>Dispatch mode</dt><dd>Manual packet; no supported UnderGrowth runner intake is available.</dd>
+      </dl>
+      <h4>Directive instructions</h4><div class="hub-prose">${esc(revision.body)}</div>
+      ${revision.source ? `<p class="hub-meta">Source · ${esc(revision.source)}</p>` : ''}
+      ${directiveActions(entry, workflow, revision)}
+      <h4>Approval, dispatch, engineering handoff, and QA history</h4>
+      ${directiveHistory(entry, workflow, revision)}
+      ${directiveEditForm(entry, revision)}
+    </div>
+  </details>`;
+}
+
+function directiveHomeCard(entry) {
+  const workflow = directiveWorkflow(entry.id);
+  const revision = currentDirectiveRevision(workflow);
+  if (!workflow || !revision) return '';
+  return `<article class="hub-directive-card">
+    <div class="row"><strong>${esc(revision.title)}</strong><span class="chip ${workflow.status === 'approved-awaiting-dispatch' ? 'amber' : 'pending'}">${esc(label(workflow.status))}</span></div>
+    <p><b>Recipient:</b> ${esc(agentName(revision.agent))}</p>
+    <p><b>Scope:</b> ${esc(revision.scope)}</p>
+    <p><b>Candidate SHA:</b> ${revision.candidate_sha ? `<code>${esc(revision.candidate_sha)}</code>` : 'Not linked'}</p>
+    <div><b>Evidence:</b> ${evidenceList(revision.evidence)}</div>
+    <p class="tiny dim">Revision ${revision.revision} · Manual dispatch path · approval does not accept the candidate.</p>
+    ${directiveActions(entry, workflow, revision)}
+    <a class="small" href="#hub-directives">Open directive detail →</a>
+  </article>`;
+}
 
 export function getWorkspace() {
   return workspace || null;
@@ -124,6 +287,9 @@ function home() {
   const builds = D.builds || [];
   const current = D.buildById[D.currentId] || builds.at(-1);
   const entries = workspace.correspondence;
+  const activeDirectives = entries.filter((entry) => entry.kind === 'directive' &&
+    ['draft', 'needs-approval', 'approved-awaiting-dispatch', 'dispatch-failed']
+      .includes(directiveWorkflow(entry.id)?.status));
   return `<div class="hub-stack">
     <section class="hero hub-hero">
       ${webSvg()}
@@ -138,6 +304,11 @@ function home() {
     </section>
     <section class="specimen-plate plate-corner hub-plate hub-decision-queue" aria-labelledby="hub-decision-heading">
       <div class="eyebrow res">Director’s Command Center</div><h2 id="hub-decision-heading">Needs your decision</h2>
+      <div class="hub-directive-queue"><h3>Directive approvals and dispatch</h3>
+        ${activeDirectives.length ? activeDirectives.map(directiveHomeCard).join('') :
+          '<p class="dim">No directive approvals or dispatch actions are pending.</p>'}
+      </div>
+      <h3>Pilot candidate decisions</h3>
       <ul class="hub-rows">${workspace.tasks.map((candidate) => {
         const qa = latestQa(candidate);
         const reportUrl = qaReportUrl(candidate, qa);
@@ -195,7 +366,11 @@ function directiveForm(agent = '') {
       `<label>Recipient<select name="agent" required><option value="">Choose an agent</option>
         ${offices.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>`}
     <label>Directive title<input name="title" required maxlength="160"></label>
-    <label>Scope and requested outcome<textarea name="body" required maxlength="12000" rows="7"></textarea></label>
+    <label>Scope<textarea name="scope" required maxlength="4000" rows="3"></textarea></label>
+    <label>Candidate SHA (if applicable)<input name="candidateSha" maxlength="40" pattern="[a-f0-9]{40}"></label>
+    <label>Evidence references<textarea name="evidence" maxlength="3000" rows="3"
+      placeholder="One reference per line"></textarea></label>
+    <label>Directive instructions<textarea name="body" required maxlength="12000" rows="7"></textarea></label>
     <label>Commit, decision ID or evidence reference<input name="source" maxlength="500"></label>
     <button class="btn pri" type="submit">File directive</button>
   </form>`;
@@ -219,34 +394,27 @@ function returnForm(agent, records) {
 
 function ledger(records) {
   if (!records.length) return '<p class="dim">No correspondence filed.</p>';
-  return `<ul class="hub-file-list">${records.map((entry) => {
-    const dispatched = entry.kind === 'directive' && workspace.correspondence.some(
-      (record) => record.kind === 'dispatch' && record.parent === entry.id);
-    const status = entry.kind === 'directive' ? dispatched ? 'Dispatch recorded' : 'Draft' : label(entry.kind);
-    return `<li>
-    <details><summary><span><strong>${esc(entry.title)}</strong>
-      <small>${esc(agentName(entry.agent))} · ${esc(status)} · ${esc(stamp(entry.recorded))}</small></span></summary>
-      ${entry.parent ? `<p class="hub-meta">In reply to ${esc(workspace.correspondence.find((item) => item.id === entry.parent)?.title || 'directive')}</p>` : ''}
-      ${entry.source ? `<p class="hub-meta">Evidence · ${esc(entry.source)}</p>` : ''}
-      <div class="hub-prose">${esc(entry.body)}</div>
-      ${entry.kind === 'directive' ? `<div class="row"><button class="btn res sm" type="button" data-act="hub-copy-packet" data-id="${entry.id}">Copy directive packet</button>
-        ${dispatched ? '' : `<form data-hub-form="dispatch">
-          <input type="hidden" name="parent" value="${entry.id}">
-          <button class="btn sm" type="submit">Record manual dispatch</button></form>`}</div>` : ''}
-    </details></li>`;
-  }).join('')}</ul>`;
+  return `<ul class="hub-file-list">${records.map((entry) => entry.kind === 'directive'
+    ? `<li>${directiveDetails(entry)}</li>`
+    : `<li><details><summary><span><strong>${esc(entry.title)}</strong>
+        <small>${esc(agentName(entry.agent))} · ${esc(label(entry.kind))} · ${esc(stamp(entry.recorded))}</small></span></summary>
+        ${entry.parent ? `<p class="hub-meta">In reply to ${esc(workspace.correspondence.find((item) => item.id === entry.parent)?.title || 'directive')}</p>` : ''}
+        ${entry.source ? `<p class="hub-meta">Evidence · ${esc(entry.source)}</p>` : ''}
+        <div class="hub-prose">${esc(entry.body)}</div>
+      </details></li>`).join('')}</ul>`;
 }
 
 function directives() {
   const records = workspace.correspondence.filter((entry) => entry.kind === 'directive');
-  return `<div class="hub-stack">${page('Director’s Command Center', 'Directives', 'File an assignment and copy its packet for manual dispatch.')}
+  return `<div class="hub-stack">${page('Director’s Command Center', 'Directives', 'Review the exact revision, approve it, then record manual dispatch and acknowledgement.')}
     <div class="hub-spread"><section class="specimen-plate plate-corner hub-plate"><h2>New directive</h2>${directiveForm()}</section>
     <section class="specimen-plate hub-plate"><h2>Filed directives</h2>${ledger(records)}</section></div></div>`;
 }
 
 function office(agent) {
   const [, name, role, description] = offices.find(([id]) => id === agent);
-  const records = workspace.correspondence.filter((entry) => entry.agent === agent && entry.kind !== 'dispatch');
+  const records = workspace.correspondence.filter((entry) => entry.kind !== 'dispatch' &&
+    (entry.kind === 'directive' ? directiveWorkflow(entry.id)?.agent === agent : entry.agent === agent));
   return `<div class="hub-stack">${page(role, name, description)}
     <section class="specimen-plate plate-corner hub-plate"><h2>Correspondence</h2>${ledger(records)}</section>
     <div class="hub-spread"><section class="specimen-plate plate-corner hub-plate"><h2>Draft for ${name}</h2>${directiveForm(agent)}</section>
@@ -261,12 +429,21 @@ function candidateSelector(task) {
 }
 
 function candidateRegistrationForm() {
+  const approvedRevisions = workspace.directiveWorkflows.flatMap((workflow) =>
+    workflow.revisions.filter((revision) => workflow.events.some((event) =>
+      event.kind === 'approved' && event.revision === revision.revision))
+      .map((revision) => ({workflow, revision})));
   return `<section class="specimen-plate plate-corner hub-plate">
     <h2>Register another pilot candidate</h2>
     <p class="dim">Add a pinned commit and its handoff and evidence references. Existing candidates and histories remain unchanged.</p>
     <form data-hub-form="candidate" class="hub-form">
       <label>Candidate ID<input name="id" required maxlength="80" pattern="[a-z0-9\\-]+" placeholder="g1d5-functional-anatomy"></label>
       <label>Candidate title<input name="title" required maxlength="160" placeholder="G1D.5 functional anatomy"></label>
+      <label>Approved directive revision (optional)<select name="approvedDirective">
+        <option value="">Independent candidate</option>
+        ${approvedRevisions.map(({workflow, revision}) => `<option value="${workflow.id}:${revision.revision}">
+          ${esc(revision.title)} · revision ${revision.revision} · ${esc(revision.candidate_sha || 'no original candidate')}</option>`).join('')}
+      </select></label>
       <label>Exact candidate commit SHA<input name="candidate" required maxlength="40" pattern="[a-f0-9]{40}"></label>
       <label>Baseline commit SHA<input name="baseline" required maxlength="40" pattern="[a-f0-9]{40}"></label>
       <label>Handoff commit SHA<input name="handoffSha" maxlength="40" pattern="[a-f0-9]{40}"></label>
@@ -369,17 +546,56 @@ export async function submit(form, render) {
   if (form.dataset.hubForm === 'candidate') {
     url = base + '/candidates';
     payload.evidence = payload.evidence.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+    if (payload.approvedDirective) {
+      const match = /^([1-9]\d*):([1-9]\d*)$/.exec(payload.approvedDirective);
+      if (!match) {
+        toast('Choose a valid approved directive revision', 6500);
+        return;
+      }
+      payload.directiveId = Number(match[1]);
+      payload.directiveRevision = Number(match[2]);
+    }
+    delete payload.approvedDirective;
   } else if (form.dataset.hubForm === 'task') {
     const task = workspace.tasks.find((item) => item.id === selectedTaskId) || workspace.tasks[0];
     url = base + '/tasks/' + encodeURIComponent(task.id) + '/records';
     Object.assign(payload, {candidate: task.candidate, revision: task.revision});
   } else if (form.dataset.hubForm === 'directive') {
     payload.kind = 'directive';
-  } else if (form.dataset.hubForm === 'dispatch') {
-    const directive = workspace.correspondence.find((entry) => entry.id === Number(payload.parent));
-    if (!directive || !confirm('Record that you manually sent this directive to ' + agentName(directive.agent) + '?')) return;
-    Object.assign(payload, {kind: 'dispatch', parent: directive.id, agent: directive.agent,
-      title: directive.title, body: 'Director recorded manual dispatch.'});
+    payload.evidence = payload.evidence.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+    payload.candidateSha = payload.candidateSha || null;
+  } else if (form.dataset.hubForm === 'edit-directive') {
+    const directive = workspace.correspondence.find((entry) => entry.id === Number(payload.directiveId));
+    if (!directive) {
+      toast('Directive not found. Reload and try again.', 6500);
+      return;
+    }
+    url = `${base}/directives/${directive.id}/revisions`;
+    payload.revision = Number(payload.revision);
+    payload.evidence = payload.evidence.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+    payload.candidateSha = payload.candidateSha || null;
+  } else if (form.dataset.hubForm === 'approve-directive') {
+    const directive = workspace.correspondence.find((entry) => entry.id === Number(payload.directiveId));
+    const workflow = directiveWorkflow(Number(payload.directiveId));
+    const revision = currentDirectiveRevision(workflow);
+    if (!directive || !revision || revision.revision !== Number(payload.revision)) {
+      toast('Directive revision changed. Reload before approving.', 6500);
+      return;
+    }
+    if (!confirm(`Approve directive revision ${revision.revision} for ${agentName(revision.agent)}?\nCandidate: ${revision.candidate_sha || 'not linked'}\nScope: ${revision.scope}\nEvidence: ${(revision.evidence || []).join(', ') || 'none'}\n\nThis approves the directive only; it does not dispatch or accept a candidate.`)) return;
+    url = `${base}/directives/${directive.id}/approve`;
+    payload.revision = Number(payload.revision);
+  } else if (form.dataset.hubForm === 'dispatch-directive') {
+    const directive = workspace.correspondence.find((entry) => entry.id === Number(payload.directiveId));
+    const workflow = directiveWorkflow(Number(payload.directiveId));
+    const revision = currentDirectiveRevision(workflow);
+    if (!directive || !revision || revision.revision !== Number(payload.revision)) {
+      toast('Directive revision changed. Reload before recording dispatch.', 6500);
+      return;
+    }
+    if (!confirm(`Have you manually sent directive revision ${revision.revision} to ${agentName(revision.agent)}?\n\nThis records a manual dispatch ID; it does not record Claudius acknowledgement.`)) return;
+    url = `${base}/directives/${directive.id}/dispatch`;
+    payload.revision = Number(payload.revision);
   } else {
     payload.parent = payload.parent ? Number(payload.parent) : null;
   }
@@ -411,8 +627,10 @@ export function selectTask(id, render) {
 export const actions = {
   async 'hub-copy-packet'(button) {
     const entry = workspace.correspondence.find((record) => record.id === Number(button.dataset.id));
-    if (!entry) return;
-    const packet = `# ${entry.title}\nMycoHub · ${workspace.name} · Directive #${entry.id}\nFor ${agentName(entry.agent)}\n${entry.source ? 'Evidence: ' + entry.source + '\n' : ''}\n${entry.body}\n`;
+    const workflow = entry && directiveWorkflow(entry.id);
+    const revision = currentDirectiveRevision(workflow);
+    if (!entry || !revision) return;
+    const packet = `# ${revision.title}\nMycoHub · ${workspace.name} · Directive #${entry.id} · Revision ${revision.revision}\nFor ${agentName(revision.agent)}\nCandidate SHA: ${revision.candidate_sha || 'Not linked'}\nScope: ${revision.scope}\nEvidence:\n${(revision.evidence || []).map((reference) => '- ' + reference).join('\n') || '- None recorded'}\nSource: ${revision.source || 'Not recorded'}\n\n${revision.body}\n`;
     toast(await copyText(packet) ? 'Directive packet copied' : 'Clipboard unavailable');
   }
 };
