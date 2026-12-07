@@ -38,8 +38,8 @@ class PhaseOne(unittest.TestCase):
         self.save(2, "qa", "fix-first")
         self.save(3, "disposition", "revision-requested")
         self.save(4, "disposition", "rejected")
-        with self.assertRaises(Conflict):
-            self.save(4, "disposition", "accepted")
+        with self.assertRaisesRegex(Conflict, "passing independent QA"):
+            self.save(5, "disposition", "accepted")
         self.assertEqual(self.task_in("fixture")["state"], "draft")
         backup = self.path.with_name("backup.sqlite3")
         self.store.backup(backup)
@@ -48,6 +48,22 @@ class PhaseOne(unittest.TestCase):
             self.assertEqual(task["state"], "rejected")
             self.assertEqual(len(task["history"]), 5)
             self.assertEqual(task["history"][3]["outcome"], "revision-requested")
+
+    def test_acceptance_requires_passing_qa(self):
+        for workspace, outcome in (("undergrowth", "fix-first"), ("fixture", "inconclusive")):
+            with self.subTest(outcome=outcome):
+                self.store.record(workspace, self.task["id"], self.record(0, "handoff", "sent"))
+                self.store.record(workspace, self.task["id"], self.record(1, "qa", outcome))
+                with self.assertRaisesRegex(Conflict, "passing independent QA"):
+                    self.store.record(workspace, self.task["id"], self.record(2, "disposition", "accepted"))
+                self.store.record(workspace, self.task["id"], self.record(2, "disposition", "revision-requested"))
+                self.assertEqual(self.task_in(workspace)["state"], "revision-requested")
+
+    def test_passing_qa_allows_acceptance(self):
+        self.save(0, "handoff", "sent")
+        self.save(1, "qa", "pass")
+        self.save(2, "disposition", "accepted")
+        self.assertEqual(self.task_in("undergrowth")["state"], "accepted")
 
     def test_failed_update_rolls_back_event(self):
         with closing(sqlite3.connect(self.path)) as db, db:

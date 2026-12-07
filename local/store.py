@@ -155,6 +155,17 @@ class Store:
             elif kind == "disposition" and prior in ("needs-disposition", "accepted", "revision-requested", "rejected"):
                 if outcome not in ("accepted", "revision-requested", "rejected"):
                     raise ValueError("Choose a director disposition")
+                if outcome == "accepted":
+                    latest_qa = None
+                    for event in db.execute(
+                            "SELECT record FROM events WHERE workspace=? AND task=? ORDER BY revision DESC",
+                            (workspace, task_id)):
+                        record = json.loads(event["record"])
+                        if record.get("kind") == "qa":
+                            latest_qa = record
+                            break
+                    if not latest_qa or latest_qa["outcome"] != "pass":
+                        raise Conflict("A passing independent QA is required before acceptance")
                 next_state = outcome
                 actor = attributed_to = "director"
             else:

@@ -20,7 +20,11 @@ const label = (value) => ({
   'needs-disposition': 'Needs director disposition',
   'fix-first': 'Fix before playtest',
   'permission-required': 'Human permission required',
-  'sent': 'Handoff recorded'
+  'sent': 'Handoff recorded',
+  'pass': 'Pass',
+  'accepted': 'Accepted',
+  'revision-requested': 'Revision requested',
+  'rejected': 'Rejected'
 }[value] || value.replaceAll('-', ' '));
 const agentName = (id) => offices.find(([key]) => key === id)?.[1] || id;
 
@@ -161,17 +165,21 @@ function taskControls(task, desk) {
   const dispositions = ['needs-disposition', 'accepted', 'revision-requested', 'rejected'];
   if (desk && !dispositions.includes(task.state)) return '<p><a href="#hub-tasks">Record handoff and independent QA in Tasks →</a></p>';
   if (!desk && dispositions.includes(task.state)) return '<p><a href="#hub-desk">Open Director’s Desk →</a></p>';
+  const latestQa = task.history.filter((event) => event.kind === 'qa').at(-1);
+  const qaPassed = latestQa?.outcome === 'pass';
   const handoff = ['draft', 'awaiting-approval'].includes(task.state);
   const kind = desk ? 'disposition' : handoff ? 'handoff' : 'qa';
   const title = desk ? (task.state === 'needs-disposition' ? 'Record disposition' : 'Amend disposition') :
     handoff ? 'Record manual handoff' : 'Record independent QA';
-  const outcomes = desk ? [['accepted','Accept'], ['revision-requested','Request revision'], ['rejected','Reject']] :
+  const outcomes = desk ? [...(qaPassed ? [['accepted','Accept']] : []),
+    ['revision-requested','Request revision'], ['rejected','Reject']] :
     handoff ? [['sent','Handoff recorded'], ['permission-required','Human permission required']] :
     [['pass','Pass'], ['fix-first','Fix before playtest'], ['inconclusive','Inconclusive']];
   return `<form data-hub-form="task" class="hub-form">
     <input type="hidden" name="kind" value="${kind}">
     <label>Outcome<select name="outcome" required><option value="">Choose outcome</option>
     ${outcomes.map(([id, text]) => `<option value="${id}">${text}</option>`).join('')}</select></label>
+    ${desk && !qaPassed ? '<p class="dim">Acceptance requires a passing independent QA result.</p>' : ''}
     <label>${desk ? 'Director rationale' : 'Evidence and limitations'}
     <textarea name="note" required maxlength="4000" rows="5">${esc(desk ? '' : handoff ? task.handoff : task.review)}</textarea></label>
     <button class="btn pri" type="submit">${title}</button></form>`;
