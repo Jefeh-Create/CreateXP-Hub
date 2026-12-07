@@ -26,6 +26,22 @@ class PhaseOne(unittest.TestCase):
     def save(self, revision, kind, outcome):
         self.store.record("undergrowth", self.task["id"], self.record(revision, kind, outcome))
 
+    def candidate(self):
+        return dict(id="g1d5-functional-anatomy", title="G1D.5 functional anatomy",
+            candidate="230d0a572e098f58c711957ed6ab01076eedf07d",
+            baseline="734fd2295eac6d94bebc09b3ee6ca71b1e171fda",
+            source="Claude handoff: docs/handoff.md (candidate SHA supplied by director)",
+            evidence=["docs/handoff.md#Claude-Code-2026-12-06",
+                "game3d/tools/run_checks.ps1: candidate 778 passed, 0 failed",
+                "game3d/tests/test_g1d4_anatomy.gd: 17 focused tests",
+                "game3d/tools/g1d4_profile.gd: profile results recorded in handoff",
+                "docs/g1d4/decisions_and_evidence.md"])
+
+    def record_candidate(self, task, revision, kind, outcome, evidence="Candidate QA receipt"):
+        self.store.record("undergrowth", task["id"], dict(revision=revision,
+            candidate=task["candidate"], kind=kind, outcome=outcome,
+            note="Candidate-scoped evidence", evidence=evidence))
+
     def task_in(self, workspace, store=None):
         return (store or self.store).workspace(workspace)["tasks"][0]
 
@@ -64,6 +80,40 @@ class PhaseOne(unittest.TestCase):
         self.save(1, "qa", "pass")
         self.save(2, "disposition", "accepted")
         self.assertEqual(self.task_in("undergrowth")["state"], "accepted")
+
+    def test_candidate_qa_is_scoped_and_both_candidates_survive_reload(self):
+        self.store.register_candidate("undergrowth", self.candidate())
+        old = next(task for task in self.store.workspace("undergrowth")["tasks"]
+                   if task["id"] == self.task["id"])
+        new = next(task for task in self.store.workspace("undergrowth")["tasks"]
+                   if task["id"] == "g1d5-functional-anatomy")
+
+        self.save(0, "handoff", "sent")
+        self.store.record("undergrowth", old["id"], dict(revision=1, candidate=old["candidate"],
+            kind="qa", outcome="pass", note="Old pilot passed", evidence="old-pilot-qa.txt"))
+        self.record_candidate(new, 0, "handoff", "sent")
+        self.record_candidate(new, 1, "qa", "fix-first", "g1d5-fix-first-report.txt")
+        with self.assertRaisesRegex(Conflict, "passing independent QA"):
+            self.record_candidate(new, 2, "disposition", "accepted")
+
+        reloaded = Store(self.path, []).workspace("undergrowth")
+        by_id = {task["id"]: task for task in reloaded["tasks"]}
+        self.assertEqual(set(by_id), {old["id"], new["id"]})
+        self.assertEqual(by_id[old["id"]]["history"][-1]["outcome"], "pass")
+        self.assertEqual(by_id[old["id"]]["history"][-1]["evidence"], "old-pilot-qa.txt")
+        self.assertEqual(by_id[new["id"]]["history"][-1]["outcome"], "fix-first")
+        self.assertEqual(by_id[new["id"]]["history"][-1]["candidate"], new["candidate"])
+        self.assertEqual(by_id[new["id"]]["history"][-1]["evidence"], "g1d5-fix-first-report.txt")
+
+    def test_candidate_registration_requires_unique_sha_and_evidence(self):
+        candidate = self.candidate()
+        with self.assertRaisesRegex(ValueError, "full commit SHA"):
+            self.store.register_candidate("undergrowth", dict(candidate, candidate=None))
+        with self.assertRaisesRegex(ValueError, "evidence reference"):
+            self.store.register_candidate("undergrowth", dict(candidate, evidence=[]))
+        self.store.register_candidate("undergrowth", candidate)
+        with self.assertRaisesRegex(Conflict, "already registered"):
+            self.store.register_candidate("undergrowth", dict(candidate, id="g1d5-second"))
 
     def test_failed_update_rolls_back_event(self):
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -104,6 +154,10 @@ class PhaseOne(unittest.TestCase):
         self.assertEqual(request("POST", route, dict(headers, Origin="https://example.com"), body)[0], 403)
         self.assertEqual(request("POST", route, headers, "{")[0], 400)
         self.assertEqual(request("POST", route, headers, body)[0], 201)
+        candidate_body = json.dumps(self.candidate())
+        self.assertEqual(request("POST", "/api/workspaces/undergrowth/candidates",
+            headers, candidate_body)[0], 201)
+        self.assertEqual(len(json.loads(request("GET", "/api/workspaces/undergrowth")[1])["tasks"]), 2)
         self.assertEqual(request("GET", "/local/workspaces/undergrowth.json")[0], 404)
         self.assertEqual(request("GET", "/data/../local/workspaces/undergrowth.json")[0], 404)
         self.assertEqual(request("GET", "/")[0], 200)

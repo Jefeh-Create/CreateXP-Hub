@@ -31,9 +31,16 @@
 .hub-form label { display: grid; gap: .3rem; }
 .hub-form input, .hub-form textarea, .hub-form select { width: 100%; }
 .hub-form button { justify-self: start; }
+.hub-candidate-select { display: grid; gap: .3rem; max-width: 34rem; }
+.hub-candidate-select select { width: 100%; }
 .hub-references { display: grid; grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr); gap: .55rem .8rem; }
 .hub-references dt { color: var(--parchment-400); }
 .hub-references dd { margin: 0; }
+.hub-qa-summary { margin: 1rem 0; padding: 1rem; border: 1px solid var(--hairline); border-radius: var(--r-md); background: var(--soil-900); }
+.hub-qa-summary h3, .hub-qa-summary h4 { margin: 0 0 .65rem; }
+.hub-qa-summary h4 { margin-top: .9rem; }
+.hub-qa-summary ul { margin: .4rem 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.hub-qa-summary code { overflow-wrap: anywhere; }
 .hub-stack :focus-visible { outline: 2px solid var(--res-400); outline-offset: 3px; }
 @media (max-width: 760px) {
   .hub-spread { grid-template-columns: minmax(0, 1fr); }

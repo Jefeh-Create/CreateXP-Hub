@@ -177,6 +177,7 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target, ds = t.dataset;
+  if (ds.hubTask !== undefined) return hub.selectTask(t.value, () => render(true));
   if (t.id === 'buildSel') return commit((s) => { s.active = t.value; });
   if (t.id === 'imp' && t.files?.[0]) return record.importFile(t.files[0]);
   if (saveText(t)) return toast('Saved');

@@ -12,6 +12,7 @@ export const offices = [
 let workspace;
 let token;
 let loadError;
+let selectedTaskId;
 
 const base = '/api/workspaces/undergrowth';
 const label = (value) => ({
@@ -39,6 +40,8 @@ export async function load() {
   try {
     ({ token } = await request('/api/session'));
     workspace = await request(base);
+    selectedTaskId = workspace.tasks.some((task) => task.id === selectedTaskId)
+      ? selectedTaskId : workspace.tasks[0]?.id;
     loadError = null;
   } catch (error) {
     loadError = error.message;
@@ -161,6 +164,29 @@ function office(agent) {
     <section class="specimen-plate plate-corner hub-plate"><h2>File a return</h2>${returnForm(agent, records)}</section></div></div>`;
 }
 
+function candidateSelector(task) {
+  if (workspace.tasks.length < 2) return '';
+  return `<label class="hub-candidate-select">Pilot candidate<select data-hub-task>
+    ${workspace.tasks.map((item) => `<option value="${esc(item.id)}"${item.id === task.id ? ' selected' : ''}>${esc(item.title)}</option>`).join('')}
+  </select></label>`;
+}
+
+function candidateRegistrationForm() {
+  return `<section class="specimen-plate plate-corner hub-plate">
+    <h2>Register another pilot candidate</h2>
+    <p class="dim">Add a pinned commit and its handoff and evidence references. Existing candidates and histories remain unchanged.</p>
+    <form data-hub-form="candidate" class="hub-form">
+      <label>Candidate ID<input name="id" required maxlength="80" pattern="[a-z0-9\\-]+" placeholder="g1d5-functional-anatomy"></label>
+      <label>Candidate title<input name="title" required maxlength="160" placeholder="G1D.5 functional anatomy"></label>
+      <label>Exact candidate commit SHA<input name="candidate" required maxlength="40" pattern="[a-f0-9]{40}"></label>
+      <label>Baseline commit SHA<input name="baseline" required maxlength="40" pattern="[a-f0-9]{40}"></label>
+      <label>Claude handoff reference<input name="source" required maxlength="500" placeholder="docs/handoff.md#G1D.5"></label>
+      <label>Evidence references<textarea name="evidence" required maxlength="3000" rows="4" placeholder="One reference per line"></textarea></label>
+      <button class="btn pri" type="submit">Register pilot candidate</button>
+    </form>
+  </section>`;
+}
+
 function taskControls(task, desk) {
   const dispositions = ['needs-disposition', 'accepted', 'revision-requested', 'rejected'];
   if (desk && !dispositions.includes(task.state)) return '<p><a href="#hub-tasks">Record handoff and independent QA in Tasks →</a></p>';
@@ -181,23 +207,43 @@ function taskControls(task, desk) {
     ${outcomes.map(([id, text]) => `<option value="${id}">${text}</option>`).join('')}</select></label>
     ${desk && !qaPassed ? '<p class="dim">Acceptance requires a passing independent QA result.</p>' : ''}
     <label>${desk ? 'Director rationale' : 'Evidence and limitations'}
-    <textarea name="note" required maxlength="4000" rows="5">${esc(desk ? '' : handoff ? task.handoff : task.review)}</textarea></label>
+    <textarea name="note" required maxlength="4000" rows="5">${esc(desk ? '' : handoff ? task.handoff : '')}</textarea></label>
+    ${kind === 'qa' ? `<label>QA evidence reference<input name="evidence" required maxlength="500" value="${esc(task.source)}"></label>` : ''}
     <button class="btn pri" type="submit">${title}</button></form>`;
 }
 
+function qaSummary(task) {
+  const latestQa = task.history.filter((event) => event.kind === 'qa').at(-1);
+  const evidence = latestQa?.evidence || latestQa?.source || 'Not recorded';
+  return `<section class="hub-qa-summary" aria-label="Latest independent QA">
+    <h3>Latest recorded independent QA</h3>
+    <dl class="hub-references">
+      <dt>Outcome</dt><dd>${latestQa ? esc(label(latestQa.outcome)) : 'No QA recorded'}</dd>
+      <dt>Reviewer</dt><dd>${latestQa ? esc(agentName(latestQa.attributedTo)) : esc(agentName(task.reviewer))} ${latestQa ? '' : '(designated)'}</dd>
+      <dt>QA evidence reference</dt><dd>${esc(evidence)}</dd>
+      <dt>Exact candidate SHA</dt><dd><code>${esc(task.candidate)}</code></dd>
+    </dl>
+    ${task.evidence?.length ? `<h4>Candidate handoff evidence</h4><ul>${task.evidence.map((ref) => `<li>${esc(ref)}</li>`).join('')}</ul>` : ''}
+    ${latestQa ? `<p>${esc(latestQa.note)}</p>` : ''}
+  </section>`;
+}
+
 function pilot(desk) {
-  const task = workspace.tasks[0];
+  const task = workspace.tasks.find((item) => item.id === selectedTaskId) || workspace.tasks[0];
   const reviews = workspace.correspondence.filter((entry) => !['directive', 'dispatch'].includes(entry.kind));
-  return `<div class="hub-stack">${page('Pinned UnderGrowth pilot', desk ? 'Director’s Desk' : 'Tasks',
+  return `<div class="hub-stack">${page('UnderGrowth pilot candidates', desk ? 'Director’s Desk' : 'Tasks',
     desk ? 'Review evidence and record your disposition for the pinned candidate.' : 'Record the handoff and independent QA for this candidate.')}
+    ${candidateSelector(task)}
     <div class="hub-spread">
       <section class="specimen-plate plate-corner hub-plate">
         <div class="eyebrow res">${esc(label(task.state))}</div><h2>${esc(task.title)}</h2>
         <dl class="hub-references"><dt>Candidate</dt><dd><code>${esc(task.candidate)}</code></dd>
         <dt>Baseline</dt><dd><code>${esc(task.baseline)}</code></dd>
-        <dt>Run receipt</dt><dd><code>${esc(task.source)}</code></dd>
+        <dt>Handoff / run receipt</dt><dd><code>${esc(task.source)}</code></dd>
         <dt>Engineering / independent QA</dt><dd>${esc(agentName(task.author))} / ${esc(agentName(task.reviewer))}</dd></dl>
-        <details><summary>Historical review and digest</summary><p>${esc(task.review)}</p><code>${esc(task.reviewDigest)}</code></details>
+        ${desk ? qaSummary(task) : ''}
+        <details><summary>Historical review material (not latest QA)</summary><p>${esc(task.review || 'No historical review material recorded.')}</p>
+          ${task.reviewDigest ? `<code>${esc(task.reviewDigest)}</code>` : ''}</details>
         ${taskControls(task, desk)}
       </section>
       <section class="specimen-plate hub-plate"><h2>Task history</h2>
@@ -206,6 +252,7 @@ function pilot(desk) {
       </section>
     </div>
     ${desk ? `<section class="specimen-plate hub-plate"><h2>Agent returns</h2>${ledger(reviews)}</section>` : ''}
+    ${desk ? '' : candidateRegistrationForm()}
   </div>`;
 }
 
@@ -220,8 +267,11 @@ export async function submit(form, render) {
   const formView = location.hash;
   const payload = Object.fromEntries(new FormData(form));
   let url = base + '/correspondence';
-  if (form.dataset.hubForm === 'task') {
-    const task = workspace.tasks[0];
+  if (form.dataset.hubForm === 'candidate') {
+    url = base + '/candidates';
+    payload.evidence = payload.evidence.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+  } else if (form.dataset.hubForm === 'task') {
+    const task = workspace.tasks.find((item) => item.id === selectedTaskId) || workspace.tasks[0];
     url = base + '/tasks/' + encodeURIComponent(task.id) + '/records';
     Object.assign(payload, {candidate: task.candidate, revision: task.revision});
   } else if (form.dataset.hubForm === 'directive') {
@@ -239,6 +289,7 @@ export async function submit(form, render) {
     await request(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token},
       body: JSON.stringify(payload)});
     workspace = await request(base);
+    if (form.dataset.hubForm === 'candidate') selectedTaskId = payload.id;
     if (formView === location.hash && form.isConnected) {
       render();
       document.querySelector('#main').focus({preventScroll: true});
@@ -248,6 +299,13 @@ export async function submit(form, render) {
     toast(error.message, 6500);
   } finally {
     button.disabled = false;
+  }
+}
+
+export function selectTask(id, render) {
+  if (workspace?.tasks.some((task) => task.id === id)) {
+    selectedTaskId = id;
+    render();
   }
 }
 

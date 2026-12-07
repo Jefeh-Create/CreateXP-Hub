@@ -15,6 +15,7 @@ from store import Conflict, Store
 ROOT = Path(__file__).resolve().parents[1]
 ROUTE = re.compile(r"/api/workspaces/([a-z0-9-]+)(?:/tasks/([a-z0-9-]+)/records)?")
 CORRESPONDENCE = re.compile(r"/api/workspaces/([a-z0-9-]+)/correspondence")
+CANDIDATES = re.compile(r"/api/workspaces/([a-z0-9-]+)/candidates")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
 
 
@@ -72,7 +73,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         match = ROUTE.fullmatch(path)
         correspondence = CORRESPONDENCE.fullmatch(path)
-        if not correspondence and (not match or not match[2]):
+        candidates = CANDIDATES.fullmatch(path)
+        if not correspondence and not candidates and (not match or not match[2]):
             return self.json(404, {"error": "Route not found"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
@@ -81,6 +83,8 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(size))
             if correspondence:
                 self.server.store.correspond(correspondence[1], request)
+            elif candidates:
+                self.server.store.register_candidate(candidates[1], request)
             else:
                 self.server.store.record(match[1], match[2], request)
         except Conflict as exc:

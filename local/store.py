@@ -50,11 +50,19 @@ class Store:
 
     @staticmethod
     def validate_task(task):
+        if not isinstance(task.get("id"), str) or not re.fullmatch("[a-z0-9-]{1,80}", task["id"]):
+            raise ValueError("A task id must use lowercase letters, numbers, and hyphens")
         for field in ("candidate", "baseline"):
-            if not re.fullmatch("[a-f0-9]{40}", task[field]):
+            value = task.get(field)
+            if not isinstance(value, str) or not re.fullmatch("[a-f0-9]{40}", value):
                 raise ValueError("A full commit SHA is required")
-        if task["author"].casefold() == task["reviewer"].casefold():
+        if (not isinstance(task.get("author"), str) or not isinstance(task.get("reviewer"), str)
+                or task["author"].casefold() == task["reviewer"].casefold()):
             raise ValueError("The reviewer must be independent of the author")
+        evidence = task.get("evidence")
+        if evidence is not None and (not isinstance(evidence, list) or not evidence
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 500 for item in evidence)):
+            raise ValueError("At least one evidence reference of 1 to 500 characters is required")
 
     @contextmanager
     def transaction(self):
@@ -87,6 +95,47 @@ class Store:
                     revision=event["revision"], recorded=event["recorded"], prior=event["prior"],
                     state=event["state"]) for event in history]))
             return data
+
+    def register_candidate(self, workspace, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        title, source, refs = request.get("title"), request.get("source"), request.get("evidence")
+        if not isinstance(title, str) or not title.strip() or len(title) > 160:
+            raise ValueError("Enter a candidate title of 1 to 160 characters")
+        if not isinstance(source, str) or not source.strip() or len(source) > 500:
+            raise ValueError("Enter a handoff reference of 1 to 500 characters")
+        if not isinstance(refs, list) or not refs:
+            raise ValueError("Add at least one evidence reference")
+        task = {
+            "id": request.get("id"),
+            "title": title.strip(),
+            "candidate": request.get("candidate"),
+            "baseline": request.get("baseline"),
+            "author": "claude",
+            "reviewer": "codex",
+            "source": source.strip(),
+            "evidence": [item.strip() for item in refs if isinstance(item, str)],
+            "scope": request.get("scope", title.strip()),
+            "handoff": request.get("handoff", source.strip()),
+            "review": "",
+            "reviewDigest": "",
+        }
+        self.validate_task(task)
+        if not isinstance(task["scope"], str) or len(task["scope"]) > 4000:
+            raise ValueError("Candidate scope exceeds its 4000-character limit")
+        if not isinstance(task["handoff"], str) or len(task["handoff"]) > 4000:
+            raise ValueError("Candidate handoff exceeds its 4000-character limit")
+        with self.transaction() as db:
+            if not db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace,)).fetchone():
+                raise KeyError(workspace)
+            if db.execute("SELECT 1 FROM tasks WHERE workspace=? AND id=?",
+                          (workspace, task["id"])).fetchone():
+                raise Conflict("A candidate with this task id already exists")
+            for row in db.execute("SELECT config FROM tasks WHERE workspace=?", (workspace,)):
+                if json.loads(row["config"])["candidate"] == task["candidate"]:
+                    raise Conflict("This candidate SHA is already registered in the workspace")
+            db.execute("INSERT INTO tasks (workspace,id,config) VALUES (?,?,?)",
+                       (workspace, task["id"], json.dumps(task)))
 
     def correspond(self, workspace, request):
         if not isinstance(request, dict):
@@ -128,9 +177,12 @@ class Store:
             raise ValueError("Expected a JSON object")
         kind, outcome = request.get("kind"), request.get("outcome")
         note = request.get("note")
+        evidence = request.get("evidence")
         revision = request.get("revision")
         if not isinstance(note, str) or not note.strip() or len(note) > 4000:
             raise ValueError("Enter evidence or a rationale of 1 to 4000 characters")
+        if evidence is not None and (not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 500):
+            raise ValueError("Evidence reference must be 1 to 500 characters")
         if type(revision) is not int or revision < 0:
             raise ValueError("Expected a task revision")
         with self.transaction() as db:
@@ -172,6 +224,8 @@ class Store:
                 raise Conflict("This action is not available in the current state")
             record = dict(kind=kind, outcome=outcome, actor=actor, attributedTo=attributed_to,
                           note=note.strip(), candidate=task["candidate"], source=task["source"])
+            if kind == "qa":
+                record["evidence"] = evidence.strip() if evidence else task["source"]
             db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?)", (workspace, task_id, revision + 1,
                 datetime.now(timezone.utc).isoformat(), prior, next_state, json.dumps(record)))
             db.execute("UPDATE tasks SET state=?, revision=? WHERE workspace=? AND id=?",
