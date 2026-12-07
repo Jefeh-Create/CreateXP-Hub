@@ -16,9 +16,11 @@ let selectedTaskId;
 
 const base = '/api/workspaces/undergrowth';
 const selectedTaskKey = 'mycohub.undergrowth.selected-task';
+const legacyG1D4Sha = '230d0a572e098f58c711957ed6ab01076eedf07d';
+const g1d5Sha = '370c438c19c3c40674e6ee1ffa4afe11e37e1d50';
 const label = (value) => ({
   'awaiting-approval': 'Awaiting approval',
-  'awaiting-response': 'Waiting for response',
+  'awaiting-response': 'Awaiting independent QA',
   'needs-disposition': 'Needs director disposition',
   'fix-first': 'Fix before playtest',
   'permission-required': 'Human permission required',
@@ -28,12 +30,14 @@ const label = (value) => ({
   'revision-requested': 'Revision requested',
   'rejected': 'Rejected'
 }[value] || value.replaceAll('-', ' '));
-const agentName = (id) => offices.find(([key]) => key === id)?.[1] || id;
-const taskTitle = (task) => task.id === 'g1d5-functional-anatomy'
-  ? 'G1D.5 Functional Anatomy' : task.title;
-const latestQa = (task) => task.history.filter((event) => event.kind === 'qa').at(-1);
+export const agentName = (id) => offices.find(([key]) => key === id)?.[1] || id;
+export const taskTitle = (task) => task.candidate === legacyG1D4Sha
+  ? 'G1D.4 · historical MycoHub label: G1D.5'
+  : task.candidate === g1d5Sha ? 'G1D.5 Functional Anatomy' : task.title;
+export const taskLabel = (value) => label(value);
+export const latestQa = (task) => task.history.filter((event) => event.kind === 'qa').at(-1);
 
-function qaReportUrl(task, qa) {
+export function qaReportUrl(task, qa) {
   const reference = qa?.evidence || qa?.source;
   if (qa?.kind !== 'qa' || qa.candidate !== task.candidate
       || !Number.isInteger(qa.revision) || typeof reference !== 'string') return null;
@@ -51,13 +55,25 @@ function qaReportUrl(task, qa) {
   }
 }
 
-function qaEvidenceReference(task, qa) {
+export function qaEvidenceReference(task, qa) {
   const reference = qa?.evidence || qa?.source || 'Not recorded';
   const url = qaReportUrl(task, qa);
   return url
     ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"
         data-qa-candidate="${esc(qa.candidate)}" data-qa-revision="${qa.revision}">${esc(reference)}</a>`
     : esc(reference);
+}
+
+export const candidateRecordHref = (task, view = 'hub-desk') =>
+  `?candidate=${encodeURIComponent(task.id)}#${view}`;
+
+export function getWorkspace() {
+  return workspace || null;
+}
+
+function queueStatus(task, qa) {
+  if (task.state === 'awaiting-response' && !qa) return 'Awaiting independent QA';
+  return label(task.state);
 }
 
 function rememberTaskSelection(id, updateUrl = false) {
@@ -105,7 +121,6 @@ function screen(render) {
 }
 
 function home() {
-  const task = workspace.tasks.find((item) => item.id === selectedTaskId) || workspace.tasks[0];
   const builds = D.builds || [];
   const current = D.buildById[D.currentId] || builds.at(-1);
   const entries = workspace.correspondence;
@@ -118,6 +133,7 @@ function home() {
       <div class="row hub-hero-actions">
         <a class="btn pri" href="#hub-directives">Draft a directive</a>
         <a class="btn" href="#hub-desk">Director’s Desk</a>
+        <a class="btn" href="#tracker">Development Tracker</a>
       </div>
     </section>
     <section class="specimen-plate plate-corner hub-plate hub-decision-queue" aria-labelledby="hub-decision-heading">
@@ -125,13 +141,27 @@ function home() {
       <ul class="hub-rows">${workspace.tasks.map((candidate) => {
         const qa = latestQa(candidate);
         const reportUrl = qaReportUrl(candidate, qa);
-        const status = qa
+        const qaStatus = qa
           ? `Latest QA: ${label(qa.outcome)} · ${agentName(qa.attributedTo)}`
-          : 'Latest QA: Not recorded';
+          : candidate.state === 'awaiting-response' ? 'Independent QA pending' : 'Latest QA: Not recorded';
+        const status = `${queueStatus(candidate, qa)} · ${qaStatus}`;
+        const isG1D5 = candidate.candidate === g1d5Sha;
+        const handoffSha = candidate.handoffSha || (isG1D5 ? '0cf4c63d5271b993c8373902c7bf3b9866271d0d' : null);
+        const branch = candidate.branch || (isG1D5 ? 'auto/g1d5-gait-bank-lash-20261206' : null);
+        const branchState = candidate.branchState || (isG1D5 ? 'local-only' : null);
+        const nextAction = candidate.state === 'awaiting-response' ? 'Next: independent Codex QA' :
+          candidate.state === 'needs-disposition' ? 'Next: director disposition' :
+            candidate.state === 'accepted' ? 'Next: director playtest' :
+              candidate.state === 'revision-requested' ? 'Next: revised candidate handoff' :
+                candidate.state === 'rejected' ? 'Next: director review' : 'Next: review candidate handoff';
         return `<li><div class="hub-candidate-row">
-          <a class="hub-candidate-main" href="?candidate=${encodeURIComponent(candidate.id)}#hub-desk"
+          <a class="hub-candidate-main" href="${esc(candidateRecordHref(candidate))}"
             data-candidate-link="${esc(candidate.id)}">
-            <span><strong>${esc(taskTitle(candidate))}</strong><small>${esc(status)}</small></span>
+            <span><strong>${esc(taskTitle(candidate))}</strong><small>${esc(status)}</small>
+              <small class="hub-candidate-details">Candidate SHA <code>${esc(candidate.candidate)}</code>
+                ${handoffSha ? ` · Handoff SHA <code>${esc(handoffSha)}</code>` : ''}
+                ${branch ? ` · ${esc(branch)} (${esc(branchState === 'local-only' ? 'Local only' : branchState)})` : ''}
+                · ${esc(nextAction)}</small></span>
             <span class="hub-office-meta">Open candidate →</span>
           </a>
           ${reportUrl
@@ -141,20 +171,13 @@ function home() {
         </div></li>`;
       }).join('')}</ul>
     </section>
-    <div class="hub-spread">
-      <section class="specimen-plate plate-corner hub-plate">
-        <div class="eyebrow">Current pilot</div><h2>${esc(taskTitle(task))}</h2>
-        <div class="hub-meta"><span>${esc(label(task.state))}</span><code>${esc(task.candidate.slice(0,10))}</code></div>
-        <p>${esc(task.scope)}</p><a href="#hub-tasks">Open task and evidence →</a>
-      </section>
-      <section class="specimen-plate plate-corner hub-plate">
+    <section class="specimen-plate plate-corner hub-plate">
         <div class="eyebrow">MycoQuest Development Archive</div><h2>${esc(current?.name || 'Build catalogue')}</h2>
         <div class="hub-meta"><span>${builds.length} build records</span><span>${D.git.generatedAt ? 'Snapshot ' + esc(stamp(D.git.generatedAt)) : 'Snapshot undated'}</span></div>
         <p>Build dossiers, playtest checklists, decision history and Git references.</p>
         <div class="row"><a href="#overview">Open development archive →</a>
           <a href="#branches">Git branches</a><a href="#decisions">Decision register</a></div>
-      </section>
-    </div>
+    </section>
     <section class="specimen-plate plate-corner hub-plate">
       <div class="eyebrow res">Agent offices</div><h2>Assignments and returns</h2>
       <ul class="hub-rows">${offices.map(([id, name, role, description]) => {
@@ -246,8 +269,13 @@ function candidateRegistrationForm() {
       <label>Candidate title<input name="title" required maxlength="160" placeholder="G1D.5 functional anatomy"></label>
       <label>Exact candidate commit SHA<input name="candidate" required maxlength="40" pattern="[a-f0-9]{40}"></label>
       <label>Baseline commit SHA<input name="baseline" required maxlength="40" pattern="[a-f0-9]{40}"></label>
+      <label>Handoff commit SHA<input name="handoffSha" maxlength="40" pattern="[a-f0-9]{40}"></label>
       <label>Claude handoff reference<input name="source" required maxlength="500" placeholder="docs/handoff.md#G1D.5"></label>
       <label>Evidence references<textarea name="evidence" required maxlength="3000" rows="4" placeholder="One reference per line"></textarea></label>
+      <label>Director-recorded scope<textarea name="scope" maxlength="4000" rows="3"></textarea></label>
+      <label>UnderGrowth branch<input name="branch" maxlength="200"></label>
+      <label>Branch status<select name="branchState"><option value="">Not recorded</option><option value="local-only">Local only</option><option value="remote">Remote</option></select></label>
+      <label>Engineering result<textarea name="engineeringResult" maxlength="500" rows="2"></textarea></label>
       <button class="btn pri" type="submit">Register pilot candidate</button>
     </form>
   </section>`;
@@ -306,7 +334,11 @@ function pilot(desk) {
         <div class="eyebrow res">${esc(label(task.state))}</div><h2>${esc(taskTitle(task))}</h2>
         <dl class="hub-references"><dt>Candidate</dt><dd><code>${esc(task.candidate)}</code></dd>
         <dt>Baseline</dt><dd><code>${esc(task.baseline)}</code></dd>
+        ${task.handoffSha ? `<dt>Handoff SHA</dt><dd><code>${esc(task.handoffSha)}</code></dd>` : ''}
         <dt>Handoff / run receipt</dt><dd><code>${esc(task.source)}</code></dd>
+        ${task.branch ? `<dt>Branch</dt><dd><code>${esc(task.branch)}</code></dd>` : ''}
+        ${task.branchState ? `<dt>Branch status</dt><dd>${esc(task.branchState === 'local-only' ? 'Local only' : task.branchState)}</dd>` : ''}
+        ${task.engineeringResult ? `<dt>Engineering result</dt><dd>${esc(task.engineeringResult)}</dd>` : ''}
         <dt>Engineering / independent QA</dt><dd>${esc(agentName(task.author))} / ${esc(agentName(task.reviewer))}</dd></dl>
         ${desk ? qaSummary(task) : ''}
         <details><summary>Historical review material (not latest QA)</summary><p>${esc(task.review || 'No historical review material recorded.')}</p>

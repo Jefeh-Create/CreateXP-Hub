@@ -34,7 +34,7 @@ const ARCHIVE_NAV = [
   ['I', 'Orient', [['studio', 'Studio & identity', 'mushroom'], ['pillars', 'Research pillars', 'pillar'], ['timeline', 'The chronicle', 'timeline']]],
   ['II', 'This build', [['overview', 'Command center', 'gauge'], ['build', 'Build dossier', 'dossier'], ['checklist', 'Director checklist', 'checklist'], ['tests', 'Tests & expected', 'flask'], ['regression', 'Regression checks', 'regression'], ['observations', 'Observations', 'obs']]],
   ['III', 'Builds & Git', [['ledger', 'Build ledger', 'lineage'], ['branches', 'Branch map', 'branch'], ['compare', 'Compare builds', 'compare']]],
-  ['IV', 'Progress', [['tracker', 'Release progression', 'ledger'], ['systems', 'Systems atlas', 'atlas']]],
+  ['IV', 'Progress', [['tracker', 'Development Tracker', 'ledger'], ['systems', 'Systems atlas', 'atlas']]],
   ['V', 'Domains', [['d-anatomy', 'Fungal anatomy', 'anatomy'], ['d-morphology', 'Morphology', 'morphology'], ['d-locomotion', 'Locomotion', 'locomotion'], ['d-combat', 'Combat', 'combat'], ['d-editor', 'Editor behaviour', 'editor'], ['d-save', 'Save integrity', 'save']]],
   ['VI', 'Record', [['log', 'Playtest log', 'log'], ['decisions', 'Decision board', 'board'], ['openq', 'Open questions', 'question'], ['handoffs', 'Handoffs', 'handoff']]],
   ['VII', 'Workspace', [['data', 'Data & export', 'data']]]
@@ -114,6 +114,15 @@ function render(keepScroll = true) {
   main.innerHTML = `<div class="${lastView !== S.view ? 'page-turn' : ''}">${html}</div>`;
   document.title = `${TITLES[S.view] || 'Command center'} · ${HUB ? 'MycoHub by CreatEXP' : 'MycoQuest Playtest Command Center'}`;
   if (lastView !== S.view) { window.scrollTo(0, 0); lastView = S.view; } else if (keepScroll) window.scrollTo(0, y);
+  if (S.view === 'tracker' && S.ui.progressMode === 'mycogenesis') {
+    const rail = main.querySelector('.myco-milestone-timeline');
+    const selected = rail?.querySelector('.myco-milestone.on');
+    if (rail && selected) {
+      const railRect = rail.getBoundingClientRect();
+      const selectedRect = selected.getBoundingClientRect();
+      rail.scrollLeft += selectedRect.left - railRect.left - (rail.clientWidth - selected.clientWidth) / 2;
+    }
+  }
 }
 onChange(() => render(true));
 

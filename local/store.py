@@ -106,6 +106,20 @@ class Store:
             raise ValueError("Enter a handoff reference of 1 to 500 characters")
         if not isinstance(refs, list) or not refs:
             raise ValueError("Add at least one evidence reference")
+        handoff_sha = request.get("handoffSha")
+        if handoff_sha is not None and (not isinstance(handoff_sha, str)
+                or not re.fullmatch("[a-f0-9]{40}", handoff_sha)):
+            raise ValueError("Handoff SHA must be a full commit SHA")
+        branch = request.get("branch")
+        if branch is not None and (not isinstance(branch, str) or not branch.strip() or len(branch) > 200):
+            raise ValueError("Branch name must be 1 to 200 characters")
+        branch_state = request.get("branchState")
+        if branch_state is not None and branch_state not in ("local-only", "remote"):
+            raise ValueError("Choose local-only or remote branch status")
+        engineering_result = request.get("engineeringResult")
+        if engineering_result is not None and (not isinstance(engineering_result, str)
+                or not engineering_result.strip() or len(engineering_result) > 500):
+            raise ValueError("Engineering result must be 1 to 500 characters")
         task = {
             "id": request.get("id"),
             "title": title.strip(),
@@ -120,8 +134,17 @@ class Store:
             "review": "",
             "reviewDigest": "",
         }
+        if handoff_sha is not None:
+            task["handoffSha"] = handoff_sha
+        if branch is not None:
+            task["branch"] = branch.strip()
+        if branch_state is not None:
+            task["branchState"] = branch_state
+        if engineering_result is not None:
+            task["engineeringResult"] = engineering_result.strip()
         self.validate_task(task)
-        if not isinstance(task["scope"], str) or len(task["scope"]) > 4000:
+        task["scope"] = request.get("scope", title.strip())
+        if not isinstance(task["scope"], str) or not task["scope"].strip() or len(task["scope"]) > 4000:
             raise ValueError("Candidate scope exceeds its 4000-character limit")
         if not isinstance(task["handoff"], str) or len(task["handoff"]) > 4000:
             raise ValueError("Candidate handoff exceeds its 4000-character limit")
