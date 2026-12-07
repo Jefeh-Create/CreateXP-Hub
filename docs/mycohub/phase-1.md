@@ -1,10 +1,19 @@
 # MycoHub Phase 1
 
 From the integration worktree run `python local/server.py`, then open
-[MycoHub](http://127.0.0.1:8792/). The Playtest Command Center link opens
-the audited snapshot from the same checkout. Existing marks belong to the browser
-origin used to create them. Use the Command Center’s export and import controls
+[MycoHub](http://127.0.0.1:8792/). The MycoQuest Development Archive is part
+of the same interface and reads the checked-in Command Center snapshot. Its
+Git branch, build and decision views provide source references. Existing marks
+belong to the browser origin used to create them. Use the archive’s export and import controls
 when you choose to transfer those marks.
+
+Draft directives in the director’s workspace or the recipient’s office.
+Expand a filed directive to copy its packet, then record manual dispatch when
+you have sent it. In the same office, file returned research, reviews and
+implementation reports and link them to the originating directive when applicable.
+Office correspondence stays in SQLite with its source reference and filing time.
+Use the archive for the versioned project history and the Director’s Desk
+for incoming evidence and the pinned pilot disposition.
 
 The pilot concerns UnderGrowth's December 5 creator and habitat work at
 `1c1e3dcd32e1f1066de7b0c74d22c2154619b10a`. The morning briefing and

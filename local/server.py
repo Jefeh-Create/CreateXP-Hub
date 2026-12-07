@@ -14,6 +14,7 @@ from store import Conflict, Store
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTE = re.compile(r"/api/workspaces/([a-z0-9-]+)(?:/tasks/([a-z0-9-]+)/records)?")
+CORRESPONDENCE = re.compile(r"/api/workspaces/([a-z0-9-]+)/correspondence")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
 
 
@@ -46,34 +47,42 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, self.server.store.workspace(match[1]))
             except KeyError:
                 return self.json(404, {"error": "Workspace not found"})
+        if path == "/local/workspace.html":
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.end_headers()
+            return
         if path == "/":
-            path = "/local/workspace.html"
-        if path not in ("/index.html", "/local/workspace.html") and not ASSET.fullmatch(path):
+            path = "/index.html"
+        if path != "/index.html" and not ASSET.fullmatch(path):
             return self.json(404, {"error": "Page not found"})
         file = ROOT / path.lstrip("/")
         if file.resolve() != file or not file.is_file():
             return self.json(404, {"error": "Page not found"})
         body = file.read_bytes()
         if path == "/index.html":
-            body = body.replace(b"<body>", b'<body class="mycohub-legacy">', 1)
-            body = body.replace(b"</head>", b'<link rel="stylesheet" href="/styles/workspace.css"></head>', 1)
-            body = body.replace(b'<span class="grow"></span>',
-                b'<a class="btn sm" href="/">MycoHub workspace</a><span class="grow"></span>', 1)
+            body = body.replace(b"</head>", b'<meta name="mycohub-local" content="1">\n'
+                b'<link rel="stylesheet" href="/styles/workspace.css"></head>', 1)
         self.respond(200, body, guess_type(file.name)[0] or "application/octet-stream")
 
     def do_POST(self):
         if (not self.host_ok() or self.headers.get("Origin") != f"http://{self.server.host}"
                 or self.headers.get("X-MycoHub-Session") != self.server.token):
             return self.json(403, {"error": "Local session required"})
-        match = ROUTE.fullmatch(urlsplit(self.path).path)
-        if not match or not match[2]:
+        path = urlsplit(self.path).path
+        match = ROUTE.fullmatch(path)
+        correspondence = CORRESPONDENCE.fullmatch(path)
+        if not correspondence and (not match or not match[2]):
             return self.json(404, {"error": "Route not found"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 20000 or self.headers.get_content_type() != "application/json":
+            if not 0 < size <= 160000 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Expected a bounded JSON request")
             request = json.loads(self.rfile.read(size))
-            self.server.store.record(match[1], match[2], request)
+            if correspondence:
+                self.server.store.correspond(correspondence[1], request)
+            else:
+                self.server.store.record(match[1], match[2], request)
         except Conflict as exc:
             return self.json(409, {"error": str(exc)})
         except (json.JSONDecodeError, UnicodeError):

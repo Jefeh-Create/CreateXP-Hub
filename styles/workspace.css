@@ -1,17 +1,44 @@
-.hub-header, .hub-main { max-width: 1080px; margin: auto; padding: 1.25rem; }
-.hub-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; border-bottom: 1px solid rgba(237,230,214,.13); }
-.hub-header nav { display: flex; flex-wrap: wrap; gap: .75rem 1.2rem; }
-.hub-header strong { font: 700 1.5rem Georgia, serif; }
-.hub-header a[aria-current] { color: #46e8b5; text-decoration: underline; }
-.hub-main h1 { font-size: clamp(2rem,6vw,3.5rem); }
-.hub-panel { padding: clamp(1rem,4vw,2rem); margin-block: 1rem; }
-.hub-panel p, .hub-panel dd { overflow-wrap: anywhere; }
-.hub-panel dt { font-weight: 700; margin-top: .55rem; }
-.hub-panel dd { margin: .2rem 0 .8rem; }
-.hub-panel form { display: grid; gap: .65rem; max-width: 44rem; margin-top: 1rem; }
-.hub-panel select, .hub-panel textarea { width: 100%; }
-.hub-panel button { justify-self: start; }
-.hub-state { color: #46e8b5; font-family: "JetBrains Mono", monospace; }
-.hub-history li { margin: .75rem 0; }
-.hub-main :focus-visible, .hub-header :focus-visible { outline: 2px solid #46e8b5; outline-offset: 3px; }
-.mycohub-legacy #syncStrip [data-act="sync-git"] { display: none; }
+/* MycoHub uses the archive's monograph tokens and navigation. */
+.mycohub .field-inline[hidden] { display: none; }
+.mycohub .brand-txt b { color: var(--parchment-100); }
+.mycohub .sync-in a { color: var(--res-300); }
+.mycohub .side .grp { letter-spacing: .08em; }
+.hub-stack { display: grid; gap: 1.15rem; }
+.hub-hero { min-height: 248px; display: grid; align-content: end; }
+.hub-hero h1 { font-size: clamp(2.75rem, 6.3vw, 5rem); max-width: 13ch; line-height: .92; margin-top: .65rem; }
+.hub-hero .tag { max-width: 56ch; }
+.hub-hero-actions { margin-top: 1.15rem; }
+.hub-spread { display: grid; gap: 1.15rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.hub-plate { min-width: 0; padding: clamp(1rem, 3vw, 1.65rem); border-radius: var(--r-lg); overflow-wrap: anywhere; }
+.hub-plate h2 { margin: .25rem 0 .65rem; line-height: 1.05; }
+.hub-plate a { color: var(--res-300); }
+.hub-plate p { margin: .65rem 0; color: var(--parchment-300); }
+.hub-meta { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font: .74rem/1.55 var(--mono); color: var(--parchment-400); }
+.hub-meta span:first-child { color: var(--res-300); }
+.hub-rows, .hub-file-list { list-style: none; padding: 0; margin: .85rem 0 0; }
+.hub-rows li, .hub-file-list li { border-top: 1px solid var(--hairline); }
+.hub-rows li:last-child, .hub-file-list li:last-child { border-bottom: 1px solid var(--hairline); }
+.hub-rows a { display: flex; justify-content: space-between; gap: .7rem; align-items: center; padding: .7rem .15rem; color: var(--parchment-100); }
+.hub-rows a:hover { background: var(--soil-800); text-decoration: none; color: var(--res-300); }
+.hub-rows strong { font: 700 1.3rem/1.1 var(--serif); display: block; }
+.hub-rows small, .hub-file-list small { display: block; color: var(--parchment-400); margin-top: .2rem; }
+.hub-office-meta { font: .72rem/1.4 var(--mono); color: var(--res-300); display: flex; gap: .65rem; text-align: right; flex-wrap: wrap; justify-content: end; }
+.hub-file-list li { padding: .75rem 0; }
+.hub-plate summary { cursor: pointer; color: var(--parchment-100); }
+.hub-file-list summary span { display: inline-block; vertical-align: top; }
+.hub-prose { white-space: pre-wrap; margin: .75rem 0; color: var(--parchment-200); max-height: 27rem; overflow-y: auto; }
+.hub-form { display: grid; gap: .85rem; margin-top: 1rem; }
+.hub-form label { display: grid; gap: .3rem; }
+.hub-form input, .hub-form textarea, .hub-form select { width: 100%; }
+.hub-form button { justify-self: start; }
+.hub-references { display: grid; grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr); gap: .55rem .8rem; }
+.hub-references dt { color: var(--parchment-400); }
+.hub-references dd { margin: 0; }
+.hub-stack :focus-visible { outline: 2px solid var(--res-400); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .hub-spread { grid-template-columns: minmax(0, 1fr); }
+  .hub-hero { min-height: 220px; }
+}
+@media (max-width: 420px) {
+  .hub-office-meta span:first-child { display: none; }
+}

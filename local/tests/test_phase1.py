@@ -91,4 +91,23 @@ class PhaseOne(unittest.TestCase):
         self.assertEqual(request("GET", "/local/workspaces/undergrowth.json")[0], 404)
         self.assertEqual(request("GET", "/data/../local/workspaces/undergrowth.json")[0], 404)
         self.assertEqual(request("GET", "/")[0], 200)
-        self.assertIn(b"MycoHub workspace", request("GET", "/index.html")[1])
+        self.assertIn(b'meta name="mycohub-local"', request("GET", "/index.html")[1])
+        self.assertEqual(request("GET", "/")[1], request("GET", "/index.html")[1])
+
+    def test_correspondence_provenance_and_isolation(self):
+        directive = dict(kind="directive", agent="gemini", title="Research field cues", body="Return evidence")
+        self.store.correspond("undergrowth", directive)
+        parent = self.store.workspace("undergrowth")["correspondence"][0]["id"]
+        reply = dict(directive, kind="research", parent=parent)
+        with self.assertRaises(ValueError):
+            self.store.correspond("fixture", reply)
+        with self.assertRaises(ValueError):
+            self.store.correspond("undergrowth", dict(reply, agent="codex"))
+        self.store.correspond("undergrowth", reply)
+        dispatch = dict(reply, kind="dispatch")
+        self.store.correspond("undergrowth", dispatch)
+        with self.assertRaises(Conflict):
+            self.store.correspond("undergrowth", dispatch)
+        rows = Store(self.path, []).workspace("undergrowth")["correspondence"]
+        self.assertEqual([row["kind"] for row in rows], ["dispatch", "research", "directive"])
+        self.assertEqual(rows[1]["parent"], parent)

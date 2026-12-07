@@ -10,12 +10,18 @@ class Conflict(ValueError):
     pass
 
 
+AGENTS = {
+    "claude": "Claude Code", "codex": "Codex", "gemini": "Gemini",
+    "copilot": "GitHub Copilot", "gpt": "GPT",
+}
+
+
 class Store:
     def __init__(self, path, configs):
         self.path = path
         with self.transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise ValueError("Unsupported database version")
             db.execute("""CREATE TABLE IF NOT EXISTS workspaces (
                 id TEXT PRIMARY KEY, config TEXT NOT NULL)""")
@@ -28,7 +34,12 @@ class Store:
                 prior TEXT NOT NULL, state TEXT NOT NULL, record TEXT NOT NULL,
                 PRIMARY KEY (workspace, task, revision),
                 FOREIGN KEY (workspace, task) REFERENCES tasks(workspace, id))""")
-            db.execute("PRAGMA user_version = 1")
+            db.execute("""CREATE TABLE IF NOT EXISTS correspondence (
+                id INTEGER PRIMARY KEY, workspace TEXT NOT NULL REFERENCES workspaces(id),
+                parent INTEGER REFERENCES correspondence(id), agent TEXT NOT NULL,
+                kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+                source TEXT NOT NULL, recorded TEXT NOT NULL)""")
+            db.execute("PRAGMA user_version = 2")
             for config in configs:
                 db.execute("INSERT OR IGNORE INTO workspaces VALUES (?, ?)",
                            (config["id"], json.dumps({k:v for k,v in config.items() if k != "tasks"})))
@@ -66,6 +77,8 @@ class Store:
                 raise KeyError("Workspace not found")
             data = json.loads(row["config"])
             data["tasks"] = []
+            data["correspondence"] = [dict(item) for item in db.execute(
+                "SELECT * FROM correspondence WHERE workspace=? ORDER BY id DESC", (workspace,))]
             for item in db.execute("SELECT * FROM tasks WHERE workspace=? ORDER BY id", (workspace,)):
                 history = db.execute("SELECT * FROM events WHERE workspace=? AND task=? ORDER BY revision",
                                      (workspace, item["id"]))
@@ -74,6 +87,41 @@ class Store:
                     revision=event["revision"], recorded=event["recorded"], prior=event["prior"],
                     state=event["state"]) for event in history]))
             return data
+
+    def correspond(self, workspace, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        kind, agent = request.get("kind"), request.get("agent")
+        title, body, source = (request.get(key, "") for key in ("title", "body", "source"))
+        parent = request.get("parent")
+        if kind not in ("directive", "dispatch", "research", "review", "implementation"):
+            raise ValueError("Choose a record type")
+        if not isinstance(agent, str) or agent not in AGENTS:
+            raise ValueError("Choose an agent")
+        for value, limit in ((title, 160), (body, 12000), (source, 500)):
+            if not isinstance(value, str) or len(value) > limit:
+                raise ValueError(f"Record field exceeds its {limit}-character limit")
+        if not title.strip() or not body.strip():
+            raise ValueError("Enter a title and record text")
+        with self.transaction() as db:
+            if not db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace,)).fetchone():
+                raise KeyError(workspace)
+            if kind == "dispatch" and parent is None:
+                raise ValueError("A dispatch must reference its directive")
+            if parent is not None:
+                if type(parent) is not int or kind == "directive":
+                    raise ValueError("Invalid directive reference")
+                if not db.execute("""SELECT 1 FROM correspondence
+                    WHERE id=? AND workspace=? AND agent=? AND kind='directive'""",
+                    (parent, workspace, agent)).fetchone():
+                    raise ValueError("Choose a directive for this agent in this workspace")
+            if kind == "dispatch" and db.execute("""SELECT 1 FROM correspondence
+                    WHERE workspace=? AND parent=? AND kind='dispatch'""", (workspace, parent)).fetchone():
+                raise Conflict("Manual dispatch is already recorded")
+            db.execute("""INSERT INTO correspondence
+                (workspace,parent,agent,kind,title,body,source,recorded) VALUES (?,?,?,?,?,?,?,?)""",
+                (workspace, parent, agent, kind, title.strip(), body.strip(), source.strip(),
+                 datetime.now(timezone.utc).isoformat()))
 
     def record(self, workspace, task_id, request):
         if not isinstance(request, dict):
