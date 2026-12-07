@@ -11,6 +11,11 @@
 .hub-spread { display: grid; gap: 1.15rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .hub-plate { min-width: 0; padding: clamp(1rem, 3vw, 1.65rem); border-radius: var(--r-lg); overflow-wrap: anywhere; }
 .hub-plate h2 { margin: .25rem 0 .65rem; line-height: 1.05; }
+.hub-decision-queue > h2 { margin-top: .25rem; }
+.hub-candidate-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.hub-rows .hub-candidate-main { flex: 1; min-width: 0; }
+.hub-candidate-report, .hub-candidate-report-needed { flex: 0 0 auto; font: .72rem/1.4 var(--mono); }
+.hub-candidate-report-needed { color: var(--parchment-400); }
 .hub-plate a { color: var(--res-300); }
 .hub-plate p { margin: .65rem 0; color: var(--parchment-300); }
 .hub-meta { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font: .74rem/1.55 var(--mono); color: var(--parchment-400); }
@@ -48,4 +53,5 @@
 }
 @media (max-width: 420px) {
   .hub-office-meta span:first-child { display: none; }
+  .hub-candidate-row { align-items: flex-start; flex-direction: column; }
 }

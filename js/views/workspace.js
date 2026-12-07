@@ -15,6 +15,7 @@ let loadError;
 let selectedTaskId;
 
 const base = '/api/workspaces/undergrowth';
+const selectedTaskKey = 'mycohub.undergrowth.selected-task';
 const label = (value) => ({
   'awaiting-approval': 'Awaiting approval',
   'awaiting-response': 'Waiting for response',
@@ -28,6 +29,46 @@ const label = (value) => ({
   'rejected': 'Rejected'
 }[value] || value.replaceAll('-', ' '));
 const agentName = (id) => offices.find(([key]) => key === id)?.[1] || id;
+const taskTitle = (task) => task.id === 'g1d5-functional-anatomy'
+  ? 'G1D.5 Functional Anatomy' : task.title;
+const latestQa = (task) => task.history.filter((event) => event.kind === 'qa').at(-1);
+
+function qaReportUrl(task, qa) {
+  const reference = qa?.evidence || qa?.source;
+  if (qa?.kind !== 'qa' || qa.candidate !== task.candidate
+      || !Number.isInteger(qa.revision) || typeof reference !== 'string') return null;
+  try {
+    const url = new URL(reference);
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    const reportCandidate = ['candidate', 'candidateSha', 'sha', 'commit']
+      .map((key) => url.searchParams.get(key)).find(Boolean);
+    const reportRevision = url.searchParams.get('qaRevision');
+    if ((reportCandidate && reportCandidate !== task.candidate)
+        || (reportRevision && reportRevision !== String(qa.revision))) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function qaEvidenceReference(task, qa) {
+  const reference = qa?.evidence || qa?.source || 'Not recorded';
+  const url = qaReportUrl(task, qa);
+  return url
+    ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"
+        data-qa-candidate="${esc(qa.candidate)}" data-qa-revision="${qa.revision}">${esc(reference)}</a>`
+    : esc(reference);
+}
+
+function rememberTaskSelection(id, updateUrl = false) {
+  selectedTaskId = id;
+  localStorage.setItem(selectedTaskKey, id);
+  if (updateUrl) {
+    const url = new URL(location.href);
+    url.searchParams.set('candidate', id);
+    history.replaceState(null, '', url);
+  }
+}
 
 async function request(url, options) {
   const response = await fetch(url, options);
@@ -40,8 +81,12 @@ export async function load() {
   try {
     ({ token } = await request('/api/session'));
     workspace = await request(base);
-    selectedTaskId = workspace.tasks.some((task) => task.id === selectedTaskId)
-      ? selectedTaskId : workspace.tasks[0]?.id;
+    const requestedTask = new URLSearchParams(location.search).get('candidate');
+    const storedTask = localStorage.getItem(selectedTaskKey);
+    const preferredTask = [requestedTask, storedTask]
+      .find((id) => workspace.tasks.some((task) => task.id === id));
+    selectedTaskId = preferredTask || workspace.tasks[0]?.id;
+    if (selectedTaskId) localStorage.setItem(selectedTaskKey, selectedTaskId);
     loadError = null;
   } catch (error) {
     loadError = error.message;
@@ -60,7 +105,7 @@ function screen(render) {
 }
 
 function home() {
-  const task = workspace.tasks[0];
+  const task = workspace.tasks.find((item) => item.id === selectedTaskId) || workspace.tasks[0];
   const builds = D.builds || [];
   const current = D.buildById[D.currentId] || builds.at(-1);
   const entries = workspace.correspondence;
@@ -75,9 +120,30 @@ function home() {
         <a class="btn" href="#hub-desk">Director’s Desk</a>
       </div>
     </section>
+    <section class="specimen-plate plate-corner hub-plate hub-decision-queue" aria-labelledby="hub-decision-heading">
+      <div class="eyebrow res">Director’s Command Center</div><h2 id="hub-decision-heading">Needs your decision</h2>
+      <ul class="hub-rows">${workspace.tasks.map((candidate) => {
+        const qa = latestQa(candidate);
+        const reportUrl = qaReportUrl(candidate, qa);
+        const status = qa
+          ? `Latest QA: ${label(qa.outcome)} · ${agentName(qa.attributedTo)}`
+          : 'Latest QA: Not recorded';
+        return `<li><div class="hub-candidate-row">
+          <a class="hub-candidate-main" href="?candidate=${encodeURIComponent(candidate.id)}#hub-desk"
+            data-candidate-link="${esc(candidate.id)}">
+            <span><strong>${esc(taskTitle(candidate))}</strong><small>${esc(status)}</small></span>
+            <span class="hub-office-meta">Open candidate →</span>
+          </a>
+          ${reportUrl
+            ? `<a class="hub-candidate-report" href="${esc(reportUrl)}" target="_blank" rel="noopener noreferrer"
+                data-qa-candidate="${esc(qa.candidate)}" data-qa-revision="${qa.revision}">Open QA report ↗</a>`
+            : `<span class="hub-candidate-report-needed">${qa ? 'QA report URL needed' : 'No QA report yet'}</span>`}
+        </div></li>`;
+      }).join('')}</ul>
+    </section>
     <div class="hub-spread">
       <section class="specimen-plate plate-corner hub-plate">
-        <div class="eyebrow">Current pilot</div><h2>${esc(task.title)}</h2>
+        <div class="eyebrow">Current pilot</div><h2>${esc(taskTitle(task))}</h2>
         <div class="hub-meta"><span>${esc(label(task.state))}</span><code>${esc(task.candidate.slice(0,10))}</code></div>
         <p>${esc(task.scope)}</p><a href="#hub-tasks">Open task and evidence →</a>
       </section>
@@ -167,7 +233,7 @@ function office(agent) {
 function candidateSelector(task) {
   if (workspace.tasks.length < 2) return '';
   return `<label class="hub-candidate-select">Pilot candidate<select data-hub-task>
-    ${workspace.tasks.map((item) => `<option value="${esc(item.id)}"${item.id === task.id ? ' selected' : ''}>${esc(item.title)}</option>`).join('')}
+    ${workspace.tasks.map((item) => `<option value="${esc(item.id)}"${item.id === task.id ? ' selected' : ''}>${esc(taskTitle(item))}</option>`).join('')}
   </select></label>`;
 }
 
@@ -191,8 +257,8 @@ function taskControls(task, desk) {
   const dispositions = ['needs-disposition', 'accepted', 'revision-requested', 'rejected'];
   if (desk && !dispositions.includes(task.state)) return '<p><a href="#hub-tasks">Record handoff and independent QA in Tasks →</a></p>';
   if (!desk && dispositions.includes(task.state)) return '<p><a href="#hub-desk">Open Director’s Desk →</a></p>';
-  const latestQa = task.history.filter((event) => event.kind === 'qa').at(-1);
-  const qaPassed = latestQa?.outcome === 'pass';
+  const qa = latestQa(task);
+  const qaPassed = qa?.outcome === 'pass';
   const handoff = ['draft', 'awaiting-approval'].includes(task.state);
   const kind = desk ? 'disposition' : handoff ? 'handoff' : 'qa';
   const title = desk ? (task.state === 'needs-disposition' ? 'Record disposition' : 'Amend disposition') :
@@ -213,18 +279,19 @@ function taskControls(task, desk) {
 }
 
 function qaSummary(task) {
-  const latestQa = task.history.filter((event) => event.kind === 'qa').at(-1);
-  const evidence = latestQa?.evidence || latestQa?.source || 'Not recorded';
+  const qa = latestQa(task);
+  const reportUrl = qaReportUrl(task, qa);
   return `<section class="hub-qa-summary" aria-label="Latest independent QA">
     <h3>Latest recorded independent QA</h3>
     <dl class="hub-references">
-      <dt>Outcome</dt><dd>${latestQa ? esc(label(latestQa.outcome)) : 'No QA recorded'}</dd>
-      <dt>Reviewer</dt><dd>${latestQa ? esc(agentName(latestQa.attributedTo)) : esc(agentName(task.reviewer))} ${latestQa ? '' : '(designated)'}</dd>
-      <dt>QA evidence reference</dt><dd>${esc(evidence)}</dd>
+      <dt>Outcome</dt><dd>${qa ? esc(label(qa.outcome)) : 'No QA recorded'}</dd>
+      <dt>Reviewer</dt><dd>${qa ? esc(agentName(qa.attributedTo)) : esc(agentName(task.reviewer))} ${qa ? '' : '(designated)'}</dd>
+      <dt>QA evidence reference</dt><dd>${qaEvidenceReference(task, qa)}</dd>
+      ${qa ? `<dt>QA report</dt><dd>${reportUrl ? 'Linked' : 'Report URL needed'}</dd>` : ''}
       <dt>Exact candidate SHA</dt><dd><code>${esc(task.candidate)}</code></dd>
     </dl>
     ${task.evidence?.length ? `<h4>Candidate handoff evidence</h4><ul>${task.evidence.map((ref) => `<li>${esc(ref)}</li>`).join('')}</ul>` : ''}
-    ${latestQa ? `<p>${esc(latestQa.note)}</p>` : ''}
+    ${qa ? `<p>${esc(qa.note)}</p>` : ''}
   </section>`;
 }
 
@@ -236,7 +303,7 @@ function pilot(desk) {
     ${candidateSelector(task)}
     <div class="hub-spread">
       <section class="specimen-plate plate-corner hub-plate">
-        <div class="eyebrow res">${esc(label(task.state))}</div><h2>${esc(task.title)}</h2>
+        <div class="eyebrow res">${esc(label(task.state))}</div><h2>${esc(taskTitle(task))}</h2>
         <dl class="hub-references"><dt>Candidate</dt><dd><code>${esc(task.candidate)}</code></dd>
         <dt>Baseline</dt><dd><code>${esc(task.baseline)}</code></dd>
         <dt>Handoff / run receipt</dt><dd><code>${esc(task.source)}</code></dd>
@@ -289,7 +356,7 @@ export async function submit(form, render) {
     await request(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token},
       body: JSON.stringify(payload)});
     workspace = await request(base);
-    if (form.dataset.hubForm === 'candidate') selectedTaskId = payload.id;
+    if (form.dataset.hubForm === 'candidate') rememberTaskSelection(payload.id, true);
     if (formView === location.hash && form.isConnected) {
       render();
       document.querySelector('#main').focus({preventScroll: true});
@@ -304,7 +371,7 @@ export async function submit(form, render) {
 
 export function selectTask(id, render) {
   if (workspace?.tasks.some((task) => task.id === id)) {
-    selectedTaskId = id;
+    rememberTaskSelection(id, true);
     render();
   }
 }
