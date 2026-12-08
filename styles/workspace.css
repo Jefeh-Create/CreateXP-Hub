@@ -55,6 +55,9 @@
 .hub-form { display: grid; gap: .85rem; margin-top: 1rem; }
 .hub-form label { display: grid; gap: .3rem; }
 .hub-form input, .hub-form textarea, .hub-form select { width: 100%; }
+/* Untyped and datetime-local inputs miss the archive's dark field rule; match it so text stays legible. */
+.mycohub input:not([type]), .mycohub input[type=datetime-local] {
+  background: var(--soil-850); border: 1px solid var(--hairline-strong); border-radius: 9px; padding: 7px 10px; color: var(--parchment-200); }
 .hub-form button { justify-self: start; }
 .hub-candidate-select { display: grid; gap: .3rem; max-width: 34rem; }
 .hub-candidate-select select { width: 100%; }

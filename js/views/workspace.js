@@ -1,4 +1,4 @@
-import { copyText, esc, stamp, toast, webSvg } from '../core/util.js';
+import { copyText, day, esc, localDay, stamp, toast, webSvg } from '../core/util.js';
 import { D } from '../core/data.js';
 
 export const offices = [
@@ -356,7 +356,7 @@ function capacityPanel() {
   const capacity = workspace.teamCapacity || [];
   const statuses = workspace.projectStatuses || [];
   const workItems = workspace.hubWorkItems || [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDay();
   const providers = {claude: 'Anthropic', codex: 'OpenAI', gemini: 'Google', copilot: 'GitHub', gpt: 'OpenAI'};
   const items = capacity.map(({agent, observation, status}) => {
     const assignment = statuses.find((item) => item.agent === agent &&
@@ -379,11 +379,11 @@ function capacityPanel() {
           Task eligibility: ${esc(assignment?.eligibility || 'unknown')}${assignmentFreshness}</small></div>
       <div class="hub-capacity-source">
         <small>Usage source: ${esc(observation?.source || 'Not recorded')}</small>
-        <small>Observed: ${esc(observation ? stamp(observation.observed_at) : 'Not recorded')} ·
+        <small>Observed: ${esc(observation ? day(observation.observed_at) : 'Not recorded')} ·
           Updated: ${esc(observation ? stamp(observation.recorded_at) : 'Not recorded')}
           ${observation?.resets_at ? ` · Resets ${esc(stamp(observation.resets_at))}` : ' · Reset not reported'}</small>
         <small>Assignment source: ${esc(assignment?.source || 'Not recorded')}</small>
-        <small>Observed: ${esc(assignment ? stamp(assignment.observed_at) : 'Not recorded')} ·
+        <small>Observed: ${esc(assignment ? day(assignment.observed_at) : 'Not recorded')} ·
           Updated: ${esc(assignment ? stamp(assignment.recorded_at) : 'Not recorded')}</small>
       </div>
     </li>`;
