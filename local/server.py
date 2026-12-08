@@ -4,6 +4,7 @@ Run `python local/server.py` for the original MycoHub service, or
 `python local/server.py --profile createxp-hub` for Create XP Hub.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -79,8 +80,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/projects":
             projects = self.server.store.projects()
             if self.server.profile_name == "createxp-hub":
-                for project in projects:
-                    project["workspaceStatus"] = workspace_status(project.get("workspaceLink"))
+                # Each project's checkout and service checks are independent; run them together.
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    statuses = pool.map(workspace_status,
+                                        [project.get("workspaceLink") for project in projects])
+                for project, status in zip(projects, statuses):
+                    project["workspaceStatus"] = status
             return self.json(200, projects)
         if path == "/api/assignments":
             return self.json(200, self.server.store.assignments())
