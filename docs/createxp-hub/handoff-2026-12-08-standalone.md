@@ -182,11 +182,19 @@ Any other value is rejected with *"A checkpoint is recorded by the director or t
 1. `GET /api/session` for the token.
 2. `POST /api/workspaces/<project>/checkpoints` with the `X-MycoHub-Session` and `Origin: http://<host>` headers. The body is `taskId`, `owner`, `actor` (= owner), `branch`, `revision`, `completed`, `outstanding`, `blocker`, `nextAction` and `evidence[]`.
 
-**Existing records.** Older checkpoints keep `actor = director`; append-only history is not rewritten. Demo checkpoint #4 was written by Claudius before this fix and still reads "Director".
+**Existing records.** Older checkpoints keep `actor = director`. Demo checkpoint #4 was written by Claudius before this fix and still reads "Director". The director asked for it to be corrected. The direct `UPDATE` was refused by the database's append-only trigger ("Hub history is append-only"), which was left in place on purpose. The legitimate correction is a new checkpoint, appended by Claudius with `actor = claude`, stating that #4 was written by Claudius. This waits on the director's go-ahead.
 
 **Tests.** `test_checkpoint_records_who_wrote_it` and a packet-heading assertion in `test_handoff_opens_one_separate_claude_session_with_the_packet`. The full suite (46 tests) passes.
 
-**Deploy.** The running Hub processes (:8810 and :8811) must be restarted to load the change.
+**Deploy.** Done 2026-12-08 18:10 UTC.
+- Both Hubs were stopped and relaunched with `Launch-CreateXPHub.ps1 -NoBrowser`.
+- `/api/health` reports build `5b88c64`: 8810 on `~\AppData\Local\CreatEXP\CreateXPHub\createxp-hub.sqlite3`, 8811 on the demo store `~\CreateXP-Hub-Demo\CreatEXP\CreateXPHub\createxp-hub.sqlite3`.
+- Both databases were backed up first, as `createxp-hub.sqlite3.bak-20261208-121044` beside each file.
+- The "recorded by" labels were checked in a browser on 8811, with no console errors.
+
+Caution: a session the Hub launches inherits its `LOCALAPPDATA`. When relaunching from such a session, set `LOCALAPPDATA` explicitly for each port.
+
+**GitHub.** The branch has not been pushed. The push from Claudius's session was blocked by its tool-permission guard and needs the director to run it or allow it.
 
 ## Next actionable steps
 
