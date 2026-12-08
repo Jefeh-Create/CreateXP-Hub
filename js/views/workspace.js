@@ -17,6 +17,10 @@ let githubSyncError = null;
 let previewHidden = false;
 let projectId = 'undergrowth';
 let projects = [];
+let assignments = [];
+// Create XP Hub manages several projects; the original MycoHub service opens UnderGrowth by default.
+const CXP = Boolean(document.querySelector('meta[name="createxp-hub"]'));
+const defaultProject = () => (CXP ? projects[0]?.id : 'undergrowth');
 
 let base = '/api/workspaces/undergrowth';
 const selectedTaskKey = () => `mycohub.${projectId}.selected-task`;
@@ -35,8 +39,11 @@ const label = (value) => ({
   'rejected': 'Rejected',
   'approved-awaiting-dispatch': 'Approved · awaiting dispatch',
   'needs-approval': 'Revision needs approval',
-  'manually-dispatched': 'Manually dispatched · awaiting Claudius acknowledgement',
-  'acknowledged': 'Acknowledged by Claudius',
+  'manually-dispatched': 'Manually dispatched · awaiting acknowledgement',
+  'acknowledged': 'Acknowledged by recipient',
+  'active': 'Active',
+  'checkpointed': 'Checkpointed',
+  'transferred': 'Transferred',
   'dispatch-failed': 'Dispatch failed'
 }[value] || value.replaceAll('-', ' '));
 export const agentName = (id) => offices.find(([key]) => key === id)?.[1] || id;
@@ -74,7 +81,7 @@ export function qaEvidenceReference(task, qa) {
 }
 
 export const candidateRecordHref = (task, view = 'hub-desk') =>
-  `?${projectId === 'undergrowth' ? '' : `project=${encodeURIComponent(projectId)}&`}` +
+  `?${projectId === defaultProject() ? '' : `project=${encodeURIComponent(projectId)}&`}` +
   `candidate=${encodeURIComponent(task.id)}#${view}`;
 
 export function projectSelector() {
@@ -90,7 +97,7 @@ export async function selectProject(id) {
   if (!projects.some((project) => project.id === id)) throw new Error('Choose a configured project');
   projectId = id;
   const url = new URL(location.href);
-  if (id === 'undergrowth') url.searchParams.delete('project');
+  if (id === defaultProject()) url.searchParams.delete('project');
   else url.searchParams.set('project', id);
   url.searchParams.delete('candidate');
   history.pushState(null, '', url);
@@ -130,6 +137,17 @@ function directiveApprovalForm(id, revision) {
 }
 
 function directiveDispatchForm(id, revision) {
+  if (CXP) {
+    return `<form data-hub-form="dispatch-directive" class="hub-form hub-dispatch-form">
+      <input type="hidden" name="directiveId" value="${id}">
+      <input type="hidden" name="revision" value="${revision}">
+      <label>How was it dispatched?<input name="method" required maxlength="500"
+        placeholder="e.g. Packet pasted into the Copilot Chat session in VS Code"></label>
+      <label>Working branch, if known<input name="branch" maxlength="200"></label>
+      <label>Starting revision, if known<input name="startRevision" maxlength="160"></label>
+      <button class="btn" type="submit">Record manual dispatch</button>
+    </form>`;
+  }
   return `<form data-hub-form="dispatch-directive" class="hub-action-form">
     <input type="hidden" name="directiveId" value="${id}">
     <input type="hidden" name="revision" value="${revision}">
@@ -172,8 +190,9 @@ function directiveHistory(entry, workflow, revision) {
     const actor = event.actor === 'director' ? 'Director' : event.actor === 'claude' ? 'Claudius' : agentName(event.actor);
     let text;
     if (event.kind === 'approved') text = `Approved by ${actor} · revision ${event.revision}`;
-    else if (event.kind === 'manual-dispatch') text =
-      `Manually dispatched by ${actor} · revision ${event.revision} · dispatch ID ${event.dispatch_id} · awaiting Claudius acknowledgement`;
+    else if (event.kind === 'manual-dispatch') text = CXP
+      ? `Manually dispatched by ${actor} · revision ${event.revision} · ${event.detail} · dispatch ID ${event.dispatch_id}`
+      : `Manually dispatched by ${actor} · revision ${event.revision} · dispatch ID ${event.dispatch_id} · awaiting Claudius acknowledgement`;
     else if (event.kind === 'acknowledged') text = `Acknowledged by ${actor} · revision ${event.revision}`;
     else if (event.kind === 'engineering-handoff') {
       const task = workspace.tasks.find((candidate) => candidate.id === event.candidate_id);
@@ -230,7 +249,8 @@ function directiveDetails(entry, expanded = false) {
         <dt>Scope</dt><dd>${esc(revision.scope)}</dd>
         <dt>Candidate SHA</dt><dd>${revision.candidate_sha ? `<code>${esc(revision.candidate_sha)}</code>` : 'Not linked'}</dd>
         <dt>Evidence</dt><dd>${evidenceList(revision.evidence)}</dd>
-        <dt>Dispatch mode</dt><dd>Manual packet; no supported UnderGrowth runner intake is available.</dd>
+        <dt>Dispatch mode</dt><dd>${CXP ? 'Manual: copy the packet and send it in the recipient’s own session. No automated runner is connected yet. Recording the dispatch opens the assignment automatically.'
+          : 'Manual packet; no supported UnderGrowth runner intake is available.'}</dd>
       </dl>
       <h4>Directive instructions</h4><div class="hub-prose">${esc(revision.body)}</div>
       ${revision.source ? `<p class="hub-meta">Source · ${esc(revision.source)}</p>` : ''}
@@ -260,6 +280,78 @@ function directiveHomeCard(entry) {
 
 export function getWorkspace() {
   return workspace || null;
+}
+
+export function getProject() {
+  return projects.find((project) => project.id === projectId) || null;
+}
+
+const projectHref = (id, view = 'hub-tasks', anchor = '') =>
+  `?project=${encodeURIComponent(id)}${anchor ? `&work=${encodeURIComponent(anchor)}` : ''}#${view}`;
+
+function crossProjectPanel() {
+  return `<section class="specimen-plate plate-corner hub-plate" aria-labelledby="cxp-assignments-title">
+    <div class="eyebrow res">Create XP · all managed projects</div>
+    <h2 id="cxp-assignments-title">Assignments across projects</h2>
+    <p class="dim">Every assignment opened by a dispatched directive, with its owner, revision and latest checkpoint.</p>
+    ${assignments.length ? `<ul class="hub-rows">${assignments.map((item) => {
+      const latest = item.latestCheckpoint;
+      return `<li><a href="${esc(projectHref(item.project, 'hub-tasks', item.id))}"><span>
+        <strong>${esc(item.projectName)} · ${esc(item.title)}</strong>
+        <small>Owner: ${esc(agentName(item.owner))} · ${esc(label(item.status))} · directive #${item.sourceDirectiveId}, revision ${item.sourceRevision}</small>
+        <small>${esc(item.branch || 'Branch not recorded')} · ${esc(item.revision || 'Revision not recorded')}</small>
+        <small>${latest ? `Latest checkpoint ${esc(stamp(latest.recorded_at))} · Next: ${esc(latest.next_action)}`
+          : 'No checkpoint yet'}</small></span>
+        <span class="hub-office-meta">Open assignment →</span></a></li>`;
+    }).join('')}</ul>` : '<p class="dim">No assignments yet. File, approve and dispatch a directive in a project to open one.</p>'}
+  </section>`;
+}
+
+function managedProjectPanel() {
+  const project = getProject();
+  const status = project?.workspaceStatus;
+  if (!status) return '';
+  const checkout = (item) => item.pathFound
+    ? `<code>${esc(item.branch || 'unknown branch')}</code> @ <code>${esc((item.head || 'unknown').slice(0, 12))}</code>`
+    : '<span class="dim">Folder not found on this computer</span>';
+  const service = status.serviceStatus;
+  return `<section class="specimen-plate hub-plate" aria-labelledby="cxp-project-title">
+    <div class="eyebrow res">Managed project · linked workspace</div>
+    <h2 id="cxp-project-title">${esc(project.name)}</h2>
+    ${project.description ? `<p>${esc(project.description)}</p>` : ''}
+    <dl class="hub-references">
+      <dt>Repository</dt><dd><a href="${esc(project.repository)}" target="_blank" rel="noopener noreferrer">${esc(project.repository)}</a></dd>
+      <dt>Workspace</dt><dd><code>${esc(status.path)}</code> · ${checkout(status)}</dd>
+      ${status.activeWorkspaces.map((item) => `<dt>${esc(item.label)}</dt><dd><code>${esc(item.path)}</code> · ${checkout(item)}</dd>`).join('')}
+      ${status.service ? `<dt>${esc(status.serviceLabel || 'Service')}</dt><dd>${service?.online
+        ? `Online · ${esc(service.service || '')} · build <code>${esc((service.build || 'unknown').slice(0, 12))}</code> · <a href="${esc(status.service)}" target="_blank" rel="noopener noreferrer">Open ↗</a>`
+        : 'Not responding'}</dd>` : ''}
+    </dl>
+    <p class="tiny dim">Read-only: Create XP Hub reads these checkouts and services; it never changes them.</p>
+  </section>`;
+}
+
+function workflowTrail(item) {
+  const workflow = directiveWorkflow(item.source_directive_id);
+  if (!workflow) return '';
+  const steps = [];
+  const first = workflow.revisions[0];
+  steps.push(['Manual', `Directive #${workflow.id} filed by the director`, first?.recorded]);
+  for (const event of workflow.events.filter((entry) => entry.revision === item.source_revision)) {
+    if (event.kind === 'approved') steps.push(['Manual', `Revision ${event.revision} approved by the director`, event.recorded]);
+    if (event.kind === 'manual-dispatch') {
+      steps.push(['Manual', `Packet sent outside the Hub and recorded: ${event.detail}`, event.recorded]);
+      steps.push(['Automatic', `Assignment opened for ${agentName(item.owner)} with an owner authorization citing ${event.dispatch_id}`, event.recorded]);
+    }
+  }
+  for (const checkpoint of item.checkpoints) {
+    steps.push(['Manual', `Checkpoint recorded for ${agentName(checkpoint.owner)} at ${checkpoint.revision}`, checkpoint.recorded_at]);
+  }
+  for (const transfer of item.transfers) {
+    steps.push(['Manual', `Director confirmed transfer ${agentName(transfer.previous_owner)} → ${agentName(transfer.successor)}`, transfer.recorded_at]);
+  }
+  return `<h3>Workflow trail</h3><ol class="hub-directive-history">${steps.map(([mode, text, at]) =>
+    `<li><span class="chip ${mode === 'Automatic' ? 'claude' : 'pending'}">${mode}</span> <strong>${esc(text)}</strong> · ${esc(stamp(at))}</li>`).join('')}</ol>`;
 }
 
 function githubSyncRecordMarkup(item) {
@@ -471,7 +563,8 @@ export async function load() {
   try {
     ({ token } = await request('/api/session'));
     projects = await request('/api/projects');
-    const requestedProject = new URLSearchParams(location.search).get('project') || 'undergrowth';
+    if (CXP) assignments = await request('/api/assignments');
+    const requestedProject = new URLSearchParams(location.search).get('project') || defaultProject();
     if (!projects.some((project) => project.id === requestedProject)) {
       throw new Error(`Unknown project: ${requestedProject}`);
     }
@@ -497,11 +590,50 @@ function page(eyebrow, title, description) {
 
 function screen(render) {
   return () => loadError
-    ? `<div class="banner" role="alert">MycoHub could not load its records. ${esc(loadError)}</div>`
-    : workspace ? render() : '<p role="status">Loading MycoHub…</p>';
+    ? `<div class="banner" role="alert">${CXP ? 'Create XP Hub' : 'MycoHub'} could not load its records. ${esc(loadError)}</div>`
+    : workspace ? render() : `<p role="status">Loading ${CXP ? 'Create XP Hub' : 'MycoHub'}…</p>`;
+}
+
+function cxpHome() {
+  const entries = workspace.correspondence;
+  const activeDirectives = entries.filter((entry) => entry.kind === 'directive' &&
+    ['draft', 'needs-approval', 'approved-awaiting-dispatch', 'dispatch-failed']
+      .includes(directiveWorkflow(entry.id)?.status));
+  return `<div class="hub-stack">
+    <section class="hero hub-hero">
+      ${webSvg()}
+      <span class="eyebrow res">Create XP · Operations platform</span>
+      <h1>Create XP Hub</h1>
+      <p class="tag">Direct development across projects, assign work to authorized agents, and see what happened.</p>
+      <div class="row hub-hero-actions">
+        <a class="btn pri" href="#hub-directives">Draft a ${esc(workspace.name)} directive</a>
+        <a class="btn" href="#hub-tasks">${esc(workspace.name)} assignments</a>
+      </div>
+    </section>
+    ${crossProjectPanel()}
+    ${managedProjectPanel()}
+    <section class="specimen-plate plate-corner hub-plate hub-decision-queue" aria-labelledby="hub-decision-heading">
+      <div class="eyebrow res">${esc(workspace.name)}</div><h2 id="hub-decision-heading">Needs your decision</h2>
+      <div class="hub-directive-queue"><h3>Directive approvals and dispatch</h3>
+        ${activeDirectives.length ? activeDirectives.map(directiveHomeCard).join('') :
+          '<p class="dim">No directive approvals or dispatch actions are pending in this project.</p>'}
+      </div>
+    </section>
+    ${capacityPanel()}
+    ${githubSyncPanel()}
+    <section class="specimen-plate plate-corner hub-plate">
+      <div class="eyebrow res">Agent offices</div><h2>Assignments and returns</h2>
+      <ul class="hub-rows">${offices.map(([id, name, role, description]) => {
+        const count = entries.filter((entry) => entry.agent === id).length;
+        return `<li><a href="#office-${id}"><span><strong>${name}</strong><small>${description}</small></span>
+          <span class="hub-office-meta"><span>${role}</span><span>${count} filed</span><span aria-hidden="true">→</span></span></a></li>`;
+      }).join('')}</ul>
+    </section>
+  </div>`;
 }
 
 function home() {
+  if (CXP) return cxpHome();
   const builds = D.builds || [];
   const current = D.buildById[D.currentId] || builds.at(-1);
   const entries = workspace.correspondence;
@@ -708,7 +840,7 @@ function taskControls(task, desk) {
 
 function projectTaskPage(desk) {
     const items = workspace.hubWorkItems || [];
-    return `<div class="hub-stack">${page('Create XP Hub project', desk ? 'Director’s Desk' : 'Tasks and checkpoints',
+    return `<div class="hub-stack">${page(`${esc(workspace.name)} project`, desk ? 'Director’s Desk' : (CXP ? 'Assignments and checkpoints' : 'Tasks and checkpoints'),
       'Checkpoint Hub work with its exact branch, revision, evidence, blockers, and director-confirmed ownership transfers.')}
       ${items.length ? items.map((item) => {
         const sourceHref = `?project=${encodeURIComponent(item.source_workspace)}&directive=${item.source_directive_id}#hub-directives`;
@@ -723,6 +855,8 @@ function projectTaskPage(desk) {
             <dt>Branch</dt><dd><code>${esc(item.branch || 'Not recorded')}</code></dd>
             <dt>Revision</dt><dd><code>${esc(item.revision || 'Not recorded')}</code></dd>
           </dl>
+          ${item.dispatch ? `<p class="hub-meta">Dispatched ${esc(stamp(item.dispatch.recorded))} · ${esc(item.dispatch.detail)}</p>` : ''}
+          ${CXP ? workflowTrail(item) : ''}
           <h3>Explicit project/task authorizations</h3>
           ${item.authorizations.length ? `<ul class="hub-file-list">${item.authorizations.map((authorization) =>
             `<li>${esc(agentName(authorization.agent))} · ${esc(authorization.role)} · ${esc(authorization.source)}</li>`).join('')}</ul>`
@@ -868,6 +1002,7 @@ export async function submit(form, render) {
       await request(url, {method: 'POST', headers: {'Content-Type': 'application/json',
         'X-MycoHub-Session': token}, body: JSON.stringify(payload)});
       workspace = await request(base);
+      if (CXP) assignments = await request('/api/assignments');
       toast(formType === 'transfer' ? 'Director-confirmed transfer recorded' : 'Hub record saved');
       render();
     } catch (error) {
@@ -995,7 +1130,7 @@ export async function submit(form, render) {
       toast('Directive revision changed. Reload before recording dispatch.', 6500);
       return;
     }
-    if (!confirm(`Have you manually sent directive revision ${revision.revision} to ${agentName(revision.agent)}?\n\nThis records a manual dispatch ID; it does not record Claudius acknowledgement.`)) return;
+    if (!confirm(`Have you manually sent directive revision ${revision.revision} to ${agentName(revision.agent)}?\n\nThis records a manual dispatch ID; it does not record ${CXP ? 'the recipient’s' : 'Claudius'} acknowledgement.${CXP ? '\nCreate XP Hub will open the assignment automatically.' : ''}`)) return;
     url = `${base}/directives/${directive.id}/dispatch`;
     payload.revision = Number(payload.revision);
   } else {
@@ -1011,7 +1146,9 @@ export async function submit(form, render) {
       render();
       document.querySelector('#main').focus({preventScroll: true});
     }
-    toast('Filed in MycoHub');
+    if (CXP) assignments = await request('/api/assignments');
+    toast(CXP ? (form.dataset.hubForm === 'dispatch-directive'
+      ? 'Dispatch recorded · assignment opened automatically' : 'Filed in Create XP Hub') : 'Filed in MycoHub');
   } catch (error) {
     toast(error.message, 6500);
   } finally {
@@ -1032,7 +1169,7 @@ export const actions = {
     const workflow = entry && directiveWorkflow(entry.id);
     const revision = currentDirectiveRevision(workflow);
     if (!entry || !revision) return;
-    const packet = `# ${revision.title}\nMycoHub · ${workspace.name} · Directive #${entry.id} · Revision ${revision.revision}\nFor ${agentName(revision.agent)}\nCandidate SHA: ${revision.candidate_sha || 'Not linked'}\nScope: ${revision.scope}\nEvidence:\n${(revision.evidence || []).map((reference) => '- ' + reference).join('\n') || '- None recorded'}\nSource: ${revision.source || 'Not recorded'}\n\n${revision.body}\n`;
+    const packet = `# ${revision.title}\n${CXP ? 'Create XP Hub' : 'MycoHub'} · ${workspace.name} · Directive #${entry.id} · Revision ${revision.revision}\nFor ${agentName(revision.agent)}\nCandidate SHA: ${revision.candidate_sha || 'Not linked'}\nScope: ${revision.scope}\nEvidence:\n${(revision.evidence || []).map((reference) => '- ' + reference).join('\n') || '- None recorded'}\nSource: ${revision.source || 'Not recorded'}\n\n${revision.body}\n`;
     toast(await copyText(packet) ? 'Directive packet copied' : 'Clipboard unavailable');
   }
 };

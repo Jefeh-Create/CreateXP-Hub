@@ -1,4 +1,8 @@
-"""Local MycoHub entry point. Run with python local/server.py."""
+"""Local MycoHub and Create XP Hub entry point.
+
+Run `python local/server.py` for the original MycoHub service, or
+`python local/server.py --profile createxp-hub` for Create XP Hub.
+"""
 import argparse
 import json
 import os
@@ -8,7 +12,9 @@ import re
 import secrets
 import sqlite3
 import subprocess
+from urllib.error import URLError
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import urlopen
 from mimetypes import guess_type
 
 from github_sync import GitHubUnavailable, list_branches, list_commits
@@ -26,6 +32,17 @@ PROJECT_STATUS = re.compile(r"/api/workspaces/([a-z0-9-]+)/project-status")
 AUTHORIZATIONS = re.compile(r"/api/workspaces/([a-z0-9-]+)/authorizations")
 CHECKPOINT_ACTION = re.compile(r"/api/workspaces/([a-z0-9-]+)/checkpoints(?:/(\d+)/transfer)?")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
+LOCAL_SERVICE = re.compile(r"http://127\.0\.0\.1:\d{2,5}/")
+PROFILES = {
+    # The original MycoHub service keeps its name, port, data store and workspace seeds.
+    "mycohub": {"service": "MycoHub", "directory": "MycoHub", "database": "phase1.sqlite3",
+                "configs": "local/workspaces", "port": 8792, "assignments_on_dispatch": False},
+    # Create XP Hub is the organization's operations platform. It has its own port, data store
+    # and managed-project registry, and owns the cross-project assignments created at dispatch.
+    "createxp-hub": {"service": "Create XP Hub", "directory": "CreateXPHub",
+                     "database": "createxp-hub.sqlite3", "configs": "local/hub-projects",
+                     "port": 8810, "assignments_on_dispatch": True},
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -53,13 +70,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, {"token": self.server.token})
         if path == "/api/health":
             return self.json(200, {
-                "service": "MycoHub",
+                "service": self.server.profile["service"],
+                "profile": self.server.profile_name,
                 "root": self.server.root,
                 "build": self.server.build,
                 "database": str(Path(self.server.store.path).resolve()),
             })
         if path == "/api/projects":
-            return self.json(200, self.server.store.projects())
+            projects = self.server.store.projects()
+            if self.server.profile_name == "createxp-hub":
+                for project in projects:
+                    project["workspaceStatus"] = workspace_status(project.get("workspaceLink"))
+            return self.json(200, projects)
+        if path == "/api/assignments":
+            return self.json(200, self.server.store.assignments())
         match = ROUTE.fullmatch(path)
         if match and match[2] is None:
             try:
@@ -109,7 +133,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(404, {"error": "Page not found"})
         body = file.read_bytes()
         if path == "/index.html":
-            body = body.replace(b"</head>", b'<meta name="mycohub-local" content="1">\n'
+            marker = b'<meta name="mycohub-local" content="1">\n'
+            if self.server.profile_name == "createxp-hub":
+                marker += b'<meta name="createxp-hub" content="1">\n'
+            body = body.replace(b"</head>", marker +
                 b'<link rel="stylesheet" href="/styles/workspace.css"></head>', 1)
         self.respond(200, body, guess_type(file.name)[0] or "application/octet-stream")
 
@@ -182,11 +209,50 @@ class Handler(BaseHTTPRequestHandler):
         return self.json(201, {"saved": True, "result": result})
 
 
-def make_server(port, store):
+def _git(path, *args):
+    try:
+        return subprocess.run(["git", "-C", path, *args], capture_output=True, text=True,
+                              timeout=3, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def workspace_status(link):
+    """Read-only facts about a managed project's real workspace: its checkout and linked service."""
+    if not isinstance(link, dict):
+        return None
+    path, service = link.get("path"), link.get("service")
+    status = {"path": path, "pathFound": False, "branch": None, "head": None,
+              "service": service, "serviceLabel": link.get("serviceLabel"), "serviceStatus": None,
+              "activeWorkspaces": []}
+    for active in link.get("activeWorkspaces", []):
+        found = isinstance(active.get("path"), str) and Path(active["path"]).is_dir()
+        status["activeWorkspaces"].append({
+            "label": active.get("label"), "path": active.get("path"), "pathFound": found,
+            "branch": _git(active["path"], "rev-parse", "--abbrev-ref", "HEAD") if found else None,
+            "head": _git(active["path"], "rev-parse", "HEAD") if found else None})
+    if isinstance(path, str) and Path(path).is_dir():
+        status["pathFound"] = True
+        status["branch"] = _git(path, "rev-parse", "--abbrev-ref", "HEAD")
+        status["head"] = _git(path, "rev-parse", "HEAD")
+    if isinstance(service, str) and LOCAL_SERVICE.fullmatch(service):
+        try:
+            with urlopen(service + "api/health", timeout=1.5) as response:
+                health = json.loads(response.read(20000))
+            status["serviceStatus"] = {"online": True, "service": health.get("service"),
+                                       "build": health.get("build"), "root": health.get("root")}
+        except (URLError, OSError, ValueError):
+            status["serviceStatus"] = {"online": False}
+    return status
+
+
+def make_server(port, store, profile_name="mycohub"):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.host = f"127.0.0.1:{server.server_port}"
     server.token = secrets.token_urlsafe(32)
     server.store = store
+    server.profile_name = profile_name
+    server.profile = PROFILES[profile_name]
     server.root = str(ROOT.resolve())
     try:
         server.build = subprocess.run(
@@ -199,21 +265,25 @@ def make_server(port, store):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8792)
+    parser.add_argument("--profile", choices=sorted(PROFILES), default="mycohub")
+    parser.add_argument("--port", type=int)
     parser.add_argument("--backup", type=Path)
     args = parser.parse_args()
-    private = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share")) / "CreatEXP" / "MycoHub"
+    profile = PROFILES[args.profile]
+    private = (Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
+               / "CreatEXP" / profile["directory"])
     private.mkdir(parents=True, exist_ok=True, mode=0o700)
     configs = [json.loads(path.read_text(encoding="utf-8"))
-               for path in sorted((ROOT / "local/workspaces").glob("*.json"))]
-    store = Store(private / "phase1.sqlite3", configs)
+               for path in sorted((ROOT / profile["configs"]).glob("*.json"))]
+    store = Store(private / profile["database"], configs,
+                  assignments_on_dispatch=profile["assignments_on_dispatch"])
     if args.backup:
         with args.backup.open("xb"):
             pass
         store.backup(args.backup)
         return
-    with make_server(args.port, store) as server:
-        print(f"MycoHub: http://{server.host}/", flush=True)
+    with make_server(args.port or profile["port"], store, args.profile) as server:
+        print(f"{profile['service']}: http://{server.host}/", flush=True)
         server.serve_forever()
 
 

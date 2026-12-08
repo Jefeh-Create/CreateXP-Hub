@@ -1,0 +1,77 @@
+# Create XP Hub launcher: the Create XP operations platform on its own port (8810) and data store.
+# The MycoHub service on port 8792 is separate and is never started, stopped, or changed here.
+[CmdletBinding()]
+param(
+    [ValidateRange(1, 65535)]
+    [int]$Port = 8810,
+    [switch]$NoBrowser
+)
+
+$ErrorActionPreference = 'Stop'
+$root = [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
+$build = (& git -C $root rev-parse HEAD 2>$null)
+if ($LASTEXITCODE -ne 0) {
+    throw "Create XP Hub must be launched from a Git worktree."
+}
+$build = $build.Trim()
+$dataRoot = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME '.local\share' }
+$database = [IO.Path]::GetFullPath((Join-Path $dataRoot 'CreatEXP\CreateXPHub\createxp-hub.sqlite3'))
+$url = "http://127.0.0.1:$Port/"
+$healthUrl = "${url}api/health"
+
+function Get-CreateXPHubHealth {
+    Invoke-RestMethod -UseBasicParsing -Uri $healthUrl -TimeoutSec 2
+}
+
+function Assert-CreateXPHubTarget($health) {
+    $servedRoot = [IO.Path]::GetFullPath([string]$health.root).TrimEnd('\')
+    $servedDatabase = [IO.Path]::GetFullPath([string]$health.database)
+    if ($health.service -ne 'Create XP Hub' -or
+        -not $servedRoot.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or
+        $health.build -ne $build -or
+        -not $servedDatabase.Equals($database, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Port $Port is serving a different service, worktree, build, or database. It was not restarted."
+    }
+}
+
+$listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
+if ($listener) {
+    try {
+        $health = Get-CreateXPHubHealth
+    } catch {
+        throw "Port $Port is occupied by a service that cannot identify itself as Create XP Hub. It was not changed."
+    }
+    Assert-CreateXPHubTarget $health
+} else {
+    $python = Get-Command python.exe -ErrorAction SilentlyContinue
+    if (-not $python) { $python = Get-Command python -ErrorAction Stop }
+    $logDirectory = Split-Path -Parent $database
+    New-Item -ItemType Directory -Force -Path $logDirectory | Out-Null
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
+    $stdout = Join-Path $logDirectory "server-$stamp.log"
+    $stderr = Join-Path $logDirectory "server-error-$stamp.log"
+    $process = Start-Process -FilePath $python.Source `
+        -ArgumentList @('-B', 'local\server.py', '--profile', 'createxp-hub', '--port', [string]$Port) `
+        -WorkingDirectory $root -WindowStyle Hidden -PassThru `
+        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $health = $null
+    for ($attempt = 0; $attempt -lt 40; $attempt++) {
+        if ($process.HasExited) {
+            throw "Create XP Hub exited during startup. Check $stderr."
+        }
+        try {
+            $health = Get-CreateXPHubHealth
+            break
+        } catch {
+            Start-Sleep -Milliseconds 250
+        }
+    }
+    if (-not $health) {
+        throw "Create XP Hub did not become ready on port $Port. Check $stderr."
+    }
+    Assert-CreateXPHubTarget $health
+}
+
+if (-not $NoBrowser) {
+    Start-Process "${url}#hub-home"
+}

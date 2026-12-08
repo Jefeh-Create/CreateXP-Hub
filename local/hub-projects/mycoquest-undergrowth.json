@@ -1,0 +1,14 @@
+{
+  "id": "mycoquest-undergrowth",
+  "name": "MycoQuest: UnderGrowth",
+  "description": "The first MycoQuest game. Restore the fungal realm.",
+  "projectOrder": 1,
+  "repository": "https://github.com/Jefeh-Create/Mycoquest.Undergrowth",
+  "defaultBranch": "main",
+  "workspaceLink": {
+    "path": "~/Undergrowth.RPG/underbloom",
+    "activeWorkspaces": [
+      {"label": "Hollow Wood living terrain (Claudius, PowerShell)", "path": "~/MycoQuest-Overnight/agent-worktrees/hollow-wood-living-terrain-20261208"}
+    ]
+  }
+}

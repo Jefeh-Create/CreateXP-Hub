@@ -15,18 +15,29 @@ import * as hub from './views/workspace.js';
 // Hosted copy (e.g. GitHub Pages): no local server, so hide the controls that need one.
 const PUBLIC = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const HUB = Boolean(document.querySelector('meta[name="mycohub-local"]'));
+// Create XP Hub: the organization's operations platform, served by its own local service.
+// It manages projects (MycoHub, MycoQuest: UnderGrowth) and does not host the game archive.
+const CXP = Boolean(document.querySelector('meta[name="createxp-hub"]'));
+const PRODUCT = CXP ? 'Create XP Hub' : 'MycoHub by CreatEXP';
 if (PUBLIC) document.documentElement.classList.add('public');
 if (HUB) {
   document.documentElement.classList.add('mycohub');
+  if (CXP) document.documentElement.classList.add('createxp-hub');
   const brand = document.querySelector('.brand');
   brand.href = '#hub-home';
-  brand.setAttribute('aria-label', 'MycoHub by CreatEXP, Command Center');
-  brand.querySelector('.brand-txt').innerHTML = '<b>Create XP Hub</b><small>MycoHub by CreatEXP</small>';
-  document.querySelector('.footer').textContent = 'Create XP Hub · MycoHub by CreatEXP';
+  brand.setAttribute('aria-label', `${PRODUCT}, Command Center`);
+  brand.querySelector('.brand-txt').innerHTML = CXP
+    ? '<b>Create XP Hub</b><small>Operations platform · Create XP</small>'
+    : '<b>Create XP Hub</b><small>MycoHub by CreatEXP</small>';
+  document.querySelector('.footer').textContent = CXP
+    ? 'Create XP Hub · Operations platform for Create XP projects'
+    : 'Create XP Hub · MycoHub by CreatEXP';
 }
 
-const VIEWS = { ...orient.views, ...now.views, ...git.views, ...tracker.views, ...domains.views, ...record.views,
-  ...(HUB ? hub.views : {}) };
+const VIEWS = CXP ? { ...hub.views }
+  : { ...orient.views, ...now.views, ...git.views, ...tracker.views, ...domains.views, ...record.views,
+    ...(HUB ? hub.views : {}) };
+const HOME_VIEW = CXP ? 'hub-home' : 'overview';
 const ACTIONS = { ...now.actions, ...git.actions, ...tracker.actions, ...record.actions, ...hub.actions };
 const FORMS = { ...now.forms, ...record.forms };
 
@@ -46,7 +57,7 @@ const HUB_NAV = [
 ];
 const ARCHIVE_ENTRY = ['', 'Development archive', [['overview', 'MycoQuest Development Archive', 'atlas']]];
 const inHubOffice = (view) => HUB && (view.startsWith('hub-') || view.startsWith('office-'));
-const NAV = HUB ? [...HUB_NAV, ...ARCHIVE_NAV] : ARCHIVE_NAV;
+const NAV = CXP ? HUB_NAV : HUB ? [...HUB_NAV, ...ARCHIVE_NAV] : ARCHIVE_NAV;
 const TITLES = Object.fromEntries(NAV.flatMap((g) => g[2].map(([id, label]) => [id, label])));
 if (HUB) TITLES.overview = 'MycoQuest Development Archive';
 
@@ -64,13 +75,22 @@ function badges() {
 
 function renderNav() {
   const bd = badges();
-  const groups = !HUB ? NAV : inHubOffice(S.view) ? [...HUB_NAV, ARCHIVE_ENTRY] :
+  const groups = CXP ? HUB_NAV : !HUB ? NAV : inHubOffice(S.view) ? [...HUB_NAV, ARCHIVE_ENTRY] :
     [['', 'MycoHub', [['hub-home', 'Director’s Command Center', 'gauge']]], ...ARCHIVE_NAV];
   document.getElementById('nav').innerHTML = `<div class="specimen-plate side-plate plate-corner">${groups.map(([num, label, items]) => `<div class="grp">${num ? `<i>${num}</i>` : ''}${esc(label)}</div>${items.map(([id, l, ic]) => `<a href="#${id}" class="${S.view === id ? 'on' : ''}"${S.view === id ? ' aria-current="page"' : ''}>${icon(ic)}${esc(HUB && id === 'overview' ? TITLES.overview : l)}${bd[id] ? `<span class="n ${bd[id][1] && bd[id][0] ? 'hot' : ''}">${bd[id][0]}</span>` : ''}</a>`).join('')}`).join('')}</div>`;
 }
 
 function renderHeader() {
   const sel = document.getElementById('buildSel');
+  if (CXP) {
+    sel.closest('.field-inline').hidden = true;
+    const project = hub.getProject();
+    const service = project?.workspaceStatus?.service;
+    document.getElementById('syncStrip').innerHTML = `${hub.projectSelector()}
+      <span>${esc(project?.name || 'Project')} · Managed project</span>
+      ${service ? `<a href="${esc(service)}" target="_blank" rel="noopener noreferrer">Open ${esc(project.workspaceStatus.serviceLabel || 'project service')} ↗</a>` : ''}`;
+    return;
+  }
   if (HUB) {
     const currentOffice = inHubOffice(S.view);
     sel.closest('.field-inline').hidden = currentOffice;
@@ -106,7 +126,7 @@ function renderHeader() {
 
 let lastView = null;
 function render(keepScroll = true) {
-  if (!VIEWS[S.view]) S.view = 'overview';
+  if (!VIEWS[S.view]) S.view = HOME_VIEW;
   const y = window.scrollY;
   renderNav(); renderHeader();
   const main = document.getElementById('main');
@@ -114,7 +134,7 @@ function render(keepScroll = true) {
   try { html = VIEWS[S.view](); }
   catch (e) { console.error(e); html = `<div class="banner">${icon('warn')}<div>This view failed to render: ${esc(e.message)}. Check the data files for a typo.</div></div>`; }
   main.innerHTML = `<div class="${lastView !== S.view ? 'page-turn' : ''}">${html}</div>`;
-  document.title = `${TITLES[S.view] || 'Command center'} · ${HUB ? 'MycoHub by CreatEXP' : 'MycoQuest Playtest Command Center'}`;
+  document.title = `${TITLES[S.view] || 'Command center'} · ${HUB ? PRODUCT : 'MycoQuest Playtest Command Center'}`;
   if (lastView !== S.view) { window.scrollTo(0, 0); lastView = S.view; } else if (keepScroll) window.scrollTo(0, y);
   if (S.view === 'tracker' && S.ui.progressMode === 'mycogenesis') {
     const rail = main.querySelector('.myco-milestone-timeline');

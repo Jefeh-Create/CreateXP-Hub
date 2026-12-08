@@ -1,0 +1,43 @@
+{
+  "id": "mycohub",
+  "name": "MycoHub",
+  "description": "Local director workspace, development archive and pilot workflow service for MycoQuest.",
+  "projectOrder": 0,
+  "repository": "https://github.com/Jefeh-Create/mycoquest-command-center",
+  "defaultBranch": "main",
+  "workspaceLink": {
+    "path": "~/mycoquest-command-center",
+    "service": "http://127.0.0.1:8792/",
+    "serviceLabel": "MycoHub service (port 8792)",
+    "activeWorkspaces": [
+      {"label": "Live MycoHub service checkout", "path": "~/MycoHub-Approval-Dispatch"},
+      {"label": "Create XP Hub foundation (Directive #9)", "path": "~/MycoHub-Create-XP-Hub"}
+    ]
+  },
+  "capacityObservations": [
+    {
+      "seedKey": "claudius-usage-2026-12-08",
+      "agent": "claude",
+      "provider": "Anthropic / Claude Code",
+      "account": "Not recorded",
+      "usageConsumed": 0,
+      "usageUnit": "%",
+      "window": null,
+      "resetsAt": null,
+      "source": "Director-reported: Claudius at 0% usage on 2026-12-08 (Directive #9, revision 1)",
+      "observedAt": "2026-12-08"
+    },
+    {
+      "seedKey": "copilot-quota-unknown-2026-12-08",
+      "agent": "copilot",
+      "provider": "GitHub Copilot",
+      "account": "Not recorded",
+      "usageConsumed": null,
+      "usageUnit": null,
+      "window": null,
+      "resetsAt": null,
+      "source": "Directive #9, revision 1: Copilot remaining quota is unknown",
+      "observedAt": "2026-12-08"
+    }
+  ]
+}

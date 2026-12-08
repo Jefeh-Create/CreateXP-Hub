@@ -18,8 +18,11 @@ AGENTS = {
 
 
 class Store:
-    def __init__(self, path, configs):
+    def __init__(self, path, configs, assignments_on_dispatch=False):
         self.path = path
+        # Create XP Hub opens a cross-project assignment when a directive is dispatched.
+        # The original MycoHub service keeps its existing dispatch semantics.
+        self.assignments_on_dispatch = assignments_on_dispatch
         with self.transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version not in (0, 1, 2, 3, 4, 5):
@@ -302,8 +305,31 @@ class Store:
                     "repository": config.get("repository", ""),
                     "defaultBranch": config.get("defaultBranch", "main"),
                     "projectOrder": config.get("projectOrder", 0 if row["id"] == "undergrowth" else 100),
+                    "workspaceLink": config.get("workspaceLink"),
                 })
             return sorted(projects, key=lambda project: (project["projectOrder"], project["name"]))
+
+    def assignments(self):
+        """Every project's assignments, for the cross-project Create XP Hub overview."""
+        with self.transaction() as db:
+            names = {row["id"]: json.loads(row["config"]).get("name", row["id"])
+                     for row in db.execute("SELECT id,config FROM workspaces")}
+            result = []
+            for workspace in sorted(names):
+                for item in self._hub_work_items_view(db, workspace):
+                    latest = item["latestCheckpoint"]
+                    result.append({
+                        "project": workspace, "projectName": names[workspace], "id": item["id"],
+                        "title": item["title"], "owner": item["owner"], "status": item["status"],
+                        "branch": item["branch"], "revision": item["revision"],
+                        "sourceWorkspace": item["source_workspace"],
+                        "sourceDirectiveId": item["source_directive_id"],
+                        "sourceRevision": item["source_revision"],
+                        "checkpointCount": len(item["checkpoints"]),
+                        "latestCheckpoint": latest, "transfers": item["transfers"],
+                        "dispatch": item.get("dispatch"),
+                    })
+            return result
 
     @staticmethod
     def _is_stale(observed_at):
@@ -350,6 +376,11 @@ class Store:
                 record["evidence"] = json.loads(record["evidence"])
                 item["checkpoints"].append(record)
             item["latestCheckpoint"] = item["checkpoints"][-1] if item["checkpoints"] else None
+            dispatch = db.execute("""SELECT * FROM directive_events WHERE workspace=?
+                AND directive_id=? AND revision=? AND kind='manual-dispatch'""",
+                (item["source_workspace"], item["source_directive_id"],
+                 item["source_revision"])).fetchone() if item["source_directive_id"] else None
+            item["dispatch"] = dict(dispatch) if dispatch else None
             item["transfers"] = [dict(transfer) for transfer in db.execute("""SELECT *
                 FROM checkpoint_transfers WHERE workspace=? AND task_id=? ORDER BY id""",
                 (workspace, item["id"]))]
@@ -668,6 +699,15 @@ class Store:
         revision = request.get("revision") if isinstance(request, dict) else None
         if type(revision) is not int or revision < 1:
             raise ValueError("Expected a directive revision")
+        method = branch = start = None
+        if self.assignments_on_dispatch:
+            method, branch, start = request.get("method"), request.get("branch"), request.get("startRevision")
+            if not isinstance(method, str) or not method.strip() or len(method) > 500:
+                raise ValueError("Record how the directive was dispatched (1 to 500 characters)")
+            for value, name, limit in ((branch, "Branch", 200), (start, "Starting revision", 160)):
+                if value is not None and (not isinstance(value, str) or len(value) > limit):
+                    raise ValueError(f"{name} must be {limit} characters or fewer")
+            method, branch, start = method.strip(), (branch or "").strip() or None, (start or "").strip() or None
         with self.transaction() as db:
             existing = db.execute("""SELECT * FROM directive_events WHERE workspace=?
                 AND directive_id=? AND revision=? AND kind='manual-dispatch'""",
@@ -686,10 +726,34 @@ class Store:
             if not approval:
                 raise Conflict("Approve this exact directive revision before dispatch")
             dispatch_id = "manual-" + uuid.uuid4().hex
-            return self._append_directive_event(db, workspace, directive_id, revision,
+            if not self.assignments_on_dispatch:
+                return self._append_directive_event(db, workspace, directive_id, revision,
+                    "manual-dispatch", "director",
+                    "Director recorded that the approved packet was manually sent; Claudius acknowledgement is pending.",
+                    dispatch_id=dispatch_id)
+            directive = db.execute("""SELECT * FROM directive_revisions WHERE workspace=?
+                AND directive_id=? AND revision=?""", (workspace, directive_id, revision)).fetchone()
+            agent = directive["agent"]
+            event = self._append_directive_event(db, workspace, directive_id, revision,
                 "manual-dispatch", "director",
-                "Director recorded that the approved packet was manually sent; Claudius acknowledgement is pending.",
+                f"Manually sent to {AGENTS[agent]} via: {method}. Acknowledgement is pending.",
                 dispatch_id=dispatch_id)
+            # Opening the assignment is automatic: the dispatched revision becomes a tracked
+            # work item owned by its recipient, with an owner authorization citing the dispatch.
+            task_id = f"directive-{directive_id}-r{revision}"
+            db.execute("""INSERT INTO hub_work_items
+                (workspace,id,title,source_workspace,source_directive_id,source_revision,
+                 owner,branch,revision,status) VALUES (?,?,?,?,?,?,?,?,?,'active')""",
+                (workspace, task_id, directive["title"], workspace, directive_id, revision,
+                 agent, branch, start or directive["candidate_sha"]))
+            db.execute("""INSERT INTO task_authorizations
+                (workspace,task_id,agent,role,source,actor,recorded_at)
+                VALUES (?,?,?,'owner',?,'director',?)""",
+                (workspace, task_id, agent,
+                 f"Directive #{directive_id}, revision {revision}: approved and dispatched ({dispatch_id})",
+                 event["recorded"]))
+            event["assignment"] = task_id
+            return event
 
     def register_candidate(self, workspace, request):
         if not isinstance(request, dict):
