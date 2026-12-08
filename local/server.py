@@ -290,7 +290,14 @@ def hub_url(server, workspace):
 def start_claude_console(command, working_directory, environment):
     """Open a new, visible console window running the given Claude Code command."""
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-    process = subprocess.Popen(command, cwd=working_directory, env=environment, creationflags=flags)
+    startup = None
+    if hasattr(subprocess, "STARTUPINFO"):
+        # The Hub itself runs hidden; ask Windows to show the new console window normally.
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = 1  # SW_SHOWNORMAL
+    process = subprocess.Popen(command, cwd=working_directory, env=environment,
+                               creationflags=flags, startupinfo=startup)
     return process.pid
 
 
