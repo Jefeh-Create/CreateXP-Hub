@@ -1272,6 +1272,13 @@ class Store:
                 raise Conflict("The backup agent already owns this assignment")
             today = datetime.now(timezone.utc).date().isoformat()
             recorded_at = datetime.now(timezone.utc).isoformat()
+            # Assignments opened before the standing backup existed get its authorization now.
+            db.execute("""INSERT OR IGNORE INTO task_authorizations
+                (workspace,task_id,agent,role,source,actor,recorded_at)
+                VALUES (?,?,?,'successor',?,'director',?)""",
+                (workspace, task_id, backup["agent"],
+                 f"Standing backup for {workspace}: {backup.get('source', 'director instruction')}"[:500],
+                 recorded_at))
             db.execute("""INSERT INTO agent_project_status
                 (workspace,task_id,agent,assignment,availability,eligibility,source,
                  observed_at,recorded_at) VALUES (?,?,?,?,'available','eligible',?,?,?)""",

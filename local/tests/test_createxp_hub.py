@@ -136,6 +136,15 @@ class CreateXPHub(unittest.TestCase):
         self.assertEqual(len(item["transfers"]), 1)
         self.assertEqual(item["checkpoints"][-1]["next_action"], "Do part two.")
 
+    def test_handoff_authorizes_backup_for_assignments_opened_before_the_rule(self):
+        task_id = self.dispatched_to_copilot()
+        with self.store.transaction() as db:
+            db.execute("DROP TRIGGER task_authorizations_no_delete")
+            db.execute("DELETE FROM task_authorizations WHERE role='successor'")
+        self.checkpoint(task_id, limit=True)
+        transfer = self.store.hand_off_to_backup("mycohub", task_id, {"reason": "Copilot limit"})
+        self.assertEqual(transfer["successor"], "claude")
+
     def test_handoff_requires_a_reason(self):
         task_id = self.dispatched_to_copilot()
         self.checkpoint(task_id, limit=True)
