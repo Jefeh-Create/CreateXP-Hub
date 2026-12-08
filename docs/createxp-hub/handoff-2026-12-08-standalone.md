@@ -1,0 +1,111 @@
+# Handoff — Create XP Hub as an independent service
+
+**Date:** 2026-12-08, around 04:00 America/Chicago
+**Engineer:** Claudius (Claude Code, Claude desktop app session — separate from the PowerShell session working on Hollow Wood)
+**Director instruction:** make Create XP Hub independently launchable; register MycoHub and MycoQuest: UnderGrowth as separate managed projects; demonstrate one complete workflow with a test assignment. Codex review waived for this handoff. GitHub publication is a separate decision.
+
+## Product architecture
+
+- **Create XP** is the organization.
+- **Create XP Hub** is its operations platform. The director uses it to direct development across projects, assign work to authorized agents, run approved workflows and see what happened.
+- **MycoHub** and **MycoQuest: UnderGrowth** are two distinct projects managed from the Hub.
+
+## Starting point (verified)
+
+| Item | Value |
+|---|---|
+| Copilot's handoff | `~\.copilot\session-state\68febed8-e0c4-47a2-bc61-0c7d658ccc26\checkpoints\008-building-create-xp-hub-foundat.md` |
+| Picked-up work | `~\MycoHub-Create-XP-Hub`, branch `create-xp-hub-foundation`, clean at `1ed146b` (Copilot `78afdcc` + Claudius fixes `53a789f` + handoff `1ed146b`) |
+| New dedicated worktree | `~\CreateXP-Hub` |
+| New branch | `create-xp-hub-standalone`, created from `1ed146b` |
+| Commits | `508d3ca` service + projects + assignments; `a4d4442` wording; `d3d496a` concurrent workspace checks; plus this handoff |
+| Repository | `Jefeh-Create/mycoquest-command-center` (branch is local only, not pushed) |
+
+## How to launch
+
+```powershell
+~\CreateXP-Hub\Launch-CreateXPHub.cmd
+```
+
+- URL: http://127.0.0.1:8810/#hub-home
+- Data store: `%LOCALAPPDATA%\CreatEXP\CreateXPHub\createxp-hub.sqlite3` (schema v5, separate from MycoHub)
+- Logs: same folder, `server-*.log`
+- The launcher refuses to reuse port 8810 if a different service, worktree, build or database is answering there. To move to a newer build, stop the 8810 Python process first.
+
+The MycoHub service on **8792** is unchanged. It still runs `~\MycoHub-Approval-Dispatch` @ `5affaef` against `%LOCALAPPDATA%\CreatEXP\MycoHub\phase1.sqlite3` (still schema v4; 9 correspondence, 8 directive events, 5 tasks after all work).
+
+## What was built
+
+### Components and how they communicate
+
+1. **Service profiles** (`local/server.py`, `PROFILES`). One codebase, two services:
+   - `mycohub`: name "MycoHub", port 8792, `CreatEXP\MycoHub\phase1.sqlite3`, seeds from `local/workspaces/`. This is the default and behaves as before.
+   - `createxp-hub`: name "Create XP Hub", port 8810, `CreatEXP\CreateXPHub\createxp-hub.sqlite3`, seeds from `local/hub-projects/`.
+   `/api/health` reports `service` and `profile`. The page gets a `createxp-hub` marker, and the browser code switches to the Hub layout.
+2. **Managed-project registry** (`local/hub-projects/*.json`). Each project has its repository plus a `workspaceLink`:
+   - MycoHub: `~/mycoquest-command-center`, active checkouts `MycoHub-Approval-Dispatch` (live service) and `MycoHub-Create-XP-Hub`, and the service at `http://127.0.0.1:8792/`.
+   - MycoQuest: UnderGrowth: `~/Undergrowth.RPG/underbloom`, with the Hollow Wood worktree `MycoQuest-Overnight/agent-worktrees/hollow-wood-living-terrain-20261208`.
+   `/api/projects` adds a live `workspaceStatus` for each project. It uses read-only `git rev-parse` for the branch and HEAD, and the linked service's `/api/health`, which is how the Hub references MycoHub's records. These checks run concurrently, in about 0.7 s.
+3. **Assignments opened at dispatch** (`local/store.py`, `record_manual_dispatch`, enabled only when `assignments_on_dispatch=True`):
+   - Recording a dispatch requires **how** it was sent. Branch and starting revision are optional.
+   - In the same database transaction, the Hub writes the dispatch event and creates the assignment `directive-<id>-r<revision>`, owned by the recipient. It also adds an owner authorization that cites the dispatch ID. A repeat dispatch returns the original receipt and creates nothing new.
+4. **Cross-project overview** (`/api/assignments`, `Store.assignments()`). Lists every project's assignments with owner, status, branch, revision, latest checkpoint and the dispatch record.
+5. **UI** (`js/app.js`, `js/views/workspace.js`):
+   - In Create XP Hub mode the game archive is hidden. The Command Center shows *Assignments across projects*, the selected project's linked workspace and live service status, pending decisions, capacity and GitHub sync.
+   - Each assignment page shows a **Workflow trail** that labels every step **Manual** or **Automatic**.
+
+### Why this approach
+
+- Reusing the existing store keeps every approved rule: append-only directive revisions and events, approval of the exact revision before dispatch, append-only checkpoints and transfers, and successor qualification. A profile switch, rather than a fork, lets both services keep improving from one codebase.
+- Dispatch is the moment the director commits work to an agent, so that is where the assignment is opened, in one transaction with the dispatch record.
+- Workspace links are read-only. The Hub must never change a checkout or service that another agent is using.
+
+## Workflow demonstration (test assignment)
+
+The demonstration ran through the normal launcher, pointed at a separate demo data folder (`~\CreateXP-Hub-Demo`, port 8811). This kept the real Hub data store clean, and no project files, branches or services were changed.
+
+| # | Step | How it ran |
+|---|---|---|
+| 1 | Open Create XP Hub, select project **MycoHub** | Manual (UI) |
+| 2 | File directive #1 "TEST · Create XP Hub workflow demonstration" to GitHub Copilot | Manual (UI form) |
+| 3 | Approve revision 1 | Manual (UI; confirmation prompt) |
+| 4 | Copy the directive packet | Manual (UI). The packet was **not** sent to Copilot because this was a test |
+| 5 | Record dispatch: method "TEST ONLY: packet copied …; not sent to Copilot", branch `test/createxp-hub-demo`, start `508d3ca…` | Manual record; dispatch ID `manual-0f3e878d9bf14cab99fcf54a5dd9b9c1` |
+| 6 | Assignment `directive-1-r1` opened for Copilot, plus an owner authorization citing the dispatch | **Automatic** (same transaction as step 5) |
+| 7 | Record checkpoint: next action "TEST: resume from this saved checkpoint after restart" | Manual (UI form) |
+| 8 | Stop the Hub process and relaunch it with the launcher (the process ID changed) | Restart |
+| 9 | Reopen: the Command Center lists the assignment (status Checkpointed, latest checkpoint and next action); the assignment page shows the checkpoint and the full Manual/Automatic trail | Verified via UI and `/api/assignments` |
+
+The confirmation prompts were accepted programmatically during the test. Evidence: `~\CreateXP-Hub-Demo\screenshots\` and the demo database `~\CreateXP-Hub-Demo\CreatEXP\CreateXPHub\createxp-hub.sqlite3`.
+
+## Tests
+
+`$env:PYTHONPATH='local'; python -B -m unittest discover -s local/tests -v`: **35 passed** (27 existing plus 8 new in `local/tests/test_createxp_hub.py`). `node --check` passes on both changed JS files, and `git diff --check` is clean.
+
+New coverage:
+- the profiles are separate;
+- projects link to their workspaces;
+- dispatch requires a method;
+- dispatch opens exactly one assignment;
+- a checkpoint survives a store reopen;
+- an unapproved directive cannot be dispatched;
+- MycoHub's dispatch is unchanged;
+- HTTP identity, project links and assignments for both profiles.
+
+## Known limitations
+
+1. **Dispatch is still manual.** No agent runner is connected. Acknowledgement and progress are recorded manually as checkpoints.
+2. **The backup-role automation is not built yet.** The pieces exist: checkpoints, successor authorization, availability/eligibility and director-confirmed transfer. But the Hub does not yet detect that Copilot has hit its limit, and it does not start a Claude session.
+3. **Workspace paths are machine-specific** and live in `local/hub-projects/*.json`.
+4. **The live Hollow Wood and Create XP Hub work is not registered** as assignments yet. The real Hub starts clean, and existing work should be entered through directives, or seeded only once the director confirms it.
+5. **The MycoHub profile on this branch** still contains the `create-xp-hub` workspace from the foundation work. It isn't served anywhere, and 8792 runs other code. Remove it when MycoHub is next deployed from this line.
+6. **Not pushed to GitHub**, per the director.
+
+## Next actionable steps
+
+1. Director: use http://127.0.0.1:8810/ to file the real current assignments: Copilot on MycoHub and Claudius on Hollow Wood.
+2. Build the backup-role flow:
+   - record an agent's limit as an availability observation;
+   - show the eligible authorized successor;
+   - generate a resume packet from the latest checkpoint for a separate Claude session.
+3. Decide on GitHub publication for `create-xp-hub-standalone`, its base `create-xp-hub-foundation`, and `approval-dispatch-pilot` (`5affaef`).

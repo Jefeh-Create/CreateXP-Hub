@@ -12,6 +12,16 @@ In MycoQuest Tasks, register pilot candidates with a unique ID, exact commit SHA
 
 Create XP Hub includes manually sourced team capacity observations and append-only work checkpoints. Availability and task eligibility are separate, and a successor transfer requires explicit project/task authorization plus current available and eligible status. Provider monitoring is not integrated; see [the provider monitoring roadmap](docs/provider-monitoring-roadmap.md).
 
+## Create XP Hub (independent service)
+
+Create XP Hub is the Create XP operations platform. It runs as its own service, separate from MycoHub:
+
+```powershell
+.\Launch-CreateXPHub.cmd
+```
+
+It opens `http://127.0.0.1:8810/#hub-home` and stores data in `%LOCALAPPDATA%\CreatEXP\CreateXPHub\createxp-hub.sqlite3`. Managed projects (MycoHub, MycoQuest: UnderGrowth) are registered in `local/hub-projects/`, each linked to its checkout and, for MycoHub, the port 8792 service. Recording a directive's dispatch opens its assignment automatically. See [the standalone handoff](docs/createxp-hub/handoff-2026-12-08-standalone.md).
+
 Run tests with:
 
 ```powershell
