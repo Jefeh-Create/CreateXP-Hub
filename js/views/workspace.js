@@ -411,13 +411,13 @@ function workflowTrail(item) {
       if (backupAuth) steps.push(['Automatic', `${backupName(item.backup)} authorized as standing backup`, backupAuth.recorded_at]);
     }
   }
+  for (const checkpoint of item.checkpoints) {
+    steps.push(['Manual', `Checkpoint recorded for ${agentName(checkpoint.owner)} at ${checkpoint.revision}`, checkpoint.recorded_at]);
+  }
   for (const status of item.statusHistory || []) {
     if (status.source.startsWith('Usage limit reached')) {
       steps.push(['Automatic', `${agentName(status.agent)} marked unavailable: ${status.source}`, status.recorded_at]);
     }
-  }
-  for (const checkpoint of item.checkpoints) {
-    steps.push(['Manual', `Checkpoint recorded for ${agentName(checkpoint.owner)} at ${checkpoint.revision}`, checkpoint.recorded_at]);
   }
   for (const transfer of item.transfers) {
     const toBackup = item.backup && transfer.successor === item.backup.agent;
