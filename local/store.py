@@ -1,6 +1,6 @@
 """SQLite workflow and append-only evidence for the local Phase 1 pilot."""
 from contextlib import closing, contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import json
 import re
 import sqlite3
@@ -22,7 +22,7 @@ class Store:
         self.path = path
         with self.transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3, 4):
+            if version not in (0, 1, 2, 3, 4, 5):
                 raise ValueError("Unsupported database version")
             db.execute("""CREATE TABLE IF NOT EXISTS workspaces (
                 id TEXT PRIMARY KEY, config TEXT NOT NULL)""")
@@ -76,6 +76,64 @@ class Store:
                 task_id TEXT,
                 PRIMARY KEY (workspace, repository, sha),
                 FOREIGN KEY (workspace, task_id) REFERENCES tasks(workspace, id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS capacity_observations (
+                id INTEGER PRIMARY KEY,
+                seed_key TEXT UNIQUE,
+                agent TEXT NOT NULL CHECK (agent IN ('claude','codex','gemini','copilot','gpt')),
+                provider TEXT NOT NULL, account TEXT NOT NULL, usage_consumed REAL,
+                usage_unit TEXT, window_label TEXT, resets_at TEXT, source TEXT NOT NULL,
+                observed_at TEXT NOT NULL, recorded_at TEXT NOT NULL,
+                CHECK (usage_consumed IS NULL OR usage_consumed >= 0),
+                CHECK (usage_consumed IS NULL OR (usage_unit IS NOT NULL AND usage_unit != '')))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS hub_work_items (
+                workspace TEXT NOT NULL REFERENCES workspaces(id), id TEXT NOT NULL,
+                title TEXT NOT NULL, source_workspace TEXT NOT NULL,
+                source_directive_id INTEGER, source_revision INTEGER,
+                owner TEXT NOT NULL CHECK (owner IN ('claude','codex','gemini','copilot','gpt')),
+                branch TEXT, revision TEXT, status TEXT NOT NULL,
+                PRIMARY KEY (workspace, id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS agent_project_status (
+                id INTEGER PRIMARY KEY, seed_key TEXT UNIQUE,
+                workspace TEXT NOT NULL REFERENCES workspaces(id), task_id TEXT,
+                agent TEXT NOT NULL CHECK (agent IN ('claude','codex','gemini','copilot','gpt')),
+                assignment TEXT NOT NULL, availability TEXT NOT NULL CHECK
+                    (availability IN ('available','busy','unavailable','unknown')),
+                eligibility TEXT NOT NULL CHECK
+                    (eligibility IN ('eligible','ineligible','unknown')),
+                source TEXT NOT NULL, observed_at TEXT NOT NULL, recorded_at TEXT NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS task_authorizations (
+                id INTEGER PRIMARY KEY, workspace TEXT NOT NULL REFERENCES workspaces(id),
+                task_id TEXT NOT NULL, agent TEXT NOT NULL
+                    CHECK (agent IN ('claude','codex','gemini','copilot','gpt')),
+                role TEXT NOT NULL CHECK (role IN ('owner','successor','reviewer')),
+                source TEXT NOT NULL, actor TEXT NOT NULL, recorded_at TEXT NOT NULL,
+                UNIQUE (workspace, task_id, agent, role),
+                FOREIGN KEY (workspace, task_id) REFERENCES hub_work_items(workspace, id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS hub_checkpoints (
+                id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, task_id TEXT NOT NULL,
+                owner TEXT NOT NULL CHECK (owner IN ('claude','codex','gemini','copilot','gpt')),
+                branch TEXT NOT NULL, revision TEXT NOT NULL, completed TEXT NOT NULL,
+                outstanding TEXT NOT NULL, blocker TEXT NOT NULL, next_action TEXT NOT NULL,
+                evidence TEXT NOT NULL, actor TEXT NOT NULL, recorded_at TEXT NOT NULL,
+                FOREIGN KEY (workspace, task_id) REFERENCES hub_work_items(workspace, id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS checkpoint_transfers (
+                id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, task_id TEXT NOT NULL,
+                checkpoint_id INTEGER NOT NULL UNIQUE REFERENCES hub_checkpoints(id),
+                previous_owner TEXT NOT NULL, successor TEXT NOT NULL,
+                authorization_id INTEGER NOT NULL REFERENCES task_authorizations(id),
+                availability_id INTEGER NOT NULL REFERENCES agent_project_status(id),
+                reason TEXT NOT NULL, actor TEXT NOT NULL, recorded_at TEXT NOT NULL,
+                FOREIGN KEY (workspace, task_id) REFERENCES hub_work_items(workspace, id))""")
+            for table in ("capacity_observations", "agent_project_status",
+                          "task_authorizations", "hub_checkpoints", "checkpoint_transfers"):
+                db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_no_update
+                    BEFORE UPDATE ON {table} BEGIN
+                        SELECT RAISE(ABORT, 'Hub history is append-only');
+                    END""")
+                db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_no_delete
+                    BEFORE DELETE ON {table} BEGIN
+                        SELECT RAISE(ABORT, 'Hub history is append-only');
+                    END""")
             db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS directive_approval_once
                 ON directive_events(workspace, directive_id, revision) WHERE kind='approved'""")
             db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS directive_manual_dispatch_once
@@ -105,14 +163,47 @@ class Store:
                      evidence,actor,recorded) VALUES (?,?,1,?,?,?,?,?,NULL,'[]','director',?)""",
                     (row["workspace"], row["id"], row["agent"], row["title"], row["body"],
                      row["body"], row["source"], row["recorded"]))
-            db.execute("PRAGMA user_version = 4")
+            db.execute("PRAGMA user_version = 5")
             for config in configs:
                 db.execute("INSERT OR IGNORE INTO workspaces VALUES (?, ?)",
-                           (config["id"], json.dumps({k:v for k,v in config.items() if k != "tasks"})))
-                for task in config["tasks"]:
+                           (config["id"], json.dumps({k:v for k,v in config.items()
+                               if k not in ("tasks", "workItems", "authorizations",
+                                            "projectStatuses", "capacityObservations")})))
+                for task in config.get("tasks", []):
                     self.validate_task(task)
                     db.execute("INSERT OR IGNORE INTO tasks (workspace,id,config) VALUES (?,?,?)",
                                (config["id"], task["id"], json.dumps(task)))
+                for item in config.get("workItems", []):
+                    db.execute("""INSERT OR IGNORE INTO hub_work_items
+                        (workspace,id,title,source_workspace,source_directive_id,source_revision,
+                         owner,branch,revision,status) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                        (config["id"], item["id"], item["title"], item["sourceWorkspace"],
+                         item.get("sourceDirectiveId"), item.get("sourceRevision"), item["owner"],
+                         item.get("branch"), item.get("revision"), item.get("status", "active")))
+                for authorization in config.get("authorizations", []):
+                    db.execute("""INSERT OR IGNORE INTO task_authorizations
+                        (workspace,task_id,agent,role,source,actor,recorded_at)
+                        VALUES (?,?,?,?,?,'director',?)""",
+                        (config["id"], authorization["taskId"], authorization["agent"],
+                         authorization["role"], authorization["source"],
+                         datetime.now(timezone.utc).isoformat()))
+                for status in config.get("projectStatuses", []):
+                    db.execute("""INSERT OR IGNORE INTO agent_project_status
+                        (seed_key,workspace,task_id,agent,assignment,availability,eligibility,
+                         source,observed_at,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                        (status["seedKey"], config["id"], status.get("taskId"), status["agent"],
+                         status["assignment"], status["availability"], status["eligibility"],
+                         status["source"], status["observedAt"],
+                         datetime.now(timezone.utc).isoformat()))
+                for observation in config.get("capacityObservations", []):
+                    db.execute("""INSERT OR IGNORE INTO capacity_observations
+                        (seed_key,agent,provider,account,usage_consumed,usage_unit,window_label,
+                         resets_at,source,observed_at,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                        (observation["seedKey"], observation["agent"], observation["provider"],
+                         observation.get("account", "Not recorded"), observation.get("usageConsumed"),
+                         observation.get("usageUnit"), observation.get("window"),
+                         observation.get("resetsAt"), observation["source"],
+                         observation["observedAt"], datetime.now(timezone.utc).isoformat()))
 
     @staticmethod
     def validate_task(task):
@@ -195,7 +286,98 @@ class Store:
                     "events": events, "legacyDispatches": legacy_dispatches,
                 })
             data["githubSync"] = self._github_sync_view(db, workspace, data)
+            data["teamCapacity"] = self._team_capacity_view(db)
+            data["projectStatuses"] = self._project_status_view(db, workspace)
+            data["hubWorkItems"] = self._hub_work_items_view(db, workspace)
             return data
+
+    def projects(self):
+        with self.transaction() as db:
+            projects = []
+            for row in db.execute("SELECT id,config FROM workspaces"):
+                config = json.loads(row["config"])
+                projects.append({
+                    "id": row["id"], "name": config.get("name", row["id"]),
+                    "description": config.get("description", ""),
+                    "repository": config.get("repository", ""),
+                    "defaultBranch": config.get("defaultBranch", "main"),
+                    "projectOrder": config.get("projectOrder", 0 if row["id"] == "undergrowth" else 100),
+                })
+            return sorted(projects, key=lambda project: (project["projectOrder"], project["name"]))
+
+    @staticmethod
+    def _is_stale(observed_at):
+        try:
+            observed = date.fromisoformat(observed_at[:10])
+        except (TypeError, ValueError):
+            return True
+        return (datetime.now(timezone.utc).date() - observed).days > 7
+
+    @classmethod
+    def _team_capacity_view(cls, db):
+        observations = {}
+        for row in db.execute("""SELECT * FROM capacity_observations
+                ORDER BY observed_at DESC,id DESC"""):
+            observations.setdefault(row["agent"], dict(row))
+        result = []
+        for agent in AGENTS:
+            observation = observations.get(agent)
+            stale = bool(observation and cls._is_stale(observation["observed_at"]))
+            status = ("stale" if stale else "unknown"
+                      if not observation or observation["usage_consumed"] is None else "current")
+            result.append({"agent": agent, "observation": observation, "status": status})
+        return result
+
+    @staticmethod
+    def _project_status_view(db, workspace):
+        latest = {}
+        for row in db.execute("""SELECT * FROM agent_project_status
+                WHERE workspace=? ORDER BY observed_at DESC,id DESC""", (workspace,)):
+            item = dict(row)
+            item["stale"] = Store._is_stale(item["observed_at"])
+            latest.setdefault((row["task_id"], row["agent"]), item)
+        return list(latest.values())
+
+    @classmethod
+    def _hub_work_items_view(cls, db, workspace):
+        items = []
+        for row in db.execute("SELECT * FROM hub_work_items WHERE workspace=? ORDER BY id", (workspace,)):
+            item = dict(row)
+            item["checkpoints"] = []
+            for checkpoint in db.execute("""SELECT * FROM hub_checkpoints
+                    WHERE workspace=? AND task_id=? ORDER BY id""", (workspace, item["id"])):
+                record = dict(checkpoint)
+                record["evidence"] = json.loads(record["evidence"])
+                item["checkpoints"].append(record)
+            item["latestCheckpoint"] = item["checkpoints"][-1] if item["checkpoints"] else None
+            item["transfers"] = [dict(transfer) for transfer in db.execute("""SELECT *
+                FROM checkpoint_transfers WHERE workspace=? AND task_id=? ORDER BY id""",
+                (workspace, item["id"]))]
+            item["authorizations"] = [dict(authorization) for authorization in db.execute("""
+                SELECT * FROM task_authorizations WHERE workspace=? AND task_id=? ORDER BY id""",
+                (workspace, item["id"]))]
+            item["eligibleSuccessors"] = []
+            for authorization in item["authorizations"]:
+                if authorization["role"] != "successor":
+                    continue
+                status = db.execute("""SELECT * FROM agent_project_status
+                    WHERE workspace=? AND task_id=? AND agent=? ORDER BY observed_at DESC,id DESC LIMIT 1""",
+                    (workspace, item["id"], authorization["agent"])).fetchone()
+                if (status and not cls._is_stale(status["observed_at"])
+                        and status["availability"] == "available" and status["eligibility"] == "eligible"):
+                    item["eligibleSuccessors"].append({
+                        "agent": authorization["agent"],
+                        "authorizationId": authorization["id"],
+                        "authorizationSource": authorization["source"],
+                        "availabilityId": status["id"],
+                        "assignment": status["assignment"],
+                        "source": status["source"],
+                        "observedAt": status["observed_at"],
+                        "reason": (f"Authorized as successor by {authorization['source']}; "
+                                   f"available and eligible for this task as of {status['observed_at']}."),
+                    })
+            items.append(item)
+        return items
 
     @staticmethod
     def _github_sync_view(db, workspace, data):
@@ -722,6 +904,229 @@ class Store:
                 datetime.now(timezone.utc).isoformat(), prior, next_state, json.dumps(record)))
             db.execute("UPDATE tasks SET state=?, revision=? WHERE workspace=? AND id=?",
                        (next_state, revision + 1, workspace, task_id))
+
+    @staticmethod
+    def _validate_observed_at(value):
+        if not isinstance(value, str) or len(value) > 64:
+            raise ValueError("Enter a valid observation date")
+        try:
+            date.fromisoformat(value[:10])
+            if "T" in value:
+                datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("Enter a valid observation date") from exc
+        return value
+
+    def record_capacity_observation(self, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        agent = request.get("agent")
+        provider = request.get("provider")
+        account = request.get("account", "")
+        usage = request.get("usageConsumed")
+        unit = request.get("usageUnit")
+        window = request.get("window")
+        resets_at = request.get("resetsAt") or None
+        source = request.get("source")
+        observed_at = self._validate_observed_at(request.get("observedAt"))
+        if not isinstance(agent, str) or agent not in AGENTS:
+            raise ValueError("Choose a known team agent")
+        if not isinstance(provider, str) or not provider.strip() or len(provider) > 100:
+            raise ValueError("Enter the provider name")
+        if not isinstance(account, str) or len(account) > 200:
+            raise ValueError("Provider account must be 200 characters or fewer")
+        if usage in ("", None):
+            usage = None
+            unit = None
+        else:
+            if isinstance(usage, bool):
+                raise ValueError("Usage consumed must be a non-negative number")
+            try:
+                usage = float(usage)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Usage consumed must be a non-negative number") from exc
+            if usage < 0 or usage == float("inf") or usage != usage:
+                raise ValueError("Usage consumed must be a finite non-negative number")
+            if not isinstance(unit, str) or not unit.strip() or len(unit) > 40:
+                raise ValueError("Add the unit for the usage observation")
+            unit = unit.strip()
+            if unit == "%" and usage > 100:
+                raise ValueError("Percentage usage must be between 0 and 100")
+        if window is not None and (not isinstance(window, str) or len(window) > 100):
+            raise ValueError("Quota window must be 100 characters or fewer")
+        if resets_at is not None:
+            self._validate_observed_at(resets_at)
+        if not isinstance(source, str) or not source.strip() or len(source) > 500:
+            raise ValueError("Add the source for this capacity observation")
+        recorded_at = datetime.now(timezone.utc).isoformat()
+        with self.transaction() as db:
+            cursor = db.execute("""INSERT INTO capacity_observations
+                (agent,provider,account,usage_consumed,usage_unit,window_label,resets_at,
+                 source,observed_at,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (agent, provider.strip(), account.strip() or "Not recorded", usage, unit,
+                 window.strip() if isinstance(window, str) and window.strip() else None,
+                 resets_at, source.strip(), observed_at, recorded_at))
+            return dict(id=cursor.lastrowid, agent=agent, provider=provider.strip(),
+                account=account.strip() or "Not recorded", usage_consumed=usage,
+                usage_unit=unit, window_label=window, resets_at=resets_at,
+                source=source.strip(), observed_at=observed_at, recorded_at=recorded_at)
+
+    def record_project_status(self, workspace, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        task_id = request.get("taskId") or None
+        agent, assignment = request.get("agent"), request.get("assignment")
+        availability, eligibility = request.get("availability"), request.get("eligibility")
+        source = request.get("source")
+        observed_at = self._validate_observed_at(request.get("observedAt"))
+        if not isinstance(agent, str) or agent not in AGENTS:
+            raise ValueError("Choose a known team agent")
+        if not isinstance(assignment, str) or not assignment.strip() or len(assignment) > 300:
+            raise ValueError("Enter the project assignment")
+        if availability not in ("available", "busy", "unavailable", "unknown"):
+            raise ValueError("Choose an availability state")
+        if eligibility not in ("eligible", "ineligible", "unknown"):
+            raise ValueError("Choose a separate task-eligibility state")
+        if task_id is not None and (not isinstance(task_id, str)
+                or not re.fullmatch("[a-z0-9-]{1,80}", task_id)):
+            raise ValueError("Choose a valid task reference")
+        if not isinstance(source, str) or not source.strip() or len(source) > 500:
+            raise ValueError("Add the source for this assignment observation")
+        recorded_at = datetime.now(timezone.utc).isoformat()
+        with self.transaction() as db:
+            if not db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace,)).fetchone():
+                raise KeyError("Project not found")
+            cursor = db.execute("""INSERT INTO agent_project_status
+                (workspace,task_id,agent,assignment,availability,eligibility,source,
+                 observed_at,recorded_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+                (workspace, task_id, agent, assignment.strip(), availability, eligibility,
+                 source.strip(), observed_at, recorded_at))
+            return dict(id=cursor.lastrowid, workspace=workspace, task_id=task_id,
+                agent=agent, assignment=assignment.strip(), availability=availability,
+                eligibility=eligibility, source=source.strip(), observed_at=observed_at,
+                recorded_at=recorded_at)
+
+    def authorize_successor(self, workspace, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        task_id, agent, source = request.get("taskId"), request.get("agent"), request.get("source")
+        if not isinstance(task_id, str) or not isinstance(agent, str) or agent not in AGENTS:
+            raise ValueError("Choose a project task and authorized successor")
+        if not isinstance(source, str) or not source.strip() or len(source) > 500:
+            raise ValueError("Record the director’s authorization source")
+        with self.transaction() as db:
+            if not db.execute("SELECT 1 FROM hub_work_items WHERE workspace=? AND id=?",
+                              (workspace, task_id)).fetchone():
+                raise KeyError("Project task not found")
+            existing = db.execute("""SELECT * FROM task_authorizations WHERE
+                workspace=? AND task_id=? AND agent=? AND role='successor'""",
+                (workspace, task_id, agent)).fetchone()
+            if existing:
+                return dict(existing)
+            cursor = db.execute("""INSERT INTO task_authorizations
+                (workspace,task_id,agent,role,source,actor,recorded_at)
+                VALUES (?,?,?,'successor',?,'director',?)""",
+                (workspace, task_id, agent, source.strip(), datetime.now(timezone.utc).isoformat()))
+            return dict(db.execute("SELECT * FROM task_authorizations WHERE id=?",
+                                   (cursor.lastrowid,)).fetchone())
+
+    def create_checkpoint(self, workspace, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        task_id, branch, revision = request.get("taskId"), request.get("branch"), request.get("revision")
+        completed, outstanding = request.get("completed"), request.get("outstanding")
+        blocker, next_action = request.get("blocker", ""), request.get("nextAction")
+        evidence = request.get("evidence")
+        if not isinstance(task_id, str) or not isinstance(branch, str) or not branch.strip() or len(branch) > 200:
+            raise ValueError("Choose a task and enter its branch")
+        if not isinstance(revision, str) or not revision.strip() or len(revision) > 160:
+            raise ValueError("Enter the current branch revision")
+        for value, label, limit in ((completed, "Completed work", 4000),
+                                    (outstanding, "Outstanding checks", 4000),
+                                    (next_action, "Next action", 1000)):
+            if not isinstance(value, str) or not value.strip() or len(value) > limit:
+                raise ValueError(f"{label} must be 1 to {limit} characters")
+        if not isinstance(blocker, str) or len(blocker) > 1000:
+            raise ValueError("Blocker must be 1000 characters or fewer")
+        if (not isinstance(evidence, list) or not evidence or len(evidence) > 30
+                or any(not isinstance(item, str) or not item.strip() or len(item) > 500
+                       for item in evidence)):
+            raise ValueError("Add at least one checkpoint evidence reference")
+        recorded_at = datetime.now(timezone.utc).isoformat()
+        with self.transaction() as db:
+            item = db.execute("SELECT * FROM hub_work_items WHERE workspace=? AND id=?",
+                              (workspace, task_id)).fetchone()
+            if not item:
+                raise KeyError("Project task not found")
+            owner = item["owner"]
+            if request.get("owner") != owner:
+                raise Conflict("Task owner changed. Reload before recording a checkpoint.")
+            cursor = db.execute("""INSERT INTO hub_checkpoints
+                (workspace,task_id,owner,branch,revision,completed,outstanding,blocker,
+                 next_action,evidence,actor,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (workspace, task_id, owner, branch.strip(), revision.strip(), completed.strip(),
+                 outstanding.strip(), blocker.strip(), next_action.strip(), json.dumps(
+                     [item.strip() for item in evidence]), "director", recorded_at))
+            db.execute("""UPDATE hub_work_items SET branch=?,revision=?,status='checkpointed'
+                WHERE workspace=? AND id=?""", (branch.strip(), revision.strip(), workspace, task_id))
+            return dict(id=cursor.lastrowid, workspace=workspace, task_id=task_id, owner=owner,
+                branch=branch.strip(), revision=revision.strip(), completed=completed.strip(),
+                outstanding=outstanding.strip(), blocker=blocker.strip(),
+                next_action=next_action.strip(), evidence=evidence, actor="director",
+                recorded_at=recorded_at)
+
+    def transfer_checkpoint(self, workspace, checkpoint_id, request):
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        successor, reason = request.get("successor"), request.get("reason")
+        if not isinstance(successor, str) or successor not in AGENTS:
+            raise ValueError("Choose a known successor")
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+            raise ValueError("Record why the director is confirming this transfer")
+        with self.transaction() as db:
+            existing = db.execute("SELECT * FROM checkpoint_transfers WHERE checkpoint_id=?",
+                                  (checkpoint_id,)).fetchone()
+            if existing:
+                if existing["workspace"] == workspace and existing["successor"] == successor:
+                    return dict(existing)
+                raise Conflict("This checkpoint already has a confirmed transfer")
+            checkpoint = db.execute("""SELECT * FROM hub_checkpoints
+                WHERE workspace=? AND id=?""", (workspace, checkpoint_id)).fetchone()
+            if not checkpoint:
+                raise KeyError("Checkpoint not found")
+            item = db.execute("SELECT * FROM hub_work_items WHERE workspace=? AND id=?",
+                              (workspace, checkpoint["task_id"])).fetchone()
+            if not item or checkpoint["id"] != db.execute("""SELECT MAX(id) FROM hub_checkpoints
+                WHERE workspace=? AND task_id=?""", (workspace, checkpoint["task_id"])).fetchone()[0]:
+                raise Conflict("Only the latest checkpoint can be transferred")
+            if checkpoint["owner"] != item["owner"]:
+                raise Conflict("Checkpoint owner is no longer current")
+            if checkpoint["owner"] == successor:
+                raise Conflict("Choose a different successor from the current owner")
+            authorization = db.execute("""SELECT * FROM task_authorizations
+                WHERE workspace=? AND task_id=? AND agent=? AND role='successor'""",
+                (workspace, checkpoint["task_id"], successor)).fetchone()
+            if not authorization:
+                raise Conflict("This agent is not explicitly authorized for this project task")
+            status = db.execute("""SELECT * FROM agent_project_status
+                WHERE workspace=? AND task_id=? AND agent=? ORDER BY observed_at DESC,id DESC LIMIT 1""",
+                (workspace, checkpoint["task_id"], successor)).fetchone()
+            if not status or status["availability"] != "available":
+                raise Conflict("A current available status is required for this successor")
+            if self._is_stale(status["observed_at"]):
+                raise Conflict("A current available status is required for this successor")
+            if status["eligibility"] != "eligible":
+                raise Conflict("Task eligibility must be separately recorded as eligible")
+            recorded_at = datetime.now(timezone.utc).isoformat()
+            cursor = db.execute("""INSERT INTO checkpoint_transfers
+                (workspace,task_id,checkpoint_id,previous_owner,successor,authorization_id,
+                 availability_id,reason,actor,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (workspace, checkpoint["task_id"], checkpoint_id, item["owner"], successor,
+                 authorization["id"], status["id"], reason.strip(), "director", recorded_at))
+            db.execute("UPDATE hub_work_items SET owner=?,status='transferred' WHERE workspace=? AND id=?",
+                       (successor, workspace, checkpoint["task_id"]))
+            return dict(db.execute("SELECT * FROM checkpoint_transfers WHERE id=?",
+                                   (cursor.lastrowid,)).fetchone())
 
     def backup(self, destination):
         with closing(sqlite3.connect(self.path)) as source, closing(sqlite3.connect(destination)) as target:

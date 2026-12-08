@@ -15,9 +15,11 @@ let loadError;
 let selectedTaskId;
 let githubSyncError = null;
 let previewHidden = false;
+let projectId = 'undergrowth';
+let projects = [];
 
-const base = '/api/workspaces/undergrowth';
-const selectedTaskKey = 'mycohub.undergrowth.selected-task';
+let base = '/api/workspaces/undergrowth';
+const selectedTaskKey = () => `mycohub.${projectId}.selected-task`;
 const legacyG1D4Sha = '230d0a572e098f58c711957ed6ab01076eedf07d';
 const g1d5Sha = '370c438c19c3c40674e6ee1ffa4afe11e37e1d50';
 const label = (value) => ({
@@ -72,7 +74,31 @@ export function qaEvidenceReference(task, qa) {
 }
 
 export const candidateRecordHref = (task, view = 'hub-desk') =>
-  `?candidate=${encodeURIComponent(task.id)}#${view}`;
+  `?${projectId === 'undergrowth' ? '' : `project=${encodeURIComponent(projectId)}&`}` +
+  `candidate=${encodeURIComponent(task.id)}#${view}`;
+
+export function projectSelector() {
+  if (!projects.length) return '';
+  return `<label class="hub-project-picker" for="hubProjectSelect"><span>Project</span>
+    <select id="hubProjectSelect" aria-label="Select project">
+      ${projects.map((project) => `<option value="${esc(project.id)}"${project.id === projectId ? ' selected' : ''}>
+        ${esc(project.name)}</option>`).join('')}
+    </select></label>`;
+}
+
+export async function selectProject(id) {
+  if (!projects.some((project) => project.id === id)) throw new Error('Choose a configured project');
+  projectId = id;
+  const url = new URL(location.href);
+  if (id === 'undergrowth') url.searchParams.delete('project');
+  else url.searchParams.set('project', id);
+  url.searchParams.delete('candidate');
+  history.pushState(null, '', url);
+  selectedTaskId = null;
+  previewHidden = false;
+  githubSyncError = null;
+  await load();
+}
 
 function directiveWorkflow(id) {
   return workspace.directiveWorkflows?.find((item) => item.id === id);
@@ -195,7 +221,7 @@ function directiveDetails(entry, expanded = false) {
   const workflow = directiveWorkflow(entry.id);
   const revision = currentDirectiveRevision(workflow);
   if (!workflow || !revision) return '';
-  return `<details class="hub-directive-detail"${expanded ? ' open' : ''}>
+  return `<details class="hub-directive-detail" id="directive-${entry.id}"${expanded ? ' open' : ''}>
     <summary><span><strong>${esc(revision.title)}</strong>
       <small>${esc(agentName(revision.agent))} · revision ${revision.revision} · ${esc(label(workflow.status))}</small></span></summary>
     <div class="hub-directive-content">
@@ -281,7 +307,7 @@ function githubSyncPanel() {
       <h2 id="github-sync-title">Sync from GitHub</h2></div>
       <span class="chip pending">No changes until Apply selected</span></div>
     <p><b>Repository:</b> <code>${esc(sync.repository || 'Not configured')}</code></p>
-    <p>Preview commits from the configured UnderGrowth repository. Applying records commits in MycoHub only; it does not mark QA, acceptance, or playtest.</p>
+    <p>Preview commits from the selected project’s configured repository. Applying records commits in MycoHub only; it does not mark QA, acceptance, or playtest.</p>
     <dl class="hub-sync-times">
       <dt>Last successful check</dt><dd>${esc(lastCheck)}</dd>
       <dt>Last applied update</dt><dd>${esc(lastApplied)}</dd>
@@ -289,7 +315,7 @@ function githubSyncPanel() {
     ${githubSyncError ? `<p class="hub-sync-error" role="alert">${esc(githubSyncError)} Retry the read-only check; no Tracker updates were applied.</p>` : ''}
     <form data-hub-form="github-preview" class="hub-sync-controls">
       <label>Branch<input name="branch" data-github-branch list="github-sync-branches" maxlength="255"
-        pattern="[A-Za-z0-9][A-Za-z0-9._/-]{0,254}" required value="${esc(branch)}"></label>
+        pattern="[A-Za-z0-9][A-Za-z0-9._\\/\\-]{0,254}" required value="${esc(branch)}"></label>
       <datalist id="github-sync-branches">${branches.map((name) => `<option value="${esc(name)}"></option>`).join('')}</datalist>
       <button class="btn pri" type="submit">${githubSyncError ? 'Retry Sync from GitHub' : 'Sync from GitHub'}</button>
     </form>
@@ -326,6 +352,99 @@ function githubSyncPanel() {
   </section>`;
 }
 
+function capacityPanel() {
+  const capacity = workspace.teamCapacity || [];
+  const statuses = workspace.projectStatuses || [];
+  const workItems = workspace.hubWorkItems || [];
+  const today = new Date().toISOString().slice(0, 10);
+  const providers = {claude: 'Anthropic', codex: 'OpenAI', gemini: 'Google', copilot: 'GitHub', gpt: 'OpenAI'};
+  const items = capacity.map(({agent, observation, status}) => {
+    const assignment = statuses.find((item) => item.agent === agent &&
+      item.task_id && workItems.some((task) => task.id === item.task_id)) ||
+      statuses.find((item) => item.agent === agent && !item.task_id);
+    const usage = !observation || observation.usage_consumed == null
+      ? 'Unknown' : `${observation.usage_consumed}${observation.usage_unit === '%' ? '%' : ` ${observation.usage_unit}`} consumed`;
+    const freshness = !observation ? 'No observation' : status === 'stale'
+      ? 'Stale · older than 7 days' : observation.usage_consumed == null ? 'Usage unknown' : 'Current observation';
+    const assignmentFreshness = assignment?.stale ? ' · stale observation' : '';
+    const window = observation?.window_label || 'Not reported';
+    const account = observation?.account || 'Not recorded';
+    return `<li class="hub-capacity-row">
+      <div><strong>${esc(agent === 'claude' ? 'Claudius · Claude Code' : agentName(agent))}</strong>
+        <small>${esc(observation?.provider || providers[agent])} · ${esc(account)}</small></div>
+      <div><span class="hub-capacity-value">Usage consumed: ${esc(usage)}</span>
+        <small>Remaining quota: Unknown · ${esc(window)} · ${esc(freshness)}</small></div>
+      <div><span>Assignment: ${esc(assignment?.assignment || 'Not recorded')}</span>
+        <small>Availability: ${esc(assignment?.availability || 'unknown')}${assignmentFreshness} ·
+          Task eligibility: ${esc(assignment?.eligibility || 'unknown')}${assignmentFreshness}</small></div>
+      <div class="hub-capacity-source">
+        <small>Usage source: ${esc(observation?.source || 'Not recorded')}</small>
+        <small>Observed: ${esc(observation ? stamp(observation.observed_at) : 'Not recorded')} ·
+          Updated: ${esc(observation ? stamp(observation.recorded_at) : 'Not recorded')}
+          ${observation?.resets_at ? ` · Resets ${esc(stamp(observation.resets_at))}` : ' · Reset not reported'}</small>
+        <small>Assignment source: ${esc(assignment?.source || 'Not recorded')}</small>
+        <small>Observed: ${esc(assignment ? stamp(assignment.observed_at) : 'Not recorded')} ·
+          Updated: ${esc(assignment ? stamp(assignment.recorded_at) : 'Not recorded')}</small>
+      </div>
+    </li>`;
+  }).join('');
+  return `<section class="specimen-plate plate-corner hub-plate hub-capacity" aria-labelledby="team-capacity-title">
+    <div class="eyebrow res">Team capacity · manually verified</div><h2 id="team-capacity-title">Agent availability and usage</h2>
+    <p>Usage, availability, and task eligibility are separate records. Unknown values stay unknown; observations older than seven days are marked stale.</p>
+    <ul class="hub-capacity-list">${items}</ul>
+    <details class="hub-capacity-editor"><summary>Record a manual capacity observation</summary>
+      <form data-hub-form="capacity" class="hub-form">
+        <label>Agent<select name="agent" required>${offices.map(([id, name]) =>
+          `<option value="${id}">${esc(id === 'claude' ? 'Claudius · Claude Code' : name)}</option>`).join('')}</select></label>
+        <label>Provider<input name="provider" required maxlength="100" value="Not recorded"></label>
+        <label>Provider account or billing entity<input name="account" maxlength="200" placeholder="Not recorded"></label>
+        <label>Usage consumed<input name="usageConsumed" type="number" min="0" step="any" placeholder="Leave blank if unknown"></label>
+        <label>Unit<input name="usageUnit" maxlength="40" placeholder="%, tokens, requests…"></label>
+        <label>Quota window<input name="window" maxlength="100" placeholder="Not reported"></label>
+        <label>Reset time, if known<input name="resetsAt" type="datetime-local"></label>
+        <label>Observed date<input name="observedAt" type="date" required value="${today}"></label>
+        <label>Source<input name="source" required maxlength="500"></label>
+        <button class="btn pri" type="submit">Save observation</button>
+      </form>
+    </details>
+    <details class="hub-capacity-editor"><summary>Record project assignment and availability</summary>
+      <form data-hub-form="project-status" class="hub-form">
+        <label>Agent<select name="agent" required>${offices.map(([id, name]) =>
+          `<option value="${id}">${esc(id === 'claude' ? 'Claudius · Claude Code' : name)}</option>`).join('')}</select></label>
+        <label>Project task<select name="taskId"><option value="">General project assignment</option>
+          ${workItems.map((item) => `<option value="${esc(item.id)}">${esc(item.title)}</option>`).join('')}</select></label>
+        <label>Assignment<input name="assignment" required maxlength="300"></label>
+        <label>Availability<select name="availability" required>
+          <option value="unknown">Unknown</option><option value="available">Available</option>
+          <option value="busy">Busy</option><option value="unavailable">Unavailable</option></select></label>
+        <label>Task eligibility<select name="eligibility" required>
+          <option value="unknown">Unknown</option><option value="eligible">Eligible</option>
+          <option value="ineligible">Not eligible</option></select></label>
+        <label>Observed date<input name="observedAt" type="date" required value="${today}"></label>
+        <label>Source<input name="source" required maxlength="500"></label>
+        <button class="btn" type="submit">Save assignment status</button>
+      </form>
+    </details>
+  </section>`;
+}
+
+function projectWorkSummary() {
+  const items = workspace.hubWorkItems || [];
+  return `<section class="specimen-plate hub-plate" aria-labelledby="hub-work-summary-title">
+    <div class="eyebrow res">Durable work checkpoints</div><h2 id="hub-work-summary-title">Active Hub work</h2>
+    ${items.length ? `<ul class="hub-rows">${items.map((item) => {
+      const checkpoint = item.latestCheckpoint;
+      const source = `?project=${encodeURIComponent(item.source_workspace)}&directive=${item.source_directive_id}#hub-directives`;
+      return `<li><div><strong>${esc(item.title)}</strong><small>Owner: ${esc(agentName(item.owner))} ·
+        ${esc(item.branch || 'Branch not recorded')} · ${esc(item.revision || 'Revision not recorded')}</small>
+        <small>Source directive: <a href="${source}">${esc(item.source_workspace)} directive #${item.source_directive_id}, revision ${item.source_revision}</a></small>
+        ${checkpoint ? `<small>Latest checkpoint ${esc(stamp(checkpoint.recorded_at))}: ${esc(checkpoint.next_action)}</small>`
+          : '<small>No checkpoint recorded yet.</small>'}
+      </div><a class="hub-office-meta" href="#hub-tasks">Open checkpoints →</a></li>`;
+    }).join('')}</ul>` : '<p class="dim">No Hub work items are registered.</p>'}
+  </section>`;
+}
+
 function queueStatus(task, qa) {
   if (task.state === 'awaiting-response' && !qa) return 'Awaiting independent QA';
   return label(task.state);
@@ -333,7 +452,7 @@ function queueStatus(task, qa) {
 
 function rememberTaskSelection(id, updateUrl = false) {
   selectedTaskId = id;
-  localStorage.setItem(selectedTaskKey, id);
+  localStorage.setItem(selectedTaskKey(), id);
   if (updateUrl) {
     const url = new URL(location.href);
     url.searchParams.set('candidate', id);
@@ -351,13 +470,20 @@ async function request(url, options) {
 export async function load() {
   try {
     ({ token } = await request('/api/session'));
+    projects = await request('/api/projects');
+    const requestedProject = new URLSearchParams(location.search).get('project') || 'undergrowth';
+    if (!projects.some((project) => project.id === requestedProject)) {
+      throw new Error(`Unknown project: ${requestedProject}`);
+    }
+    projectId = requestedProject;
+    base = `/api/workspaces/${encodeURIComponent(projectId)}`;
     workspace = await request(base);
     const requestedTask = new URLSearchParams(location.search).get('candidate');
-    const storedTask = localStorage.getItem(selectedTaskKey);
+    const storedTask = localStorage.getItem(selectedTaskKey());
     const preferredTask = [requestedTask, storedTask]
       .find((id) => workspace.tasks.some((task) => task.id === id));
     selectedTaskId = preferredTask || workspace.tasks[0]?.id;
-    if (selectedTaskId) localStorage.setItem(selectedTaskKey, selectedTaskId);
+    if (selectedTaskId) localStorage.setItem(selectedTaskKey(), selectedTaskId);
     loadError = null;
   } catch (error) {
     loadError = error.message;
@@ -385,13 +511,14 @@ function home() {
   return `<div class="hub-stack">
     <section class="hero hub-hero">
       ${webSvg()}
-      <span class="eyebrow res">CreatEXP · UnderGrowth workspace</span>
+      <span class="eyebrow res">CreatEXP · ${esc(workspace.name)} project</span>
       <h1>Director’s Command Center</h1>
       <p class="tag">Discover life. Understand life. Evolve life. Restore the fungal realm.</p>
       <div class="row hub-hero-actions">
         <a class="btn pri" href="#hub-directives">Draft a directive</a>
         <a class="btn" href="#hub-desk">Director’s Desk</a>
-        <a class="btn" href="#tracker">Development Tracker</a>
+        ${projectId === 'undergrowth' ? '<a class="btn" href="#tracker">Development Tracker</a>'
+          : '<a class="btn" href="#hub-tasks">Work checkpoints</a>'}
       </div>
     </section>
     <section class="specimen-plate plate-corner hub-plate hub-decision-queue" aria-labelledby="hub-decision-heading">
@@ -401,7 +528,7 @@ function home() {
           '<p class="dim">No directive approvals or dispatch actions are pending.</p>'}
       </div>
       <h3>Pilot candidate decisions</h3>
-      <ul class="hub-rows">${workspace.tasks.map((candidate) => {
+      ${workspace.tasks.length ? `<ul class="hub-rows">${workspace.tasks.map((candidate) => {
         const qa = latestQa(candidate);
         const reportUrl = qaReportUrl(candidate, qa);
         const qaStatus = qa
@@ -432,16 +559,18 @@ function home() {
                 data-qa-candidate="${esc(qa.candidate)}" data-qa-revision="${qa.revision}">Open QA report ↗</a>`
             : `<span class="hub-candidate-report-needed">${qa ? 'QA report URL needed' : 'No QA report yet'}</span>`}
         </div></li>`;
-      }).join('')}</ul>
+      }).join('')}</ul>` : '<p class="dim">No pilot candidate records in this project.</p>'}
     </section>
+    ${projectId === 'undergrowth' ? '' : projectWorkSummary()}
+    ${capacityPanel()}
     ${githubSyncPanel()}
-    <section class="specimen-plate plate-corner hub-plate">
+    ${projectId === 'undergrowth' ? `<section class="specimen-plate plate-corner hub-plate">
         <div class="eyebrow">MycoQuest Development Archive</div><h2>${esc(current?.name || 'Build catalogue')}</h2>
         <div class="hub-meta"><span>${builds.length} build records</span><span>${D.git.generatedAt ? 'Snapshot ' + esc(stamp(D.git.generatedAt)) : 'Snapshot undated'}</span></div>
         <p>Build dossiers, playtest checklists, decision history and Git references.</p>
         <div class="row"><a href="#overview">Open development archive →</a>
           <a href="#branches">Git branches</a><a href="#decisions">Decision register</a></div>
-    </section>
+    </section>` : ''}
     <section class="specimen-plate plate-corner hub-plate">
       <div class="eyebrow res">Agent offices</div><h2>Assignments and returns</h2>
       <ul class="hub-rows">${offices.map(([id, name, role, description]) => {
@@ -487,8 +616,9 @@ function returnForm(agent, records) {
 
 function ledger(records) {
   if (!records.length) return '<p class="dim">No correspondence filed.</p>';
+  const requestedDirective = Number(new URLSearchParams(location.search).get('directive'));
   return `<ul class="hub-file-list">${records.map((entry) => entry.kind === 'directive'
-    ? `<li>${directiveDetails(entry)}</li>`
+    ? `<li>${directiveDetails(entry, entry.id === requestedDirective)}</li>`
     : `<li><details><summary><span><strong>${esc(entry.title)}</strong>
         <small>${esc(agentName(entry.agent))} · ${esc(label(entry.kind))} · ${esc(stamp(entry.recorded))}</small></span></summary>
         ${entry.parent ? `<p class="hub-meta">In reply to ${esc(workspace.correspondence.find((item) => item.id === entry.parent)?.title || 'directive')}</p>` : ''}
@@ -576,6 +706,87 @@ function taskControls(task, desk) {
     <button class="btn pri" type="submit">${title}</button></form>`;
 }
 
+function projectTaskPage(desk) {
+    const items = workspace.hubWorkItems || [];
+    return `<div class="hub-stack">${page('Create XP Hub project', desk ? 'Director’s Desk' : 'Tasks and checkpoints',
+      'Checkpoint Hub work with its exact branch, revision, evidence, blockers, and director-confirmed ownership transfers.')}
+      ${items.length ? items.map((item) => {
+        const sourceHref = `?project=${encodeURIComponent(item.source_workspace)}&directive=${item.source_directive_id}#hub-directives`;
+        const latest = item.latestCheckpoint;
+        const canTransfer = latest && latest.owner === item.owner &&
+          !item.transfers.some((transfer) => transfer.checkpoint_id === latest.id);
+        return `<section class="specimen-plate plate-corner hub-plate hub-work-item" id="work-${esc(item.id)}">
+          <div class="eyebrow res">${esc(label(item.status))} · Current owner: ${esc(agentName(item.owner))}</div>
+          <h2>${esc(item.title)}</h2>
+          <dl class="hub-references">
+            <dt>Source directive</dt><dd><a href="${esc(sourceHref)}">${esc(item.source_workspace)} directive #${item.source_directive_id}, revision ${item.source_revision}</a></dd>
+            <dt>Branch</dt><dd><code>${esc(item.branch || 'Not recorded')}</code></dd>
+            <dt>Revision</dt><dd><code>${esc(item.revision || 'Not recorded')}</code></dd>
+          </dl>
+          <h3>Explicit project/task authorizations</h3>
+          ${item.authorizations.length ? `<ul class="hub-file-list">${item.authorizations.map((authorization) =>
+            `<li>${esc(agentName(authorization.agent))} · ${esc(authorization.role)} · ${esc(authorization.source)}</li>`).join('')}</ul>`
+            : '<p class="dim">No project/task authorizations recorded.</p>'}
+          <h3>Checkpoint history</h3>
+          ${item.checkpoints.length ? `<ol class="hub-file-list">${item.checkpoints.map((checkpoint) => {
+            const transfer = item.transfers.find((record) => record.checkpoint_id === checkpoint.id);
+            return `<li><strong>${esc(agentName(checkpoint.owner))} · ${esc(stamp(checkpoint.recorded_at))}</strong>
+              <p><code>${esc(checkpoint.branch)} @ ${esc(checkpoint.revision)}</code></p>
+              <p><b>Completed:</b> ${esc(checkpoint.completed)}</p>
+              <p><b>Outstanding:</b> ${esc(checkpoint.outstanding)}</p>
+              <p><b>Blocker:</b> ${esc(checkpoint.blocker || 'None recorded')}</p>
+              <p><b>Next action:</b> ${esc(checkpoint.next_action)}</p>
+              <ul>${checkpoint.evidence.map((reference) => `<li>${esc(reference)}</li>`).join('')}</ul>
+              ${transfer ? `<p class="hub-transfer-receipt">Director confirmed transfer: ${esc(agentName(transfer.previous_owner))}
+                → ${esc(agentName(transfer.successor))} · ${esc(stamp(transfer.recorded_at))} · ${esc(transfer.reason)}</p>` : ''}
+            </li>`;
+          }).join('')}</ol>` : '<p class="dim">No checkpoint recorded yet.</p>'}
+          ${canTransfer ? `<div class="hub-successor-eligibility"><h3>Successors who qualify now</h3>
+            ${item.eligibleSuccessors.length ? `<ul>${item.eligibleSuccessors.map((successor) =>
+              `<li><strong>${esc(agentName(successor.agent))}</strong> — ${esc(successor.reason)}
+                <small>${esc(successor.assignment)} · Source: ${esc(successor.source)}</small></li>`).join('')}</ul>`
+              : '<p class="dim">No successor qualifies. A transfer requires explicit task authorization, current availability, and a separate eligible decision.</p>'}
+          </div>
+          ${item.eligibleSuccessors.length ? `<form data-hub-form="transfer" class="hub-form">
+            <input type="hidden" name="checkpointId" value="${latest.id}">
+            <label>Confirm successor<select name="successor" required><option value="">Choose an eligible successor</option>
+              ${item.eligibleSuccessors.map((successor) => `<option value="${esc(successor.agent)}">${esc(agentName(successor.agent))} · ${esc(successor.reason)}</option>`).join('')}</select></label>
+            <label>Director’s transfer reason<textarea name="reason" required maxlength="1000" rows="2"></textarea></label>
+            <button class="btn pri" type="submit">Confirm transfer and resume</button>
+          </form>` : ''}` : ''}
+          <div class="hub-spread">
+            <details class="hub-capacity-editor"><summary>Authorize a task successor</summary>
+              <form data-hub-form="authorize-successor" class="hub-form">
+                <input type="hidden" name="taskId" value="${esc(item.id)}">
+                <label>Successor<select name="agent" required>${offices.filter(([id]) => id !== item.owner)
+                  .map(([id, name]) => `<option value="${id}">${esc(name)}</option>`).join('')}</select></label>
+                <label>Authorization source<input name="source" required maxlength="500" placeholder="Director authorization reference"></label>
+                <button class="btn" type="submit">Record successor authorization</button>
+              </form>
+            </details>
+            <details class="hub-capacity-editor"><summary>Record a verified checkpoint</summary>
+              <form data-hub-form="checkpoint" class="hub-form">
+                <input type="hidden" name="taskId" value="${esc(item.id)}">
+                <input type="hidden" name="owner" value="${esc(item.owner)}">
+                <label>Branch<input name="branch" required maxlength="200" value="${esc(item.branch || '')}"></label>
+                <label>Exact revision<input name="revision" required maxlength="160" value="${esc(item.revision || '')}"></label>
+                <label>Completed work<textarea name="completed" required maxlength="4000" rows="3"></textarea></label>
+                <label>Outstanding checks<textarea name="outstanding" required maxlength="4000" rows="3"></textarea></label>
+                <label>Blocker, if any<textarea name="blocker" maxlength="1000" rows="2"></textarea></label>
+                <label>Next action<textarea name="nextAction" required maxlength="1000" rows="2"></textarea></label>
+                <label>Evidence references<textarea name="evidence" required maxlength="3000" rows="3"
+                  placeholder="One reference per line"></textarea></label>
+                <button class="btn pri" type="submit">Record checkpoint</button>
+              </form>
+            </details>
+          </div>
+        </section>`;
+      }).join('') : '<section class="specimen-plate hub-plate"><p class="dim">No Hub work items are registered.</p></section>'}
+      ${capacityPanel()}
+      ${githubSyncRecordsSection()}
+    </div>`;
+}
+
 function qaSummary(task) {
   const qa = latestQa(task);
   const reportUrl = qaReportUrl(task, qa);
@@ -594,6 +805,7 @@ function qaSummary(task) {
 }
 
 function pilot(desk) {
+  if (projectId !== 'undergrowth') return projectTaskPage(desk);
   const task = workspace.tasks.find((item) => item.id === selectedTaskId) || workspace.tasks[0];
   const reviews = workspace.correspondence.filter((entry) => !['directive', 'dispatch'].includes(entry.kind));
   return `<div class="hub-stack">${page('UnderGrowth pilot candidates', desk ? 'Director’s Desk' : 'Tasks',
@@ -636,6 +848,35 @@ export async function submit(form, render) {
   const button = form.querySelector('button[type="submit"]');
   const formView = location.hash;
   const payload = Object.fromEntries(new FormData(form));
+  const formType = form.dataset.hubForm;
+  const hubRecordRoutes = {
+    capacity: '/api/capacity',
+    'project-status': `${base}/project-status`,
+    'authorize-successor': `${base}/authorizations`,
+    checkpoint: `${base}/checkpoints`,
+  };
+  if (hubRecordRoutes[formType] || formType === 'transfer') {
+    let url = hubRecordRoutes[formType];
+    if (formType === 'checkpoint') {
+      payload.evidence = payload.evidence.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+    } else if (formType === 'transfer') {
+      url = `${base}/checkpoints/${encodeURIComponent(payload.checkpointId)}/transfer`;
+      delete payload.checkpointId;
+    }
+    button.disabled = true;
+    try {
+      await request(url, {method: 'POST', headers: {'Content-Type': 'application/json',
+        'X-MycoHub-Session': token}, body: JSON.stringify(payload)});
+      workspace = await request(base);
+      toast(formType === 'transfer' ? 'Director-confirmed transfer recorded' : 'Hub record saved');
+      render();
+    } catch (error) {
+      toast(error.message, 6500);
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
   if (form.dataset.hubForm === 'github-preview') {
     githubSyncError = null;
     button.disabled = true;

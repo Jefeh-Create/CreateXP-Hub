@@ -3,6 +3,8 @@
 .mycohub .brand-txt b { color: var(--parchment-100); }
 .mycohub .sync-in a { color: var(--res-300); }
 .mycohub .side .grp { letter-spacing: .08em; }
+.mycohub .hub-project-picker { display: inline-flex; align-items: center; gap: .45rem; color: var(--parchment-300); font: .72rem/1.3 var(--mono); }
+.mycohub .hub-project-picker select { max-width: 15rem; min-width: 10rem; }
 .hub-stack { display: grid; gap: 1.15rem; }
 .hub-hero { min-height: 248px; display: grid; align-content: end; }
 .hub-hero h1 { font-size: clamp(2.75rem, 6.3vw, 5rem); max-width: 13ch; line-height: .92; margin-top: .65rem; }
@@ -135,10 +137,25 @@
 .hub-sync-actions { margin-top: .7rem; }
 .hub-sync-cancel { margin-top: .5rem; }
 .hub-sync-records { overflow-wrap: anywhere; }
+.hub-capacity-list { list-style: none; margin: .75rem 0; padding: 0; }
+.hub-capacity-row { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(9rem, 1fr) minmax(10rem, 1.2fr) minmax(11rem, 1.2fr); gap: .6rem 1rem; padding: .7rem .2rem; border-top: 1px solid var(--hairline); }
+.hub-capacity-row:last-child { border-bottom: 1px solid var(--hairline); }
+.hub-capacity-row strong, .hub-capacity-value { display: block; color: var(--parchment-100); }
+.hub-capacity-row small { display: block; margin-top: .2rem; color: var(--parchment-400); overflow-wrap: anywhere; }
+.hub-capacity-editor { margin-top: .7rem; padding-top: .65rem; border-top: 1px solid var(--hairline); }
+.hub-capacity-editor > summary { cursor: pointer; color: var(--res-300); }
+.hub-work-item > h3 { margin: 1.1rem 0 .45rem; }
+.hub-successor-eligibility { margin-top: 1rem; padding: .8rem 1rem; border-left: 2px solid var(--amber-500); background: var(--soil-900); }
+.hub-successor-eligibility ul { margin: .5rem 0; padding-left: 1.2rem; }
+.hub-successor-eligibility small { display: block; color: var(--parchment-400); }
+.hub-transfer-receipt { padding: .6rem; border-left: 2px solid var(--res-500); background: var(--soil-900); }
 @media (max-width: 560px) {
   .hub-sync-controls { align-items: stretch; flex-direction: column; }
   .hub-sync-controls > *, .hub-sync-controls label { width: 100%; }
   .hub-sync-times { grid-template-columns: minmax(0, 1fr); gap: .15rem; }
   .hub-sync-times dd { margin-bottom: .35rem; }
   .hub-sync-record > .row { flex-direction: column; }
+  .mycohub .hub-project-picker { width: 100%; }
+  .mycohub .hub-project-picker select { max-width: none; flex: 1; }
+  .hub-capacity-row { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
 }

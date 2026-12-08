@@ -1,0 +1,72 @@
+{
+  "id": "create-xp-hub",
+  "name": "Create XP Hub",
+  "description": "Operational workspace for MycoHub foundation, team capacity, checkpoints, and project coordination.",
+  "projectOrder": 1,
+  "repository": "https://github.com/Jefeh-Create/mycoquest-command-center",
+  "defaultBranch": "main",
+  "workItems": [
+    {
+      "id": "create-xp-hub-foundation",
+      "title": "Create XP Hub foundation, agent availability and usage tracking",
+      "sourceWorkspace": "undergrowth",
+      "sourceDirectiveId": 9,
+      "sourceRevision": 1,
+      "owner": "copilot",
+      "branch": "create-xp-hub-foundation",
+      "revision": "5affaefcd8807868bc5541a8c624cb2f53c20f32",
+      "status": "active"
+    }
+  ],
+  "authorizations": [
+    {
+      "taskId": "create-xp-hub-foundation",
+      "agent": "copilot",
+      "role": "owner",
+      "source": "Directive #9, revision 1: Copilot is the Hub implementation owner while capacity permits."
+    },
+    {
+      "taskId": "create-xp-hub-foundation",
+      "agent": "codex",
+      "role": "reviewer",
+      "source": "Director instruction: Codex reviews the change independently."
+    }
+  ],
+  "projectStatuses": [
+    {
+      "seedKey": "directive-9-copilot-hub-assignment",
+      "taskId": "create-xp-hub-foundation",
+      "agent": "copilot",
+      "assignment": "Create XP Hub foundation",
+      "availability": "busy",
+      "eligibility": "unknown",
+      "source": "Directive #9, revision 1; provider quota unknown",
+      "observedAt": "2026-12-08"
+    },
+    {
+      "seedKey": "director-codex-review-assignment",
+      "taskId": "create-xp-hub-foundation",
+      "agent": "codex",
+      "assignment": "Independent implementation review",
+      "availability": "unknown",
+      "eligibility": "unknown",
+      "source": "Director instruction: independent Codex review",
+      "observedAt": "2026-12-08"
+    }
+  ],
+  "capacityObservations": [
+    {
+      "seedKey": "copilot-quota-unknown-2026-12-08",
+      "agent": "copilot",
+      "provider": "GitHub Copilot",
+      "account": "Not recorded",
+      "usageConsumed": null,
+      "usageUnit": null,
+      "window": null,
+      "resetsAt": null,
+      "source": "Directive #9, revision 1: Copilot remaining quota is unknown",
+      "observedAt": "2026-12-08"
+    }
+  ],
+  "tasks": []
+}

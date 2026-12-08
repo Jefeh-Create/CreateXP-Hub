@@ -21,8 +21,8 @@ if (HUB) {
   const brand = document.querySelector('.brand');
   brand.href = '#hub-home';
   brand.setAttribute('aria-label', 'MycoHub by CreatEXP, Command Center');
-  brand.querySelector('.brand-txt').innerHTML = '<b>MycoHub</b><small>CreatEXP · MycoQuest.UnderGrowth</small>';
-  document.querySelector('.footer').textContent = 'MycoHub by CreatEXP · UnderGrowth workspace';
+  brand.querySelector('.brand-txt').innerHTML = '<b>Create XP Hub</b><small>MycoHub by CreatEXP</small>';
+  document.querySelector('.footer').textContent = 'Create XP Hub · MycoHub by CreatEXP';
 }
 
 const VIEWS = { ...orient.views, ...now.views, ...git.views, ...tracker.views, ...domains.views, ...record.views,
@@ -74,9 +74,11 @@ function renderHeader() {
   if (HUB) {
     const currentOffice = inHubOffice(S.view);
     sel.closest('.field-inline').hidden = currentOffice;
+    const project = hub.getWorkspace()?.name || 'Project workspace';
+    const projectSelector = hub.projectSelector();
     document.getElementById('syncStrip').innerHTML = currentOffice
-      ? '<span>UnderGrowth · Director’s workspace</span><a href="#overview">Development archive →</a>'
-      : `<span>UnderGrowth · MycoQuest Development Archive</span><a href="#hub-home">Director’s Command Center →</a>
+      ? `${projectSelector}<span>${esc(project)} · Director’s workspace</span><a href="?project=undergrowth#overview">Development archive →</a>`
+      : `${projectSelector}<span>${esc(project)} · MycoQuest Development Archive</span><a href="?project=create-xp-hub#hub-home">Director’s Command Center →</a>
         ${D.git.generatedAt ? `<span>Git snapshot <b>${esc(stamp(D.git.generatedAt))}</b></span>` : ''}`;
     if (currentOffice) return;
   }
@@ -138,7 +140,15 @@ function go(view, focusId) {
   render(false);
   if (focusId) requestAnimationFrame(() => { const el = document.getElementById(`t-${focusId}`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.style.boxShadow = '0 0 0 2px var(--amber-500)'; setTimeout(() => (el.style.boxShadow = ''), 1600); } });
 }
-window.addEventListener('popstate', () => { const v = location.hash.slice(1); closeNav(); if (VIEWS[v]) { S.view = v; render(false); } });
+window.addEventListener('popstate', () => {
+  const v = location.hash.slice(1);
+  closeNav();
+  if (HUB) {
+    hub.load().then(() => { if (VIEWS[v]) S.view = v; render(false); });
+    return;
+  }
+  if (VIEWS[v]) { S.view = v; render(false); }
+});
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS[v] && v !== S.view) go(v); });
 
 /* ------------------------------------------------------------------ events */
@@ -186,6 +196,10 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('change', (e) => {
   const t = e.target, ds = t.dataset;
+  if (HUB && t.id === 'hubProjectSelect') {
+    hub.selectProject(t.value).then(() => render(false)).catch((error) => toast(error.message, 6500));
+    return;
+  }
   if (ds.hubTask !== undefined) return hub.selectTask(t.value, () => render(true));
   if (t.id === 'buildSel') return commit((s) => { s.active = t.value; });
   if (t.id === 'imp' && t.files?.[0]) return record.importFile(t.files[0]);

@@ -1,8 +1,34 @@
 {
   "id": "undergrowth",
   "name": "MycoQuest.UnderGrowth",
+  "projectOrder": 0,
   "repository": "https://github.com/Jefeh-Create/Mycoquest.Undergrowth",
   "defaultBranch": "main",
+  "projectStatuses": [
+    {
+      "seedKey": "directive-9-claudius-mycquest-availability",
+      "agent": "claude",
+      "assignment": "MycoQuest build review",
+      "availability": "available",
+      "eligibility": "unknown",
+      "source": "Director instruction in Directive #9, revision 1",
+      "observedAt": "2026-12-08"
+    }
+  ],
+  "capacityObservations": [
+    {
+      "seedKey": "claudius-usage-2026-12-08",
+      "agent": "claude",
+      "provider": "Anthropic / Claude Code",
+      "account": "Not recorded",
+      "usageConsumed": 0,
+      "usageUnit": "%",
+      "window": null,
+      "resetsAt": null,
+      "source": "Director-reported: Claudius at 0% usage on 2026-12-08",
+      "observedAt": "2026-12-08"
+    }
+  ],
   "tasks": [
     {
       "id": "creator-habitat",

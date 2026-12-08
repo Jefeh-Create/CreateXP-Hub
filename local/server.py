@@ -22,6 +22,9 @@ DIRECTIVE_ACTION = re.compile(
     r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch)")
 GITHUB_SYNC = re.compile(
     r"/api/workspaces/([a-z0-9-]+)/github-sync/(branches|preview|apply|cancel)")
+PROJECT_STATUS = re.compile(r"/api/workspaces/([a-z0-9-]+)/project-status")
+AUTHORIZATIONS = re.compile(r"/api/workspaces/([a-z0-9-]+)/authorizations")
+CHECKPOINT_ACTION = re.compile(r"/api/workspaces/([a-z0-9-]+)/checkpoints(?:/(\d+)/transfer)?")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
 
 
@@ -55,6 +58,8 @@ class Handler(BaseHTTPRequestHandler):
                 "build": self.server.build,
                 "database": str(Path(self.server.store.path).resolve()),
             })
+        if path == "/api/projects":
+            return self.json(200, self.server.store.projects())
         match = ROUTE.fullmatch(path)
         if match and match[2] is None:
             try:
@@ -118,7 +123,13 @@ class Handler(BaseHTTPRequestHandler):
         candidates = CANDIDATES.fullmatch(path)
         directive_action = DIRECTIVE_ACTION.fullmatch(path)
         github_sync = GITHUB_SYNC.fullmatch(path)
-        if not correspondence and not candidates and not directive_action and not github_sync and (not match or not match[2]):
+        project_status = PROJECT_STATUS.fullmatch(path)
+        authorizations = AUTHORIZATIONS.fullmatch(path)
+        checkpoint_action = CHECKPOINT_ACTION.fullmatch(path)
+        capacity = path == "/api/capacity"
+        if (not correspondence and not candidates and not directive_action and not github_sync
+                and not project_status and not authorizations and not checkpoint_action
+                and not capacity and (not match or not match[2])):
             return self.json(404, {"error": "Route not found"})
         if github_sync and github_sync[2] not in ("apply", "cancel"):
             return self.json(405, {"error": "This GitHub sync route is read-only"})
@@ -131,6 +142,16 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.store.correspond(correspondence[1], request)
             elif candidates:
                 result = self.server.store.register_candidate(candidates[1], request)
+            elif capacity:
+                result = self.server.store.record_capacity_observation(request)
+            elif project_status:
+                result = self.server.store.record_project_status(project_status[1], request)
+            elif authorizations:
+                result = self.server.store.authorize_successor(authorizations[1], request)
+            elif checkpoint_action:
+                workspace, checkpoint_id = checkpoint_action.groups()
+                result = (self.server.store.transfer_checkpoint(workspace, int(checkpoint_id), request)
+                          if checkpoint_id else self.server.store.create_checkpoint(workspace, request))
             elif github_sync:
                 workspace, action = github_sync.groups()
                 if action == "apply":

@@ -71,5 +71,5 @@ if ($listener) {
 }
 
 if (-not $NoBrowser) {
-    Start-Process "$url#hub-home"
+    Start-Process "$url?project=create-xp-hub#hub-home"
 }
