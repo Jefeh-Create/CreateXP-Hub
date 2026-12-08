@@ -399,7 +399,7 @@ function githubSyncPanel() {
       <h2 id="github-sync-title">Sync from GitHub</h2></div>
       <span class="chip pending">No changes until Apply selected</span></div>
     <p><b>Repository:</b> <code>${esc(sync.repository || 'Not configured')}</code></p>
-    <p>Preview commits from the selected project’s configured repository. Applying records commits in MycoHub only; it does not mark QA, acceptance, or playtest.</p>
+    <p>Preview commits from the selected project’s configured repository. Applying records commits in this Hub only; it does not mark QA, acceptance, or playtest.</p>
     <dl class="hub-sync-times">
       <dt>Last successful check</dt><dd>${esc(lastCheck)}</dd>
       <dt>Last applied update</dt><dd>${esc(lastApplied)}</dd>
