@@ -133,8 +133,38 @@ Screenshots: `~\CreateXP-Hub-Demo\screenshots\03-overview-handoff-ready.jpg` and
 - **Detecting the limit:** no provider exposes Copilot's remaining quota (see `docs/provider-monitoring-roadmap.md`), so the owner or the director ticks the box.
 - **Starting the Claude session:** the packet is copied by hand. A future step could launch `claude` in the project worktree with the packet as its first prompt. That needs the director's approval because it starts an agent session unattended.
 
+## Update, 2026-12-08 midday: the Hub opens Claudius's session on handoff
+
+The director approved having the Hub open the new Claude session on handoff. Commits `e3b4d3c` and `3f077c0`. Tests: **45 passed**.
+
+### What happens when the director clicks **Hand off to Claudius**
+
+1. *(Automatic, in one transaction)* Claudius is recorded as available and eligible for the task, and the latest checkpoint is transferred.
+2. *(Automatic)* The server builds the resume packet from the directive and the transferred checkpoint. It saves the packet to `%LOCALAPPDATA%\CreatEXP\CreateXPHub\handoffs\<project>-<assignment>-transfer<N>-<time>.md`.
+3. *(Automatic)* The Hub opens a **new, visible PowerShell window** in the project workspace running:
+   `claude --name "Claudius · <assignment>" --session-id <uuid> --permission-mode default "<first prompt pointing at the packet>"`
+   Claude Code's normal permission prompts stay on. The values reach PowerShell through environment variables, so nothing is quoted on the command line. The Hollow Wood PowerShell session is never reused.
+4. *(Automatic)* The launch is recorded append-only in the new `session_launches` table: status, process, session ID, window name, packet path and folder. A failure is recorded with its reason, for example "claude not found on PATH".
+5. The assignment page shows the session status, the packet, **Open Claudius's session again** (a manual action with confirmation) and **Copy resume packet**. A repeat click on the handoff opens nothing new.
+
+Code: `launch_backup_session`, `start_claude_console` and the `/assignments/<id>/handoff|launch-session` routes are in `local/server.py`. `Store.resume_packet` and `Store.record_session_launch` are in `local/store.py`. Tests inject a fake launcher and never start Claude.
+
+### Live demonstration (demo store, port 8811)
+
+Test directive #3, "TEST · Automatic Claudius session on handoff", was assigned to Copilot, approved and dispatched; the dispatch was recorded only. A Copilot checkpoint was then saved with **usage limit reached** ticked, and the director clicked **Hand off to Claudius**.
+
+- The Hub opened window "Claudius · TEST · Automatic Claudius session on handoff": PowerShell process 37632, with `claude.exe` as its child, in `~/mycoquest-command-center`.
+- Session ID: `d72b6656-a0e1-4ddb-bff2-a961817122f2`.
+- The new session read the packet file, summarised the checkpoint and stopped, as the test directive asked. Transcript: `~\.claude\projects\C--Users-<you>-mycoquest-command-center\d72b6656-a0e1-4ddb-bff2-a961817122f2.jsonl`.
+
+### Notes
+
+- The session is a Claude Code session in its own terminal window. It isn't a tab inside the Claude desktop app, because the app has no supported way for another program to start a session in it. It can be resumed with `claude --resume <session id>`.
+- Its working folder is the project's linked workspace. For MycoHub that is the main checkout, `~/mycoquest-command-center`. The packet tells the session not to push, merge or touch another agent's work without approval.
+- When the Hub is launched with `LOCALAPPDATA` pointed elsewhere (the demo), the session inherits that variable.
+
 ## Next actionable steps
 
 1. Director: use http://127.0.0.1:8810/ to file the real current assignments: Copilot on MycoHub and Claudius on Hollow Wood.
-2. Backup handoff to Claudius: done (see the update above). The next increment is launching the Claude app session from the packet, if the director approves.
+2. Backup handoff to Claudius, including opening Claudius's session automatically: done (see the updates above). Next is the Create XP platform redesign, which is being handled in a separate research thread.
 3. Decide on GitHub publication for `create-xp-hub-standalone`, its base `create-xp-hub-foundation`, and `approval-dispatch-pilot` (`5affaef`).
