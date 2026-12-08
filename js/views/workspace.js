@@ -301,7 +301,8 @@ function crossProjectPanel() {
         <small>Owner: ${esc(agentName(item.owner))} · ${esc(label(item.status))} · directive #${item.sourceDirectiveId}, revision ${item.sourceRevision}</small>
         <small>${esc(item.branch || 'Branch not recorded')} · ${esc(item.revision || 'Revision not recorded')}</small>
         <small>${latest ? `Latest checkpoint ${esc(stamp(latest.recorded_at))} · Next: ${esc(latest.next_action)}`
-          : 'No checkpoint yet'}</small></span>
+          : 'No checkpoint yet'}</small>
+        ${item.handoffReady ? `<small class="hub-handoff-flag">Owner at limit · ready to hand off to ${esc(backupName(item.backup))}</small>` : ''}</span>
         <span class="hub-office-meta">Open assignment →</span></a></li>`;
     }).join('')}</ul>` : '<p class="dim">No assignments yet. File, approve and dispatch a directive in a project to open one.</p>'}
   </section>`;
@@ -331,6 +332,70 @@ function managedProjectPanel() {
   </section>`;
 }
 
+const backupName = (backup) => (backup?.agent === 'claude' ? 'Claudius' : agentName(backup?.agent));
+
+function resumePacket(item) {
+  const transfer = item.transfers.at(-1);
+  const checkpoint = item.checkpoints.find((entry) => entry.id === transfer?.checkpoint_id) || item.latestCheckpoint;
+  const workflow = directiveWorkflow(item.source_directive_id);
+  const directive = workflow?.revisions.find((entry) => entry.revision === item.source_revision);
+  const project = getProject();
+  const hubUrl = `${location.origin}/?project=${encodeURIComponent(projectId)}#hub-tasks`;
+  return [
+    `# Resume assignment: ${item.title}`,
+    `Create XP Hub · ${workspace.name} · assignment ${item.id}`,
+    `Handed off: ${agentName(transfer.previous_owner)} → ${backupName(item.backup)} · ${stamp(transfer.recorded_at)} · Director's reason: ${transfer.reason}`,
+    '',
+    `Session: ${item.backup?.label || backupName(item.backup)}.`,
+    'Work only in this assignment. Do not use or disturb the Hollow Wood PowerShell session or its worktree.',
+    '',
+    `Project workspace: ${project?.workspaceStatus?.path || 'Not recorded'}`,
+    `Branch: ${checkpoint?.branch || item.branch || 'Not recorded'}`,
+    `Resume from revision: ${checkpoint?.revision || item.revision || 'Not recorded'}`,
+    '',
+    `## Source directive #${item.source_directive_id}, revision ${item.source_revision}`,
+    directive ? `Scope: ${directive.scope}` : 'Directive text not found in this project.',
+    directive ? directive.body : '',
+    '',
+    `## Latest checkpoint (${agentName(checkpoint?.owner)}, ${stamp(checkpoint?.recorded_at)})`,
+    `Completed: ${checkpoint?.completed}`,
+    `Outstanding: ${checkpoint?.outstanding}`,
+    `Blocker: ${checkpoint?.blocker || 'None recorded'}`,
+    `Next action: ${checkpoint?.next_action}`,
+    'Evidence:',
+    ...(checkpoint?.evidence || []).map((reference) => `- ${reference}`),
+    '',
+    `When you stop, record a checkpoint for this assignment in Create XP Hub: ${hubUrl}`,
+  ].join('\n');
+}
+
+function backupPanel(item) {
+  if (!item.backup) return '';
+  const name = backupName(item.backup);
+  const handedOff = item.owner === item.backup.agent && item.transfers.some((t) => t.successor === item.backup.agent);
+  let body;
+  if (item.handoffReady) {
+    body = `<div class="hub-handoff-ready" role="status"><strong>${esc(agentName(item.owner))} has reached its limit.</strong>
+      The latest checkpoint is ready to hand off to ${esc(name)}.</div>
+      <form data-hub-form="backup-handoff" class="hub-form">
+        <input type="hidden" name="taskId" value="${esc(item.id)}">
+        <label>Director’s reason<textarea name="reason" required maxlength="1000" rows="2">${esc(agentName(item.owner))} reached its usage limit; ${esc(name)} resumes from the latest checkpoint.</textarea></label>
+        <button class="btn pri" type="submit">Hand off to ${esc(name)}</button>
+      </form>`;
+  } else if (handedOff) {
+    body = `<p>${esc(name)} owns this assignment now. Give this resume packet to ${esc(item.backup.label || name)}.</p>
+      <pre class="hub-resume-packet">${esc(resumePacket(item))}</pre>
+      <button class="btn res sm" type="button" data-act="hub-copy-resume" data-id="${esc(item.id)}">Copy resume packet</button>`;
+  } else if (item.owner === item.backup.agent) {
+    body = `<p class="dim">${esc(name)} owns this assignment, so no backup handoff applies.</p>`;
+  } else {
+    body = `<p class="dim">If ${esc(agentName(item.owner))} reaches its limit, record a checkpoint and tick the usage-limit box.
+      The Hub then marks it unavailable and readies the handoff to ${esc(name)}.</p>`;
+  }
+  return `<section class="hub-backup-panel"><h3>Backup handoff</h3>
+    <p class="hub-meta">Standing backup: ${esc(item.backup.label || name)}</p>${body}</section>`;
+}
+
 function workflowTrail(item) {
   const workflow = directiveWorkflow(item.source_directive_id);
   if (!workflow) return '';
@@ -341,15 +406,25 @@ function workflowTrail(item) {
     if (event.kind === 'approved') steps.push(['Manual', `Revision ${event.revision} approved by the director`, event.recorded]);
     if (event.kind === 'manual-dispatch') {
       steps.push(['Manual', `Packet sent outside the Hub and recorded: ${event.detail}`, event.recorded]);
-      steps.push(['Automatic', `Assignment opened for ${agentName(item.owner)} with an owner authorization citing ${event.dispatch_id}`, event.recorded]);
+      steps.push(['Automatic', `Assignment opened with an owner authorization citing ${event.dispatch_id}`, event.recorded]);
+      const backupAuth = item.authorizations.find((entry) => entry.role === 'successor' && entry.source.startsWith('Standing backup'));
+      if (backupAuth) steps.push(['Automatic', `${backupName(item.backup)} authorized as standing backup`, backupAuth.recorded_at]);
+    }
+  }
+  for (const status of item.statusHistory || []) {
+    if (status.source.startsWith('Usage limit reached')) {
+      steps.push(['Automatic', `${agentName(status.agent)} marked unavailable: ${status.source}`, status.recorded_at]);
     }
   }
   for (const checkpoint of item.checkpoints) {
     steps.push(['Manual', `Checkpoint recorded for ${agentName(checkpoint.owner)} at ${checkpoint.revision}`, checkpoint.recorded_at]);
   }
   for (const transfer of item.transfers) {
-    steps.push(['Manual', `Director confirmed transfer ${agentName(transfer.previous_owner)} → ${agentName(transfer.successor)}`, transfer.recorded_at]);
+    const toBackup = item.backup && transfer.successor === item.backup.agent;
+    steps.push(['Manual', `Director confirmed ${toBackup ? 'handoff' : 'transfer'} ${agentName(transfer.previous_owner)} → ${toBackup ? backupName(item.backup) : agentName(transfer.successor)}`, transfer.recorded_at]);
+    if (toBackup) steps.push(['Automatic', `${backupName(item.backup)} recorded available and eligible for this task; resume packet prepared from the checkpoint`, transfer.recorded_at]);
   }
+  steps.sort((a, b) => (a[2] || '').localeCompare(b[2] || ''));
   return `<h3>Workflow trail</h3><ol class="hub-directive-history">${steps.map(([mode, text, at]) =>
     `<li><span class="chip ${mode === 'Automatic' ? 'claude' : 'pending'}">${mode}</span> <strong>${esc(text)}</strong> · ${esc(stamp(at))}</li>`).join('')}</ol>`;
 }
@@ -856,6 +931,7 @@ function projectTaskPage(desk) {
             <dt>Revision</dt><dd><code>${esc(item.revision || 'Not recorded')}</code></dd>
           </dl>
           ${item.dispatch ? `<p class="hub-meta">Dispatched ${esc(stamp(item.dispatch.recorded))} · ${esc(item.dispatch.detail)}</p>` : ''}
+          ${CXP ? backupPanel(item) : ''}
           ${CXP ? workflowTrail(item) : ''}
           <h3>Explicit project/task authorizations</h3>
           ${item.authorizations.length ? `<ul class="hub-file-list">${item.authorizations.map((authorization) =>
@@ -910,6 +986,8 @@ function projectTaskPage(desk) {
                 <label>Next action<textarea name="nextAction" required maxlength="1000" rows="2"></textarea></label>
                 <label>Evidence references<textarea name="evidence" required maxlength="3000" rows="3"
                   placeholder="One reference per line"></textarea></label>
+                ${CXP && item.backup && item.backup.agent !== item.owner ? `<label class="hub-check"><input type="checkbox" name="limitReached">
+                  ${esc(agentName(item.owner))} has reached its usage limit. Mark it unavailable and ready the handoff to ${esc(backupName(item.backup))}.</label>` : ''}
                 <button class="btn pri" type="submit">Record checkpoint</button>
               </form>
             </details>
@@ -988,10 +1066,14 @@ export async function submit(form, render) {
     'project-status': `${base}/project-status`,
     'authorize-successor': `${base}/authorizations`,
     checkpoint: `${base}/checkpoints`,
+    'backup-handoff': `${base}/assignments/${encodeURIComponent(payload.taskId || '')}/handoff`,
   };
   if (hubRecordRoutes[formType] || formType === 'transfer') {
     let url = hubRecordRoutes[formType];
-    if (formType === 'checkpoint') {
+    if (formType === 'backup-handoff') {
+      delete payload.taskId;
+    } else if (formType === 'checkpoint') {
+      payload.limitReached = payload.limitReached === 'on';
       payload.evidence = payload.evidence.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
     } else if (formType === 'transfer') {
       url = `${base}/checkpoints/${encodeURIComponent(payload.checkpointId)}/transfer`;
@@ -1003,7 +1085,8 @@ export async function submit(form, render) {
         'X-MycoHub-Session': token}, body: JSON.stringify(payload)});
       workspace = await request(base);
       if (CXP) assignments = await request('/api/assignments');
-      toast(formType === 'transfer' ? 'Director-confirmed transfer recorded' : 'Hub record saved');
+      toast(formType === 'transfer' ? 'Director-confirmed transfer recorded'
+        : formType === 'backup-handoff' ? 'Handed off · resume packet ready' : 'Hub record saved');
       render();
     } catch (error) {
       toast(error.message, 6500);
@@ -1164,6 +1247,11 @@ export function selectTask(id, render) {
 }
 
 export const actions = {
+  async 'hub-copy-resume'(button) {
+    const item = (workspace.hubWorkItems || []).find((entry) => entry.id === button.dataset.id);
+    if (!item) return;
+    toast(await copyText(resumePacket(item)) ? 'Resume packet copied' : 'Clipboard unavailable');
+  },
   async 'hub-copy-packet'(button) {
     const entry = workspace.correspondence.find((record) => record.id === Number(button.dataset.id));
     const workflow = entry && directiveWorkflow(entry.id);

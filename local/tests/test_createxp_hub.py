@@ -66,7 +66,8 @@ class CreateXPHub(unittest.TestCase):
         item = self.store.workspace("mycohub")["hubWorkItems"][0]
         self.assertEqual((item["id"], item["owner"], item["branch"], item["revision"]),
                          (task_id, "copilot", "test/demo", "abc123"))
-        self.assertEqual([(a["agent"], a["role"]) for a in item["authorizations"]], [("copilot", "owner")])
+        self.assertEqual([(a["agent"], a["role"]) for a in item["authorizations"]],
+                         [("copilot", "owner"), ("claude", "successor")])
         self.assertEqual(item["dispatch"]["dispatch_id"], event["dispatch_id"])
         self.store.create_checkpoint("mycohub", {
             "taskId": task_id, "owner": "copilot", "branch": "test/demo", "revision": "def456",
@@ -80,6 +81,66 @@ class CreateXPHub(unittest.TestCase):
         self.assertEqual(assignment["revision"], "def456")
         self.assertEqual(assignment["status"], "checkpointed")
         self.assertEqual(reopened.workspace("mycoquest-undergrowth")["hubWorkItems"], [])
+
+    def dispatched_to_copilot(self):
+        directive_id = self.file_and_approve()
+        return self.store.record_manual_dispatch("mycohub", directive_id, {
+            "revision": 1, "method": "Pasted into Copilot Chat"})["assignment"]
+
+    def checkpoint(self, task_id, owner="copilot", limit=False, workspace="mycohub"):
+        return self.store.create_checkpoint(workspace, {
+            "taskId": task_id, "owner": owner, "branch": "test/demo", "revision": "r1",
+            "completed": "Part one.", "outstanding": "Part two.", "nextAction": "Do part two.",
+            "evidence": ["test"], "limitReached": limit})
+
+    def test_every_project_names_claudius_as_standing_backup(self):
+        for project in self.store.projects():
+            backup = self.store.workspace(project["id"])["backup"]
+            self.assertEqual(backup["agent"], "claude")
+            self.assertIn("not the Hollow Wood PowerShell session", backup["label"])
+
+    def test_backup_is_not_authorized_twice_when_claudius_owns_the_assignment(self):
+        directive_id = self.file_and_approve("mycoquest-undergrowth", "claude")
+        task_id = self.store.record_manual_dispatch("mycoquest-undergrowth", directive_id, {
+            "revision": 1, "method": "Typed into the Claude app"})["assignment"]
+        item = self.store.workspace("mycoquest-undergrowth")["hubWorkItems"][0]
+        self.assertEqual([(a["agent"], a["role"]) for a in item["authorizations"]], [("claude", "owner")])
+        self.checkpoint(task_id, owner="claude", limit=True, workspace="mycoquest-undergrowth")
+        with self.assertRaisesRegex(Conflict, "already owns"):
+            self.store.hand_off_to_backup("mycoquest-undergrowth", task_id, {"reason": "x"})
+
+    def test_limit_checkpoint_readies_handoff_to_claudius(self):
+        task_id = self.dispatched_to_copilot()
+        self.checkpoint(task_id)
+        item = self.store.workspace("mycohub")["hubWorkItems"][0]
+        self.assertFalse(item["handoffReady"])
+        self.checkpoint(task_id, limit=True)
+        item = self.store.workspace("mycohub")["hubWorkItems"][0]
+        self.assertTrue(item["handoffReady"])
+        self.assertEqual((item["ownerStatus"]["agent"], item["ownerStatus"]["availability"]),
+                         ("copilot", "unavailable"))
+        self.assertTrue(self.store.assignments()[0]["handoffReady"])
+
+    def test_handoff_to_claudius_transfers_latest_checkpoint_once(self):
+        task_id = self.dispatched_to_copilot()
+        with self.assertRaisesRegex(Conflict, "checkpoint"):
+            self.store.hand_off_to_backup("mycohub", task_id, {"reason": "Limit"})
+        checkpoint = self.checkpoint(task_id, limit=True)
+        transfer = self.store.hand_off_to_backup("mycohub", task_id, {"reason": "Copilot limit"})
+        self.assertEqual((transfer["previous_owner"], transfer["successor"], transfer["checkpoint_id"]),
+                         ("copilot", "claude", checkpoint["id"]))
+        again = self.store.hand_off_to_backup("mycohub", task_id, {"reason": "Clicked twice"})
+        self.assertEqual(again["id"], transfer["id"])
+        item = Store(self.path, hub_configs(), assignments_on_dispatch=True).workspace("mycohub")["hubWorkItems"][0]
+        self.assertEqual((item["owner"], item["status"], item["handoffReady"]), ("claude", "transferred", False))
+        self.assertEqual(len(item["transfers"]), 1)
+        self.assertEqual(item["checkpoints"][-1]["next_action"], "Do part two.")
+
+    def test_handoff_requires_a_reason(self):
+        task_id = self.dispatched_to_copilot()
+        self.checkpoint(task_id, limit=True)
+        with self.assertRaisesRegex(ValueError, "why"):
+            self.store.hand_off_to_backup("mycohub", task_id, {"reason": " "})
 
     def test_unapproved_directive_cannot_be_dispatched(self):
         directive = self.store.correspond("mycoquest-undergrowth", {
@@ -123,6 +184,27 @@ class CreateXPHub(unittest.TestCase):
         self.assertEqual(projects[0]["workspaceStatus"]["serviceStatus"], {"online": False})
         self.assertIn("activeWorkspaces", projects[1]["workspaceStatus"])
         self.assertEqual(json.loads(get("/api/assignments")[1]), [])
+
+    def test_http_handoff_route_is_hub_only(self):
+        task_id = self.dispatched_to_copilot()
+        self.checkpoint(task_id, limit=True)
+        for profile, expected in (("mycohub", 404), ("createxp-hub", 201)):
+            server = make_server(0, self.store, profile)
+            Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            client = http.client.HTTPConnection(server.host, timeout=5)
+            self.addCleanup(client.close)
+            client.request("GET", "/api/session")
+            token = json.loads(client.getresponse().read())["token"]
+            client.request("POST", f"/api/workspaces/mycohub/assignments/{task_id}/handoff",
+                           json.dumps({"reason": "Copilot limit"}),
+                           {"Content-Type": "application/json", "Origin": "http://" + server.host,
+                            "X-MycoHub-Session": token})
+            response = client.getresponse()
+            body = json.loads(response.read())
+            self.assertEqual(response.status, expected, body)
+        self.assertEqual(body["result"]["successor"], "claude")
 
     def test_mycohub_profile_keeps_its_identity(self):
         get = self.serve("mycohub")

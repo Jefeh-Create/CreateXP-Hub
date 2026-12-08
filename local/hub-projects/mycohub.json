@@ -10,9 +10,20 @@
     "service": "http://127.0.0.1:8792/",
     "serviceLabel": "MycoHub service (port 8792)",
     "activeWorkspaces": [
-      {"label": "Live MycoHub service checkout", "path": "~/MycoHub-Approval-Dispatch"},
-      {"label": "Create XP Hub foundation (Directive #9)", "path": "~/MycoHub-Create-XP-Hub"}
+      {
+        "label": "Live MycoHub service checkout",
+        "path": "~/MycoHub-Approval-Dispatch"
+      },
+      {
+        "label": "Create XP Hub foundation (Directive #9)",
+        "path": "~/MycoHub-Create-XP-Hub"
+      }
     ]
+  },
+  "backup": {
+    "agent": "claude",
+    "label": "Claudius in a separate Claude app session (not the Hollow Wood PowerShell session)",
+    "source": "Director instruction 2026-12-08: when the owner reaches its limit, the handoff goes to Claudius"
   },
   "capacityObservations": [
     {

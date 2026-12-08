@@ -162,3 +162,12 @@
   .mycohub .hub-project-picker select { max-width: none; flex: 1; }
   .hub-capacity-row { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
 }
+
+/* Create XP Hub backup handoff */
+.hub-backup-panel { border-top: 1px solid var(--hairline-strong); margin-top: 1rem; padding-top: .5rem; }
+.hub-handoff-ready { border: 1px solid var(--amber-500); border-radius: 9px; padding: .6rem .8rem; margin: .5rem 0; }
+.hub-handoff-flag { color: var(--amber-500); font-weight: 600; }
+.hub-check { display: flex; gap: .5rem; align-items: flex-start; }
+.hub-check input { width: auto; flex: 0 0 auto; margin-top: .25rem; }
+.hub-resume-packet { white-space: pre-wrap; word-break: break-word; max-height: 22rem; overflow: auto;
+  background: var(--soil-850); border: 1px solid var(--hairline-strong); border-radius: 9px; padding: .7rem .9rem; font-size: 12.5px; }

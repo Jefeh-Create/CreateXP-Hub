@@ -32,6 +32,7 @@ GITHUB_SYNC = re.compile(
 PROJECT_STATUS = re.compile(r"/api/workspaces/([a-z0-9-]+)/project-status")
 AUTHORIZATIONS = re.compile(r"/api/workspaces/([a-z0-9-]+)/authorizations")
 CHECKPOINT_ACTION = re.compile(r"/api/workspaces/([a-z0-9-]+)/checkpoints(?:/(\d+)/transfer)?")
+BACKUP_HANDOFF = re.compile(r"/api/workspaces/([a-z0-9-]+)/assignments/([a-z0-9-]{1,80})/handoff")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
 LOCAL_SERVICE = re.compile(r"http://127\.0\.0\.1:\d{2,5}/")
 PROFILES = {
@@ -158,10 +159,12 @@ class Handler(BaseHTTPRequestHandler):
         project_status = PROJECT_STATUS.fullmatch(path)
         authorizations = AUTHORIZATIONS.fullmatch(path)
         checkpoint_action = CHECKPOINT_ACTION.fullmatch(path)
+        backup_handoff = (BACKUP_HANDOFF.fullmatch(path)
+                          if self.server.profile_name == "createxp-hub" else None)
         capacity = path == "/api/capacity"
         if (not correspondence and not candidates and not directive_action and not github_sync
                 and not project_status and not authorizations and not checkpoint_action
-                and not capacity and (not match or not match[2])):
+                and not capacity and not backup_handoff and (not match or not match[2])):
             return self.json(404, {"error": "Route not found"})
         if github_sync and github_sync[2] not in ("apply", "cancel"):
             return self.json(405, {"error": "This GitHub sync route is read-only"})
@@ -180,6 +183,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.store.record_project_status(project_status[1], request)
             elif authorizations:
                 result = self.server.store.authorize_successor(authorizations[1], request)
+            elif backup_handoff:
+                result = self.server.store.hand_off_to_backup(*backup_handoff.groups(), request)
             elif checkpoint_action:
                 workspace, checkpoint_id = checkpoint_action.groups()
                 result = (self.server.store.transfer_checkpoint(workspace, int(checkpoint_id), request)

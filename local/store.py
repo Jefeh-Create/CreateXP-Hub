@@ -168,7 +168,12 @@ class Store:
                      row["body"], row["source"], row["recorded"]))
             db.execute("PRAGMA user_version = 5")
             for config in configs:
-                db.execute("INSERT OR IGNORE INTO workspaces VALUES (?, ?)",
+                # Create XP Hub's project registry files are authoritative for project settings
+                # (workspace links, standing backup), so they refresh on start. MycoHub keeps
+                # its original insert-once behaviour.
+                db.execute("INSERT INTO workspaces VALUES (?, ?) ON CONFLICT(id) DO "
+                           + ("UPDATE SET config=excluded.config" if self.assignments_on_dispatch
+                              else "NOTHING"),
                            (config["id"], json.dumps({k:v for k,v in config.items()
                                if k not in ("tasks", "workItems", "authorizations",
                                             "projectStatuses", "capacityObservations")})))
@@ -327,6 +332,7 @@ class Store:
                         "sourceRevision": item["source_revision"],
                         "checkpointCount": len(item["checkpoints"]),
                         "latestCheckpoint": latest, "transfers": item["transfers"],
+                        "handoffReady": item["handoffReady"], "backup": item["backup"],
                         "dispatch": item.get("dispatch"),
                     })
             return result
@@ -387,6 +393,20 @@ class Store:
             item["authorizations"] = [dict(authorization) for authorization in db.execute("""
                 SELECT * FROM task_authorizations WHERE workspace=? AND task_id=? ORDER BY id""",
                 (workspace, item["id"]))]
+            backup = cls._project_backup(db, workspace)
+            item["backup"] = backup
+            owner_status = db.execute("""SELECT * FROM agent_project_status WHERE workspace=?
+                AND task_id=? AND agent=? ORDER BY observed_at DESC,id DESC LIMIT 1""",
+                (workspace, item["id"], item["owner"])).fetchone()
+            item["ownerStatus"] = dict(owner_status) if owner_status else None
+            item["statusHistory"] = [dict(row) for row in db.execute("""SELECT * FROM
+                agent_project_status WHERE workspace=? AND task_id=? ORDER BY id""",
+                (workspace, item["id"]))]
+            latest = item["latestCheckpoint"]
+            item["handoffReady"] = bool(
+                backup and latest and backup["agent"] != item["owner"] and latest["owner"] == item["owner"]
+                and not any(t["checkpoint_id"] == latest["id"] for t in item["transfers"])
+                and owner_status and owner_status["availability"] == "unavailable")
             item["eligibleSuccessors"] = []
             for authorization in item["authorizations"]:
                 if authorization["role"] != "successor":
@@ -752,6 +772,15 @@ class Store:
                 (workspace, task_id, agent,
                  f"Directive #{directive_id}, revision {revision}: approved and dispatched ({dispatch_id})",
                  event["recorded"]))
+            backup = self._project_backup(db, workspace)
+            if backup and backup["agent"] != agent:
+                db.execute("""INSERT INTO task_authorizations
+                    (workspace,task_id,agent,role,source,actor,recorded_at)
+                    VALUES (?,?,?,'successor',?,'director',?)""",
+                    (workspace, task_id, backup["agent"],
+                     f"Standing backup for {workspace}: {backup.get('source', 'director instruction')}"[:500],
+                     event["recorded"]))
+                event["backup"] = backup["agent"]
             event["assignment"] = task_id
             return event
 
@@ -1112,6 +1141,7 @@ class Store:
                 raise ValueError(f"{label} must be 1 to {limit} characters")
         if not isinstance(blocker, str) or len(blocker) > 1000:
             raise ValueError("Blocker must be 1000 characters or fewer")
+        limit_reached = request.get("limitReached") in (True, "on", "true")
         if (not isinstance(evidence, list) or not evidence or len(evidence) > 30
                 or any(not isinstance(item, str) or not item.strip() or len(item) > 500
                        for item in evidence)):
@@ -1133,6 +1163,13 @@ class Store:
                      [item.strip() for item in evidence]), "director", recorded_at))
             db.execute("""UPDATE hub_work_items SET branch=?,revision=?,status='checkpointed'
                 WHERE workspace=? AND id=?""", (branch.strip(), revision.strip(), workspace, task_id))
+            if limit_reached:
+                db.execute("""INSERT INTO agent_project_status
+                    (workspace,task_id,agent,assignment,availability,eligibility,source,
+                     observed_at,recorded_at) VALUES (?,?,?,?,'unavailable','ineligible',?,?,?)""",
+                    (workspace, task_id, owner, item["title"][:300],
+                     f"Usage limit reached; recorded with checkpoint #{cursor.lastrowid}",
+                     recorded_at[:10], recorded_at))
             return dict(id=cursor.lastrowid, workspace=workspace, task_id=task_id, owner=owner,
                 branch=branch.strip(), revision=revision.strip(), completed=completed.strip(),
                 outstanding=outstanding.strip(), blocker=blocker.strip(),
@@ -1148,49 +1185,100 @@ class Store:
         if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
             raise ValueError("Record why the director is confirming this transfer")
         with self.transaction() as db:
-            existing = db.execute("SELECT * FROM checkpoint_transfers WHERE checkpoint_id=?",
-                                  (checkpoint_id,)).fetchone()
-            if existing:
-                if existing["workspace"] == workspace and existing["successor"] == successor:
-                    return dict(existing)
-                raise Conflict("This checkpoint already has a confirmed transfer")
-            checkpoint = db.execute("""SELECT * FROM hub_checkpoints
-                WHERE workspace=? AND id=?""", (workspace, checkpoint_id)).fetchone()
-            if not checkpoint:
-                raise KeyError("Checkpoint not found")
+            return self._transfer(db, workspace, checkpoint_id, successor, reason)
+
+    def _transfer(self, db, workspace, checkpoint_id, successor, reason):
+        existing = db.execute("SELECT * FROM checkpoint_transfers WHERE checkpoint_id=?",
+                              (checkpoint_id,)).fetchone()
+        if existing:
+            if existing["workspace"] == workspace and existing["successor"] == successor:
+                return dict(existing)
+            raise Conflict("This checkpoint already has a confirmed transfer")
+        checkpoint = db.execute("""SELECT * FROM hub_checkpoints
+            WHERE workspace=? AND id=?""", (workspace, checkpoint_id)).fetchone()
+        if not checkpoint:
+            raise KeyError("Checkpoint not found")
+        item = db.execute("SELECT * FROM hub_work_items WHERE workspace=? AND id=?",
+                          (workspace, checkpoint["task_id"])).fetchone()
+        if not item or checkpoint["id"] != db.execute("""SELECT MAX(id) FROM hub_checkpoints
+            WHERE workspace=? AND task_id=?""", (workspace, checkpoint["task_id"])).fetchone()[0]:
+            raise Conflict("Only the latest checkpoint can be transferred")
+        if checkpoint["owner"] != item["owner"]:
+            raise Conflict("Checkpoint owner is no longer current")
+        if checkpoint["owner"] == successor:
+            raise Conflict("Choose a different successor from the current owner")
+        authorization = db.execute("""SELECT * FROM task_authorizations
+            WHERE workspace=? AND task_id=? AND agent=? AND role='successor'""",
+            (workspace, checkpoint["task_id"], successor)).fetchone()
+        if not authorization:
+            raise Conflict("This agent is not explicitly authorized for this project task")
+        status = db.execute("""SELECT * FROM agent_project_status
+            WHERE workspace=? AND task_id=? AND agent=? ORDER BY observed_at DESC,id DESC LIMIT 1""",
+            (workspace, checkpoint["task_id"], successor)).fetchone()
+        if not status or status["availability"] != "available":
+            raise Conflict("A current available status is required for this successor")
+        if self._is_stale(status["observed_at"]):
+            raise Conflict("A current available status is required for this successor")
+        if status["eligibility"] != "eligible":
+            raise Conflict("Task eligibility must be separately recorded as eligible")
+        recorded_at = datetime.now(timezone.utc).isoformat()
+        cursor = db.execute("""INSERT INTO checkpoint_transfers
+            (workspace,task_id,checkpoint_id,previous_owner,successor,authorization_id,
+             availability_id,reason,actor,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (workspace, checkpoint["task_id"], checkpoint_id, item["owner"], successor,
+             authorization["id"], status["id"], reason.strip(), "director", recorded_at))
+        db.execute("UPDATE hub_work_items SET owner=?,status='transferred' WHERE workspace=? AND id=?",
+                   (successor, workspace, checkpoint["task_id"]))
+        return dict(db.execute("SELECT * FROM checkpoint_transfers WHERE id=?",
+                               (cursor.lastrowid,)).fetchone())
+
+    @staticmethod
+    def _project_backup(db, workspace):
+        row = db.execute("SELECT config FROM workspaces WHERE id=?", (workspace,)).fetchone()
+        if not row:
+            raise KeyError("Project not found")
+        backup = json.loads(row["config"]).get("backup")
+        return backup if isinstance(backup, dict) and backup.get("agent") in AGENTS else None
+
+    def hand_off_to_backup(self, workspace, task_id, request):
+        """Director-confirmed handoff of an assignment to the project's standing backup agent.
+
+        In one transaction: record the backup as available and eligible for this task (the
+        director's confirmation is the source), then transfer the latest checkpoint to it.
+        Requires the owner's latest checkpoint; a repeat returns the original transfer.
+        """
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        reason = request.get("reason")
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 1000:
+            raise ValueError("Record why the director is handing this assignment off")
+        with self.transaction() as db:
+            backup = self._project_backup(db, workspace)
+            if not backup:
+                raise Conflict("This project has no standing backup agent")
             item = db.execute("SELECT * FROM hub_work_items WHERE workspace=? AND id=?",
-                              (workspace, checkpoint["task_id"])).fetchone()
-            if not item or checkpoint["id"] != db.execute("""SELECT MAX(id) FROM hub_checkpoints
-                WHERE workspace=? AND task_id=?""", (workspace, checkpoint["task_id"])).fetchone()[0]:
-                raise Conflict("Only the latest checkpoint can be transferred")
-            if checkpoint["owner"] != item["owner"]:
-                raise Conflict("Checkpoint owner is no longer current")
-            if checkpoint["owner"] == successor:
-                raise Conflict("Choose a different successor from the current owner")
-            authorization = db.execute("""SELECT * FROM task_authorizations
-                WHERE workspace=? AND task_id=? AND agent=? AND role='successor'""",
-                (workspace, checkpoint["task_id"], successor)).fetchone()
-            if not authorization:
-                raise Conflict("This agent is not explicitly authorized for this project task")
-            status = db.execute("""SELECT * FROM agent_project_status
-                WHERE workspace=? AND task_id=? AND agent=? ORDER BY observed_at DESC,id DESC LIMIT 1""",
-                (workspace, checkpoint["task_id"], successor)).fetchone()
-            if not status or status["availability"] != "available":
-                raise Conflict("A current available status is required for this successor")
-            if self._is_stale(status["observed_at"]):
-                raise Conflict("A current available status is required for this successor")
-            if status["eligibility"] != "eligible":
-                raise Conflict("Task eligibility must be separately recorded as eligible")
+                              (workspace, task_id)).fetchone()
+            if not item:
+                raise KeyError("Project task not found")
+            latest = db.execute("""SELECT * FROM hub_checkpoints WHERE workspace=? AND task_id=?
+                ORDER BY id DESC LIMIT 1""", (workspace, task_id)).fetchone()
+            if not latest:
+                raise Conflict("Record the owner's checkpoint before handing off")
+            existing = db.execute("SELECT * FROM checkpoint_transfers WHERE checkpoint_id=?",
+                                  (latest["id"],)).fetchone()
+            if existing and existing["successor"] == backup["agent"]:
+                return dict(existing)
+            if item["owner"] == backup["agent"]:
+                raise Conflict("The backup agent already owns this assignment")
+            today = datetime.now(timezone.utc).date().isoformat()
             recorded_at = datetime.now(timezone.utc).isoformat()
-            cursor = db.execute("""INSERT INTO checkpoint_transfers
-                (workspace,task_id,checkpoint_id,previous_owner,successor,authorization_id,
-                 availability_id,reason,actor,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                (workspace, checkpoint["task_id"], checkpoint_id, item["owner"], successor,
-                 authorization["id"], status["id"], reason.strip(), "director", recorded_at))
-            db.execute("UPDATE hub_work_items SET owner=?,status='transferred' WHERE workspace=? AND id=?",
-                       (successor, workspace, checkpoint["task_id"]))
-            return dict(db.execute("SELECT * FROM checkpoint_transfers WHERE id=?",
-                                   (cursor.lastrowid,)).fetchone())
+            db.execute("""INSERT INTO agent_project_status
+                (workspace,task_id,agent,assignment,availability,eligibility,source,
+                 observed_at,recorded_at) VALUES (?,?,?,?,'available','eligible',?,?,?)""",
+                (workspace, task_id, backup["agent"], f"Backup for {item['title']}"[:300],
+                 f"Director confirmed handoff to {backup.get('label') or AGENTS[backup['agent']]}"[:500],
+                 today, recorded_at))
+            return self._transfer(db, workspace, latest["id"], backup["agent"], reason.strip())
 
     def backup(self, destination):
         with closing(sqlite3.connect(self.path)) as source, closing(sqlite3.connect(destination)) as target:

@@ -8,7 +8,15 @@
   "workspaceLink": {
     "path": "~/Undergrowth.RPG/underbloom",
     "activeWorkspaces": [
-      {"label": "Hollow Wood living terrain (Claudius, PowerShell)", "path": "~/MycoQuest-Overnight/agent-worktrees/hollow-wood-living-terrain-20261208"}
+      {
+        "label": "Hollow Wood living terrain (Claudius, PowerShell)",
+        "path": "~/MycoQuest-Overnight/agent-worktrees/hollow-wood-living-terrain-20261208"
+      }
     ]
+  },
+  "backup": {
+    "agent": "claude",
+    "label": "Claudius in a separate Claude app session (not the Hollow Wood PowerShell session)",
+    "source": "Director instruction 2026-12-08: when the owner reaches its limit, the handoff goes to Claudius"
   }
 }
