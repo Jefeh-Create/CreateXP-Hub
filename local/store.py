@@ -127,8 +127,18 @@ class Store:
                 availability_id INTEGER NOT NULL REFERENCES agent_project_status(id),
                 reason TEXT NOT NULL, actor TEXT NOT NULL, recorded_at TEXT NOT NULL,
                 FOREIGN KEY (workspace, task_id) REFERENCES hub_work_items(workspace, id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS session_launches (
+                id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, task_id TEXT NOT NULL,
+                transfer_id INTEGER REFERENCES checkpoint_transfers(id),
+                agent TEXT NOT NULL CHECK (agent IN ('claude','codex','gemini','copilot','gpt')),
+                session_id TEXT, session_name TEXT NOT NULL, packet_path TEXT NOT NULL,
+                working_directory TEXT, trigger TEXT NOT NULL CHECK (trigger IN ('handoff','relaunch')),
+                status TEXT NOT NULL CHECK (status IN ('launched','failed')), detail TEXT NOT NULL,
+                launched_at TEXT NOT NULL,
+                FOREIGN KEY (workspace, task_id) REFERENCES hub_work_items(workspace, id))""")
             for table in ("capacity_observations", "agent_project_status",
-                          "task_authorizations", "hub_checkpoints", "checkpoint_transfers"):
+                          "task_authorizations", "hub_checkpoints", "checkpoint_transfers",
+                          "session_launches"):
                 db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_no_update
                     BEFORE UPDATE ON {table} BEGIN
                         SELECT RAISE(ABORT, 'Hub history is append-only');
@@ -399,6 +409,8 @@ class Store:
                 AND task_id=? AND agent=? ORDER BY observed_at DESC,id DESC LIMIT 1""",
                 (workspace, item["id"], item["owner"])).fetchone()
             item["ownerStatus"] = dict(owner_status) if owner_status else None
+            item["sessionLaunches"] = [dict(row) for row in db.execute("""SELECT * FROM
+                session_launches WHERE workspace=? AND task_id=? ORDER BY id""", (workspace, item["id"]))]
             item["statusHistory"] = [dict(row) for row in db.execute("""SELECT * FROM
                 agent_project_status WHERE workspace=? AND task_id=? ORDER BY id""",
                 (workspace, item["id"]))]
@@ -1267,7 +1279,7 @@ class Store:
             existing = db.execute("SELECT * FROM checkpoint_transfers WHERE checkpoint_id=?",
                                   (latest["id"],)).fetchone()
             if existing and existing["successor"] == backup["agent"]:
-                return dict(existing)
+                return dict(existing, created=False)
             if item["owner"] == backup["agent"]:
                 raise Conflict("The backup agent already owns this assignment")
             today = datetime.now(timezone.utc).date().isoformat()
@@ -1285,7 +1297,69 @@ class Store:
                 (workspace, task_id, backup["agent"], f"Backup for {item['title']}"[:300],
                  f"Director confirmed handoff to {backup.get('label') or AGENTS[backup['agent']]}"[:500],
                  today, recorded_at))
-            return self._transfer(db, workspace, latest["id"], backup["agent"], reason.strip())
+            return dict(self._transfer(db, workspace, latest["id"], backup["agent"], reason.strip()),
+                        created=True)
+
+    def resume_packet(self, workspace, task_id, hub_url):
+        """Plain-text packet a backup session needs to resume an assignment from its checkpoint."""
+        data = self.workspace(workspace)
+        item = next((entry for entry in data["hubWorkItems"] if entry["id"] == task_id), None)
+        if not item:
+            raise KeyError("Project task not found")
+        backup = item["backup"] or {}
+        transfer = item["transfers"][-1] if item["transfers"] else None
+        if not transfer or item["owner"] != backup.get("agent"):
+            raise Conflict("This assignment has not been handed off to its backup")
+        checkpoint = next((c for c in item["checkpoints"] if c["id"] == transfer["checkpoint_id"]),
+                          item["latestCheckpoint"])
+        workflow = next((w for w in data["directiveWorkflows"] if w["id"] == item["source_directive_id"]), None)
+        directive = next((r for r in (workflow or {}).get("revisions", [])
+                          if r["revision"] == item["source_revision"]), None)
+        name = "Claudius" if backup.get("agent") == "claude" else AGENTS.get(backup.get("agent"), "Backup")
+        link = data.get("workspaceLink") or {}
+        lines = [
+            f"# Resume assignment: {item['title']}",
+            f"Create XP Hub · {data.get('name', workspace)} · assignment {item['id']}",
+            f"Handed off: {AGENTS[transfer['previous_owner']]} → {name} · {transfer['recorded_at']} · "
+            f"Director's reason: {transfer['reason']}",
+            "",
+            f"Session: {backup.get('label') or name}.",
+            "Work only on this assignment. Do not use or disturb the Hollow Wood PowerShell session or its worktree.",
+            "Do not push to GitHub, merge, or change another agent's uncommitted work without the director's approval.",
+            "",
+            f"Project workspace: {link.get('path') or 'Not recorded'}",
+            f"Branch: {checkpoint['branch'] if checkpoint else item['branch'] or 'Not recorded'}",
+            f"Resume from revision: {checkpoint['revision'] if checkpoint else item['revision'] or 'Not recorded'}",
+            "",
+            f"## Source directive #{item['source_directive_id']}, revision {item['source_revision']}",
+            f"Scope: {directive['scope']}" if directive else "Directive text not found in this project.",
+            directive["body"] if directive else "",
+            "",
+        ]
+        if checkpoint:
+            lines += [
+                f"## Latest checkpoint ({AGENTS[checkpoint['owner']]}, {checkpoint['recorded_at']})",
+                f"Completed: {checkpoint['completed']}",
+                f"Outstanding: {checkpoint['outstanding']}",
+                f"Blocker: {checkpoint['blocker'] or 'None recorded'}",
+                f"Next action: {checkpoint['next_action']}",
+                "Evidence:", *[f"- {reference}" for reference in checkpoint["evidence"]], "",
+            ]
+        lines.append(f"When you stop, record a checkpoint for this assignment in Create XP Hub: {hub_url}")
+        return "\n".join(lines)
+
+    def record_session_launch(self, workspace, task_id, record):
+        with self.transaction() as db:
+            cursor = db.execute("""INSERT INTO session_launches
+                (workspace,task_id,transfer_id,agent,session_id,session_name,packet_path,
+                 working_directory,trigger,status,detail,launched_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (workspace, task_id, record.get("transfer_id"), record["agent"], record.get("session_id"),
+                 record["session_name"], record["packet_path"], record.get("working_directory"),
+                 record["trigger"], record["status"], record["detail"],
+                 datetime.now(timezone.utc).isoformat()))
+            return dict(db.execute("SELECT * FROM session_launches WHERE id=?",
+                                   (cursor.lastrowid,)).fetchone())
 
     def backup(self, destination):
         with closing(sqlite3.connect(self.path)) as source, closing(sqlite3.connect(destination)) as target:

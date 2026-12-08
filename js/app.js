@@ -147,6 +147,7 @@ function render(keepScroll = true) {
   }
 }
 onChange(() => render(true));
+document.addEventListener('hub-rerender', () => render(true));
 
 function closeNav() {
   document.getElementById('nav')?.classList.remove('open');

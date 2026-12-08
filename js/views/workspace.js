@@ -334,41 +334,6 @@ function managedProjectPanel() {
 
 const backupName = (backup) => (backup?.agent === 'claude' ? 'Claudius' : agentName(backup?.agent));
 
-function resumePacket(item) {
-  const transfer = item.transfers.at(-1);
-  const checkpoint = item.checkpoints.find((entry) => entry.id === transfer?.checkpoint_id) || item.latestCheckpoint;
-  const workflow = directiveWorkflow(item.source_directive_id);
-  const directive = workflow?.revisions.find((entry) => entry.revision === item.source_revision);
-  const project = getProject();
-  const hubUrl = `${location.origin}/?project=${encodeURIComponent(projectId)}#hub-tasks`;
-  return [
-    `# Resume assignment: ${item.title}`,
-    `Create XP Hub · ${workspace.name} · assignment ${item.id}`,
-    `Handed off: ${agentName(transfer.previous_owner)} → ${backupName(item.backup)} · ${stamp(transfer.recorded_at)} · Director's reason: ${transfer.reason}`,
-    '',
-    `Session: ${item.backup?.label || backupName(item.backup)}.`,
-    'Work only in this assignment. Do not use or disturb the Hollow Wood PowerShell session or its worktree.',
-    '',
-    `Project workspace: ${project?.workspaceStatus?.path || 'Not recorded'}`,
-    `Branch: ${checkpoint?.branch || item.branch || 'Not recorded'}`,
-    `Resume from revision: ${checkpoint?.revision || item.revision || 'Not recorded'}`,
-    '',
-    `## Source directive #${item.source_directive_id}, revision ${item.source_revision}`,
-    directive ? `Scope: ${directive.scope}` : 'Directive text not found in this project.',
-    directive ? directive.body : '',
-    '',
-    `## Latest checkpoint (${agentName(checkpoint?.owner)}, ${stamp(checkpoint?.recorded_at)})`,
-    `Completed: ${checkpoint?.completed}`,
-    `Outstanding: ${checkpoint?.outstanding}`,
-    `Blocker: ${checkpoint?.blocker || 'None recorded'}`,
-    `Next action: ${checkpoint?.next_action}`,
-    'Evidence:',
-    ...(checkpoint?.evidence || []).map((reference) => `- ${reference}`),
-    '',
-    `When you stop, record a checkpoint for this assignment in Create XP Hub: ${hubUrl}`,
-  ].join('\n');
-}
-
 function backupPanel(item) {
   if (!item.backup) return '';
   const name = backupName(item.backup);
@@ -381,16 +346,27 @@ function backupPanel(item) {
         <input type="hidden" name="taskId" value="${esc(item.id)}">
         <label>Director’s reason<textarea name="reason" required maxlength="1000" rows="2">${esc(agentName(item.owner))} reached its usage limit; ${esc(name)} resumes from the latest checkpoint.</textarea></label>
         <button class="btn pri" type="submit">Hand off to ${esc(name)}</button>
+        <p class="tiny dim">This transfers the assignment and opens a new Claude session for ${esc(name)} in its own window, separate from the Hollow Wood PowerShell session.</p>
       </form>`;
   } else if (handedOff) {
-    body = `<p>${esc(name)} owns this assignment now. Give this resume packet to ${esc(item.backup.label || name)}.</p>
-      <pre class="hub-resume-packet">${esc(resumePacket(item))}</pre>
-      <button class="btn res sm" type="button" data-act="hub-copy-resume" data-id="${esc(item.id)}">Copy resume packet</button>`;
+    const launches = item.sessionLaunches || [];
+    const latest = launches.at(-1);
+    body = `<p>${esc(name)} owns this assignment now.</p>
+      ${latest ? `<div class="${latest.status === 'launched' ? 'hub-session-launched' : 'hub-handoff-ready'}" role="status">
+        <strong>${latest.status === 'launched' ? `${esc(name)}’s session is open` : `${esc(name)}’s session did not open`}</strong>
+        · ${esc(stamp(latest.launched_at))} · ${esc(latest.detail)}
+        <small>Window “${esc(latest.session_name)}” · session ID <code>${esc(latest.session_id || 'none')}</code>
+          · packet <code>${esc(latest.packet_path)}</code></small></div>` : ''}
+      <div class="row">
+        <button class="btn sm" type="button" data-act="hub-launch-session" data-id="${esc(item.id)}">${latest ? `Open ${esc(name)}’s session again` : `Open ${esc(name)}’s session`}</button>
+        <button class="btn res sm" type="button" data-act="hub-copy-resume" data-id="${esc(item.id)}">Copy resume packet</button>
+      </div>
+      <details><summary>Resume packet</summary><pre class="hub-resume-packet">${esc(item.resumePacket || '')}</pre></details>`;
   } else if (item.owner === item.backup.agent) {
     body = `<p class="dim">${esc(name)} owns this assignment, so no backup handoff applies.</p>`;
   } else {
     body = `<p class="dim">If ${esc(agentName(item.owner))} reaches its limit, record a checkpoint and tick the usage-limit box.
-      The Hub then marks it unavailable and readies the handoff to ${esc(name)}.</p>`;
+      The Hub then marks it unavailable and readies the handoff to ${esc(name)}. Handing off opens ${esc(name)}’s session automatically.</p>`;
   }
   return `<section class="hub-backup-panel"><h3>Backup handoff</h3>
     <p class="hub-meta">Standing backup: ${esc(item.backup.label || name)}</p>${body}</section>`;
@@ -423,6 +399,11 @@ function workflowTrail(item) {
     const toBackup = item.backup && transfer.successor === item.backup.agent;
     steps.push(['Manual', `Director confirmed ${toBackup ? 'handoff' : 'transfer'} ${agentName(transfer.previous_owner)} → ${toBackup ? backupName(item.backup) : agentName(transfer.successor)}`, transfer.recorded_at]);
     if (toBackup) steps.push(['Automatic', `${backupName(item.backup)} recorded available and eligible for this task; resume packet prepared from the checkpoint`, transfer.recorded_at]);
+  }
+  for (const launch of item.sessionLaunches || []) {
+    steps.push([launch.trigger === 'handoff' ? 'Automatic' : 'Manual',
+      `${launch.status === 'launched' ? 'Opened' : 'Could not open'} ${backupName(item.backup)}’s Claude session${launch.trigger === 'relaunch' ? ' again' : ''}: ${launch.detail}`,
+      launch.launched_at]);
   }
   steps.sort((a, b) => (a[2] || '').localeCompare(b[2] || ''));
   return `<h3>Workflow trail</h3><ol class="hub-directive-history">${steps.map(([mode, text, at]) =>
@@ -1086,7 +1067,7 @@ export async function submit(form, render) {
       workspace = await request(base);
       if (CXP) assignments = await request('/api/assignments');
       toast(formType === 'transfer' ? 'Director-confirmed transfer recorded'
-        : formType === 'backup-handoff' ? 'Handed off · resume packet ready' : 'Hub record saved');
+        : formType === 'backup-handoff' ? 'Handed off · opening the backup’s Claude session' : 'Hub record saved', 6500);
       render();
     } catch (error) {
       toast(error.message, 6500);
@@ -1249,8 +1230,23 @@ export function selectTask(id, render) {
 export const actions = {
   async 'hub-copy-resume'(button) {
     const item = (workspace.hubWorkItems || []).find((entry) => entry.id === button.dataset.id);
-    if (!item) return;
-    toast(await copyText(resumePacket(item)) ? 'Resume packet copied' : 'Clipboard unavailable');
+    if (!item?.resumePacket) return;
+    toast(await copyText(item.resumePacket) ? 'Resume packet copied' : 'Clipboard unavailable');
+  },
+  async 'hub-launch-session'(button) {
+    if (!confirm('Open a new Claude session for this assignment? It starts in its own window and asks before changing files.')) return;
+    button.disabled = true;
+    try {
+      const {result} = await request(`${base}/assignments/${encodeURIComponent(button.dataset.id)}/launch-session`, {
+        method: 'POST', headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token}, body: '{}'});
+      workspace = await request(base);
+      toast(result.status === 'launched' ? 'Claude session opened' : `Session not opened: ${result.detail}`, 6500);
+      document.dispatchEvent(new CustomEvent('hub-rerender'));
+    } catch (error) {
+      toast(error.message, 6500);
+    } finally {
+      button.disabled = false;
+    }
   },
   async 'hub-copy-packet'(button) {
     const entry = workspace.correspondence.find((record) => record.id === Number(button.dataset.id));

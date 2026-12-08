@@ -5,14 +5,17 @@ Run `python local/server.py` for the original MycoHub service, or
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import secrets
+import shutil
 import sqlite3
 import subprocess
+import uuid
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
@@ -32,7 +35,8 @@ GITHUB_SYNC = re.compile(
 PROJECT_STATUS = re.compile(r"/api/workspaces/([a-z0-9-]+)/project-status")
 AUTHORIZATIONS = re.compile(r"/api/workspaces/([a-z0-9-]+)/authorizations")
 CHECKPOINT_ACTION = re.compile(r"/api/workspaces/([a-z0-9-]+)/checkpoints(?:/(\d+)/transfer)?")
-BACKUP_HANDOFF = re.compile(r"/api/workspaces/([a-z0-9-]+)/assignments/([a-z0-9-]{1,80})/handoff")
+BACKUP_HANDOFF = re.compile(
+    r"/api/workspaces/([a-z0-9-]+)/assignments/([a-z0-9-]{1,80})/(handoff|launch-session)")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
 LOCAL_SERVICE = re.compile(r"http://127\.0\.0\.1:\d{2,5}/")
 PROFILES = {
@@ -93,9 +97,16 @@ class Handler(BaseHTTPRequestHandler):
         match = ROUTE.fullmatch(path)
         if match and match[2] is None:
             try:
-                return self.json(200, self.server.store.workspace(match[1]))
+                data = self.server.store.workspace(match[1])
             except KeyError:
                 return self.json(404, {"error": "Workspace not found"})
+            if self.server.profile_name == "createxp-hub":
+                for item in data["hubWorkItems"]:
+                    backup = item.get("backup") or {}
+                    if item["transfers"] and item["owner"] == backup.get("agent"):
+                        item["resumePacket"] = self.server.store.resume_packet(
+                            match[1], item["id"], hub_url(self.server, match[1]))
+            return self.json(200, data)
         github_sync = GITHUB_SYNC.fullmatch(path)
         if github_sync:
             workspace, action = github_sync.groups()
@@ -184,7 +195,23 @@ class Handler(BaseHTTPRequestHandler):
             elif authorizations:
                 result = self.server.store.authorize_successor(authorizations[1], request)
             elif backup_handoff:
-                result = self.server.store.hand_off_to_backup(*backup_handoff.groups(), request)
+                workspace, task_id, action = backup_handoff.groups()
+                if action == "handoff":
+                    result = self.server.store.hand_off_to_backup(workspace, task_id, request)
+                    # Opening the backup's session is automatic, once, when the transfer is new.
+                    if result.get("created"):
+                        result["launch"] = launch_backup_session(
+                            self.server, workspace, task_id, result["id"], "handoff")
+                else:
+                    item = next((entry for entry in self.server.store.workspace(workspace)["hubWorkItems"]
+                                 if entry["id"] == task_id), None)
+                    if not item:
+                        raise KeyError("Project task not found")
+                    transfer = item["transfers"][-1] if item["transfers"] else None
+                    if not transfer or item["owner"] != (item.get("backup") or {}).get("agent"):
+                        raise Conflict("This assignment has not been handed off to its backup")
+                    result = launch_backup_session(self.server, workspace, task_id, transfer["id"],
+                                                   "relaunch")
             elif checkpoint_action:
                 workspace, checkpoint_id = checkpoint_action.groups()
                 result = (self.server.store.transfer_checkpoint(workspace, int(checkpoint_id), request)
@@ -256,6 +283,68 @@ def workspace_status(link):
     return status
 
 
+def hub_url(server, workspace):
+    return f"http://{server.host}/?project={workspace}#hub-tasks"
+
+
+def start_claude_console(command, working_directory, environment):
+    """Open a new, visible console window running the given Claude Code command."""
+    flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+    process = subprocess.Popen(command, cwd=working_directory, env=environment, creationflags=flags)
+    return process.pid
+
+
+def launch_backup_session(server, workspace, task_id, transfer_id, trigger):
+    """Write the resume packet to the Hub's data folder and open a separate Claude Code session.
+
+    The session runs in its own console window, in the project's workspace, with Claude Code's
+    normal permission prompts. It never reuses another agent's terminal session.
+    """
+    store = server.store
+    data = store.workspace(workspace)
+    item = next(entry for entry in data["hubWorkItems"] if entry["id"] == task_id)
+    backup = item.get("backup") or {}
+    packet = store.resume_packet(workspace, task_id, hub_url(server, workspace))
+    folder = Path(store.path).resolve().parent / "handoffs"
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    packet_path = folder / f"{workspace}-{task_id}-transfer{transfer_id}-{stamp}.md"
+    packet_path.write_text(packet, encoding="utf-8")
+    working_directory = (data.get("workspaceLink") or {}).get("path")
+    if not (isinstance(working_directory, str) and Path(working_directory).is_dir()):
+        working_directory = str(folder)
+    session_id = str(uuid.uuid4())
+    session_name = f"Claudius · {item['title']}"[:120]
+    prompt = (f"You are {backup.get('label') or 'the backup agent'}, taking over a Create XP Hub "
+              f"assignment from its checkpoint. Read the resume packet at {packet_path} and follow it. "
+              "Begin by summarising the checkpoint and your plan, then continue the work.")
+    record = {"transfer_id": transfer_id, "agent": backup.get("agent", "claude"),
+              "session_id": session_id, "session_name": session_name,
+              "packet_path": str(packet_path), "working_directory": working_directory,
+              "trigger": trigger}
+    launcher = getattr(server, "session_launcher", None)
+    claude = shutil.which("claude")
+    if launcher is None:
+        record.update(status="failed", detail="Automatic session launch is turned off for this service")
+    elif not claude:
+        record.update(status="failed", detail="Claude Code (claude) was not found on PATH")
+    else:
+        powershell = shutil.which("powershell") or "powershell.exe"
+        environment = dict(os.environ, CXP_CLAUDE=claude, CXP_SESSION_NAME=session_name,
+                           CXP_SESSION_ID=session_id, CXP_PROMPT=prompt)
+        command = [powershell, "-NoExit", "-NoProfile", "-Command",
+                   f"$Host.UI.RawUI.WindowTitle = $env:CXP_SESSION_NAME; "
+                   f"& $env:CXP_CLAUDE --name $env:CXP_SESSION_NAME --session-id $env:CXP_SESSION_ID "
+                   f"--permission-mode default $env:CXP_PROMPT"]
+        try:
+            pid = launcher(command, working_directory, environment)
+            record.update(status="launched",
+                          detail=f"Opened a new Claude Code window (process {pid}) in {working_directory}")
+        except OSError as exc:
+            record.update(status="failed", detail=f"Could not open the Claude session: {exc}")
+    return store.record_session_launch(workspace, task_id, record)
+
+
 def make_server(port, store, profile_name="mycohub"):
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.host = f"127.0.0.1:{server.server_port}"
@@ -293,6 +382,8 @@ def main():
         store.backup(args.backup)
         return
     with make_server(args.port or profile["port"], store, args.profile) as server:
+        if args.profile == "createxp-hub":
+            server.session_launcher = start_claude_console
         print(f"{profile['service']}: http://{server.host}/", flush=True)
         server.serve_forever()
 

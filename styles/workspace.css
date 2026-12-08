@@ -171,3 +171,5 @@
 .hub-check input { width: auto; flex: 0 0 auto; margin-top: .25rem; }
 .hub-resume-packet { white-space: pre-wrap; word-break: break-word; max-height: 22rem; overflow: auto;
   background: var(--soil-850); border: 1px solid var(--hairline-strong); border-radius: 9px; padding: .7rem .9rem; font-size: 12.5px; }
+.hub-session-launched { border: 1px solid var(--moss-400); border-radius: 9px; padding: .6rem .8rem; margin: .5rem 0; }
+.hub-session-launched small, .hub-handoff-ready small { display: block; margin-top: .3rem; }

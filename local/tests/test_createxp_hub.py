@@ -215,6 +215,74 @@ class CreateXPHub(unittest.TestCase):
             self.assertEqual(response.status, expected, body)
         self.assertEqual(body["result"]["successor"], "claude")
 
+    def hub_client(self, launcher=None):
+        server = make_server(0, self.store, "createxp-hub")
+        if launcher is not None:
+            server.session_launcher = launcher
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = http.client.HTTPConnection(server.host, timeout=5)
+        self.addCleanup(client.close)
+        client.request("GET", "/api/session")
+        token = json.loads(client.getresponse().read())["token"]
+
+        def call(method, path, body=None):
+            headers = {"Content-Type": "application/json", "Origin": "http://" + server.host,
+                       "X-MycoHub-Session": token} if body is not None else {}
+            client.request(method, path, json.dumps(body) if body is not None else None, headers)
+            response = client.getresponse()
+            return response.status, json.loads(response.read())
+        return call
+
+    def test_handoff_opens_one_separate_claude_session_with_the_packet(self):
+        task_id = self.dispatched_to_copilot()
+        self.checkpoint(task_id, limit=True)
+        launches = []
+        call = self.hub_client(lambda command, cwd, env: launches.append((command, cwd, env)) or 4242)
+        route = f"/api/workspaces/mycohub/assignments/{task_id}/handoff"
+        with patch("server.shutil.which", side_effect=lambda name: f"C:/fake/{name}.exe"):
+            status, body = call("POST", route, {"reason": "Copilot limit"})
+            self.assertEqual(status, 201, body)
+            launch = body["result"]["launch"]
+            self.assertEqual((launch["status"], launch["trigger"], launch["agent"]), ("launched", "handoff", "claude"))
+            again = call("POST", route, {"reason": "Clicked twice"})[1]["result"]
+        self.assertNotIn("launch", again)
+        self.assertEqual(len(launches), 1)
+        command, cwd, env = launches[0]
+        self.assertIn("--permission-mode default", command[-1])
+        self.assertIn("--session-id", command[-1])
+        self.assertEqual(env["CXP_SESSION_ID"], launch["session_id"])
+        self.assertIn(launch["packet_path"], env["CXP_PROMPT"])
+        packet = Path(launch["packet_path"]).read_text(encoding="utf-8")
+        self.assertIn("Do not use or disturb the Hollow Wood PowerShell session", packet)
+        self.assertIn("Next action: Do part two.", packet)
+        self.assertIn("Do not change project files.", packet)
+        self.assertTrue(Path(cwd).is_dir())
+        item = call("GET", "/api/workspaces/mycohub")[1]["hubWorkItems"][0]
+        self.assertEqual(item["resumePacket"], packet)
+        self.assertEqual([entry["trigger"] for entry in item["sessionLaunches"]], ["handoff"])
+
+    def test_relaunch_and_missing_claude_are_recorded(self):
+        task_id = self.dispatched_to_copilot()
+        self.checkpoint(task_id, limit=True)
+        call = self.hub_client(lambda command, cwd, env: 1)
+        base = f"/api/workspaces/mycohub/assignments/{task_id}"
+        with patch("server.shutil.which", return_value=None):
+            status, body = call("POST", base + "/launch-session", {})
+            self.assertEqual(status, 409, body)
+            launch = call("POST", base + "/handoff", {"reason": "Limit"})[1]["result"]["launch"]
+        self.assertEqual(launch["status"], "failed")
+        self.assertIn("not found", launch["detail"])
+        with patch("server.shutil.which", side_effect=lambda name: f"C:/fake/{name}.exe"):
+            status, body = call("POST", base + "/launch-session", {})
+        self.assertEqual((status, body["result"]["trigger"], body["result"]["status"]), (201, "relaunch", "launched"))
+
+    def test_resume_packet_needs_a_handoff(self):
+        task_id = self.dispatched_to_copilot()
+        with self.assertRaises(Conflict):
+            self.store.resume_packet("mycohub", task_id, "http://127.0.0.1:8810/")
+
     def test_mycohub_profile_keeps_its_identity(self):
         get = self.serve("mycohub")
         self.assertEqual(json.loads(get("/api/health")[1])["service"], "MycoHub")
