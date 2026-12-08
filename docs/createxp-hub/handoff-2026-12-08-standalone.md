@@ -163,6 +163,31 @@ Test directive #3, "TEST · Automatic Claudius session on handoff", was assigned
 - Its working folder is the project's linked workspace. For MycoHub that is the main checkout, `~/mycoquest-command-center`. The packet tells the session not to push, merge or touch another agent's work without approval.
 - When the Hub is launched with `LOCALAPPDATA` pointed elsewhere (the demo), the session inherits that variable.
 
+## Update, 2026-12-08 evening: checkpoints record who wrote them (Claudius)
+
+**Problem.** `create_checkpoint` stored `actor = "director"` on every checkpoint. When Claudius recorded checkpoint #4 for `mycohub / directive-3-r1` through the API, the record said the director wrote it.
+
+**Rule.** The checkpoint request may carry `"actor"`:
+- `"director"` is the default, so the Hub's checkpoint form is unchanged.
+- The agent that currently owns the task can record its own checkpoint.
+
+Any other value is rejected with *"A checkpoint is recorded by the director or the task owner"*, and nothing is written. The check runs inside the transaction, after the existing owner-changed check. No schema change was needed: `hub_checkpoints.actor` is free text.
+
+**Where it shows.**
+- Checkpoint list: "Owner · time · recorded by …".
+- Assignment trail: the step is labelled *Agent* rather than *Manual* when an agent wrote it.
+- Resume packet heading: `## Latest checkpoint (<owner>, recorded by <writer>, <time>)`.
+
+**How an agent records its own checkpoint.**
+1. `GET /api/session` for the token.
+2. `POST /api/workspaces/<project>/checkpoints` with the `X-MycoHub-Session` and `Origin: http://<host>` headers. The body is `taskId`, `owner`, `actor` (= owner), `branch`, `revision`, `completed`, `outstanding`, `blocker`, `nextAction` and `evidence[]`.
+
+**Existing records.** Older checkpoints keep `actor = director`; append-only history is not rewritten. Demo checkpoint #4 was written by Claudius before this fix and still reads "Director".
+
+**Tests.** `test_checkpoint_records_who_wrote_it` and a packet-heading assertion in `test_handoff_opens_one_separate_claude_session_with_the_packet`. The full suite (46 tests) passes.
+
+**Deploy.** The running Hub processes (:8810 and :8811) must be restarted to load the change.
+
 ## Next actionable steps
 
 1. Director: use http://127.0.0.1:8810/ to file the real current assignments: Copilot on MycoHub and Claudius on Hollow Wood.

@@ -1167,12 +1167,17 @@ class Store:
             owner = item["owner"]
             if request.get("owner") != owner:
                 raise Conflict("Task owner changed. Reload before recording a checkpoint.")
+            # Who wrote the checkpoint: the director (the Hub form's default) or the owning
+            # agent recording its own progress. Nobody else may write on the owner's behalf.
+            actor = request.get("actor", "director")
+            if actor not in ("director", owner):
+                raise ValueError("A checkpoint is recorded by the director or the task owner")
             cursor = db.execute("""INSERT INTO hub_checkpoints
                 (workspace,task_id,owner,branch,revision,completed,outstanding,blocker,
                  next_action,evidence,actor,recorded_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (workspace, task_id, owner, branch.strip(), revision.strip(), completed.strip(),
                  outstanding.strip(), blocker.strip(), next_action.strip(), json.dumps(
-                     [item.strip() for item in evidence]), "director", recorded_at))
+                     [item.strip() for item in evidence]), actor, recorded_at))
             db.execute("""UPDATE hub_work_items SET branch=?,revision=?,status='checkpointed'
                 WHERE workspace=? AND id=?""", (branch.strip(), revision.strip(), workspace, task_id))
             if limit_reached:
@@ -1185,7 +1190,7 @@ class Store:
             return dict(id=cursor.lastrowid, workspace=workspace, task_id=task_id, owner=owner,
                 branch=branch.strip(), revision=revision.strip(), completed=completed.strip(),
                 outstanding=outstanding.strip(), blocker=blocker.strip(),
-                next_action=next_action.strip(), evidence=evidence, actor="director",
+                next_action=next_action.strip(), evidence=evidence, actor=actor,
                 recorded_at=recorded_at)
 
     def transfer_checkpoint(self, workspace, checkpoint_id, request):
@@ -1338,7 +1343,9 @@ class Store:
         ]
         if checkpoint:
             lines += [
-                f"## Latest checkpoint ({AGENTS[checkpoint['owner']]}, {checkpoint['recorded_at']})",
+                f"## Latest checkpoint ({AGENTS[checkpoint['owner']]}, recorded by "
+                f"{'Director' if checkpoint['actor'] == 'director' else AGENTS.get(checkpoint['actor'], checkpoint['actor'])}, "
+                f"{checkpoint['recorded_at']})",
                 f"Completed: {checkpoint['completed']}",
                 f"Outstanding: {checkpoint['outstanding']}",
                 f"Blocker: {checkpoint['blocker'] or 'None recorded'}",

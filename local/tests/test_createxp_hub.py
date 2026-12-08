@@ -93,6 +93,24 @@ class CreateXPHub(unittest.TestCase):
             "completed": "Part one.", "outstanding": "Part two.", "nextAction": "Do part two.",
             "evidence": ["test"], "limitReached": limit})
 
+    def test_checkpoint_records_who_wrote_it(self):
+        task_id = self.dispatched_to_copilot()
+        self.assertEqual(self.checkpoint(task_id)["actor"], "director")
+        by_owner = self.store.create_checkpoint("mycohub", {
+            "taskId": task_id, "owner": "copilot", "actor": "copilot", "branch": "test/demo",
+            "revision": "r2", "completed": "Part one.", "outstanding": "Part two.",
+            "nextAction": "Do part two.", "evidence": ["test"]})
+        self.assertEqual(by_owner["actor"], "copilot")
+        reopened = Store(self.path, hub_configs(), assignments_on_dispatch=True)
+        self.assertEqual(reopened.assignments()[0]["latestCheckpoint"]["actor"], "copilot")
+        for actor in ("claude", "someone", 7):
+            with self.assertRaisesRegex(ValueError, "director or the task owner"):
+                self.store.create_checkpoint("mycohub", {
+                    "taskId": task_id, "owner": "copilot", "actor": actor, "branch": "test/demo",
+                    "revision": "r3", "completed": "x", "outstanding": "x",
+                    "nextAction": "x", "evidence": ["test"]})
+        self.assertEqual(len(self.store.workspace("mycohub")["hubWorkItems"][0]["checkpoints"]), 2)
+
     def test_every_project_names_claudius_as_standing_backup(self):
         for project in self.store.projects():
             backup = self.store.workspace(project["id"])["backup"]
@@ -257,6 +275,7 @@ class CreateXPHub(unittest.TestCase):
         packet = Path(launch["packet_path"]).read_text(encoding="utf-8")
         self.assertIn("Do not use or disturb the Hollow Wood PowerShell session", packet)
         self.assertIn("Next action: Do part two.", packet)
+        self.assertIn("## Latest checkpoint (GitHub Copilot, recorded by Director, ", packet)
         self.assertIn("Do not change project files.", packet)
         self.assertTrue(Path(cwd).is_dir())
         item = call("GET", "/api/workspaces/mycohub")[1]["hubWorkItems"][0]

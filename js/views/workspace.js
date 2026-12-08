@@ -47,6 +47,8 @@ const label = (value) => ({
   'dispatch-failed': 'Dispatch failed'
 }[value] || value.replaceAll('-', ' '));
 export const agentName = (id) => offices.find(([key]) => key === id)?.[1] || id;
+// Who wrote a record: the director, Claudius, or another agent's office name.
+const actorName = (id) => id === 'director' ? 'Director' : id === 'claude' ? 'Claudius' : agentName(id);
 export const taskTitle = (task) => task.candidate === legacyG1D4Sha
   ? 'G1D.4 · historical MycoHub label: G1D.5'
   : task.candidate === g1d5Sha ? 'G1D.5 Functional Anatomy' : task.title;
@@ -187,7 +189,7 @@ function directiveHistory(entry, workflow, revision) {
       · ${esc(item.actor === 'director' ? 'Director' : item.actor)} · ${esc(stamp(item.recorded))}</li>`
   }));
   for (const event of workflow.events) {
-    const actor = event.actor === 'director' ? 'Director' : event.actor === 'claude' ? 'Claudius' : agentName(event.actor);
+    const actor = actorName(event.actor);
     let text;
     if (event.kind === 'approved') text = `Approved by ${actor} · revision ${event.revision}`;
     else if (event.kind === 'manual-dispatch') text = CXP
@@ -388,7 +390,9 @@ function workflowTrail(item) {
     }
   }
   for (const checkpoint of item.checkpoints) {
-    steps.push(['Manual', `Checkpoint recorded for ${agentName(checkpoint.owner)} at ${checkpoint.revision}`, checkpoint.recorded_at]);
+    steps.push([checkpoint.actor === 'director' ? 'Manual' : 'Agent',
+      `Checkpoint recorded by ${actorName(checkpoint.actor)} for ${agentName(checkpoint.owner)} at ${checkpoint.revision}`,
+      checkpoint.recorded_at]);
   }
   for (const status of item.statusHistory || []) {
     if (status.source.startsWith('Usage limit reached')) {
@@ -921,7 +925,8 @@ function projectTaskPage(desk) {
           <h3>Checkpoint history</h3>
           ${item.checkpoints.length ? `<ol class="hub-file-list">${item.checkpoints.map((checkpoint) => {
             const transfer = item.transfers.find((record) => record.checkpoint_id === checkpoint.id);
-            return `<li><strong>${esc(agentName(checkpoint.owner))} · ${esc(stamp(checkpoint.recorded_at))}</strong>
+            return `<li><strong>${esc(agentName(checkpoint.owner))} · ${esc(stamp(checkpoint.recorded_at))}
+              · recorded by ${esc(actorName(checkpoint.actor))}</strong>
               <p><code>${esc(checkpoint.branch)} @ ${esc(checkpoint.revision)}</code></p>
               <p><b>Completed:</b> ${esc(checkpoint.completed)}</p>
               <p><b>Outstanding:</b> ${esc(checkpoint.outstanding)}</p>
