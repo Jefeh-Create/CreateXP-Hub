@@ -15,6 +15,13 @@ AGENTS = {
     "claude": "Claude Code", "codex": "Codex", "gemini": "Gemini",
     "copilot": "GitHub Copilot", "gpt": "GPT",
 }
+# The Create XP crew shown on Studio Command. Hydrogen has no Hub records yet (the record
+# tables only accept AGENTS), so its card says so instead of inventing a state.
+CREW = (("claude", "Claudius"), ("copilot", "Copilot"), ("codex", "Codex / Dot"),
+        ("gemini", "Gemini"), ("hydrogen", "Hydrogen"))
+MANIFEST_FIELDS = ("manifestVersion", "owner", "colour", "allowedAgents", "backup",
+                   "tracker", "workRules")
+OPEN_DIRECTIVE_STATES = ("draft", "needs-approval", "approved-awaiting-dispatch", "dispatch-failed")
 
 
 class Store:
@@ -314,14 +321,19 @@ class Store:
             projects = []
             for row in db.execute("SELECT id,config FROM workspaces"):
                 config = json.loads(row["config"])
-                projects.append({
+                project = {
                     "id": row["id"], "name": config.get("name", row["id"]),
                     "description": config.get("description", ""),
                     "repository": config.get("repository", ""),
                     "defaultBranch": config.get("defaultBranch", "main"),
                     "projectOrder": config.get("projectOrder", 0 if row["id"] == "undergrowth" else 100),
                     "workspaceLink": config.get("workspaceLink"),
-                })
+                }
+                # Connector manifest v1 fields (Create XP Hub projects only). MycoHub's own
+                # workspace seeds have no manifest, so its project list is unchanged.
+                if config.get("manifestVersion"):
+                    project["manifest"] = {key: config.get(key) for key in MANIFEST_FIELDS}
+                projects.append(project)
             return sorted(projects, key=lambda project: (project["projectOrder"], project["name"]))
 
     def assignments(self):
@@ -346,6 +358,213 @@ class Store:
                         "dispatch": item.get("dispatch"),
                     })
             return result
+
+    # ---------------------------------------------------------------- Create XP platform views
+    # Read-only aggregations over the records above. They never write, so every rule enforced
+    # by the record methods (exact-revision approval, append-only history, director-confirmed
+    # handoff) is untouched.
+
+    def _all_workspaces(self, project=None):
+        ids = [item["id"] for item in self.projects()]
+        if project is not None:
+            if project not in ids:
+                raise KeyError("Project not found")
+            ids = [project]
+        return [self.workspace(workspace_id) for workspace_id in ids]
+
+    @staticmethod
+    def _href(project, view, **params):
+        query = "&".join([f"project={project}"] + [f"{key}={value}" for key, value in params.items()])
+        return f"?{query}#{view}"
+
+    def needs_you(self, workspaces=None):
+        """Everything waiting on the director, across all projects, oldest first."""
+        items = []
+        for data in workspaces if workspaces is not None else self._all_workspaces():
+            project, name = data["id"], data.get("name", data["id"])
+            for workflow in data["directiveWorkflows"]:
+                if workflow["status"] not in OPEN_DIRECTIVE_STATES:
+                    continue
+                revision = workflow["revisions"][-1]
+                events = [event for event in workflow["events"] if event["revision"] == revision["revision"]]
+                if workflow["status"] == "approved-awaiting-dispatch":
+                    kind, action = "dispatch-directive", "Send it and record the dispatch"
+                    since = next(event["recorded"] for event in events if event["kind"] == "approved")
+                elif workflow["status"] == "dispatch-failed":
+                    kind, action = "dispatch-failed", "Dispatch failed: decide how to resend"
+                    since = next(event["recorded"] for event in events if event["kind"] == "dispatch-failed")
+                else:
+                    kind, action = "approve-directive", ("Approve revision" if workflow["status"] == "draft"
+                                                         else "Approve the new revision")
+                    since = revision["recorded"]
+                items.append({
+                    "kind": kind, "project": project, "projectName": name, "agent": revision["agent"],
+                    "title": revision["title"], "action": action,
+                    "detail": f"Directive #{workflow['id']}, revision {revision['revision']} for {AGENTS.get(revision['agent'], revision['agent'])}",
+                    "since": since, "href": self._href(project, "hub-directives", directive=workflow["id"]),
+                })
+            for item in data["hubWorkItems"]:
+                if not item["handoffReady"]:
+                    continue
+                backup = item["backup"] or {}
+                items.append({
+                    "kind": "handoff-ready", "project": project, "projectName": name, "agent": item["owner"],
+                    "title": item["title"], "action": f"Hand off to {'Claudius' if backup.get('agent') == 'claude' else backup.get('agent')}",
+                    "detail": f"{AGENTS.get(item['owner'], item['owner'])} reached its limit at checkpoint {item['latestCheckpoint']['revision']}",
+                    "since": item["ownerStatus"]["recorded_at"],
+                    "href": self._href(project, "hub-tasks", work=item["id"]),
+                })
+            for task in data["tasks"]:
+                if task["state"] not in ("needs-disposition", "awaiting-approval"):
+                    continue
+                disposition = task["state"] == "needs-disposition"
+                items.append({
+                    "kind": "disposition" if disposition else "permission", "project": project,
+                    "projectName": name, "agent": task.get("author"), "title": task.get("title", task["id"]),
+                    "action": "Record your disposition" if disposition else "Human permission required",
+                    "detail": f"Candidate {task['candidate'][:12]}",
+                    "since": task["history"][-1]["recorded"] if task["history"] else "",
+                    "href": self._href(project, "hub-desk" if disposition else "hub-tasks", candidate=task["id"]),
+                })
+        return sorted(items, key=lambda entry: entry["since"] or "")
+
+    def studio(self):
+        """Studio Command: the director's queue, the crew and the project portfolio."""
+        workspaces = self._all_workspaces()
+        needs = self.needs_you(workspaces)
+        statuses = [status for data in workspaces for status in data["projectStatuses"]]
+        capacity = {entry["agent"]: entry for entry in (workspaces[0]["teamCapacity"] if workspaces else [])}
+        work = [dict(item, project=data["id"], projectName=data.get("name", data["id"]))
+                for data in workspaces for item in data["hubWorkItems"]]
+
+        def last_touched(item):
+            moments = [item["dispatch"]["recorded"] if item.get("dispatch") else ""]
+            moments += [entry["recorded_at"] for entry in item["checkpoints"] + item["transfers"]]
+            return max(moments)
+
+        crew = []
+        for agent, name in CREW:
+            owned = sorted((item for item in work if item["owner"] == agent), key=last_touched, reverse=True)
+            checkpoints = [checkpoint["recorded_at"] for item in work for checkpoint in item["checkpoints"]
+                           if checkpoint["owner"] == agent]
+            status = max((entry for entry in statuses if entry["agent"] == agent),
+                         key=lambda entry: (entry["observed_at"], entry["recorded_at"]), default=None)
+            current = owned[0] if owned else None
+            crew.append({
+                "agent": agent, "name": name, "connected": agent in AGENTS,
+                "availability": status["availability"] if status else "unknown",
+                "availabilitySource": status["source"] if status else None,
+                "availabilityObserved": status["observed_at"] if status else None,
+                "availabilityStale": status["stale"] if status else None,
+                "currentAssignment": {
+                    "project": current["project"], "projectName": current["projectName"],
+                    "id": current["id"], "title": current["title"], "status": current["status"],
+                    "href": self._href(current["project"], "hub-tasks", work=current["id"]),
+                } if current else None,
+                "assignmentCount": len(owned),
+                "lastCheckpoint": max(checkpoints) if checkpoints else None,
+                "usage": capacity.get(agent),
+            })
+        portfolio = []
+        for data in workspaces:
+            items = data["hubWorkItems"]
+            portfolio.append({
+                "project": data["id"], "activeAssignments": len(items),
+                "handoffReady": sum(1 for item in items if item["handoffReady"]),
+                "openDirectives": sum(1 for workflow in data["directiveWorkflows"]
+                                      if workflow["status"] in OPEN_DIRECTIVE_STATES),
+                "needsYou": sum(1 for entry in needs if entry["project"] == data["id"]),
+                "board": {status: [{"id": item["id"], "title": item["title"], "owner": item["owner"],
+                                    "branch": item["branch"], "revision": item["revision"],
+                                    "handoffReady": item["handoffReady"],
+                                    "latestCheckpoint": (item["latestCheckpoint"] or {}).get("recorded_at"),
+                                    "href": self._href(data["id"], "hub-tasks", work=item["id"])}
+                                   for item in items if item["status"] == status]
+                          for status in sorted({item["status"] for item in items})},
+            })
+        return {"needsYou": needs, "attention": len(needs), "crew": crew, "portfolio": portfolio}
+
+    ACTIVITY_CATEGORIES = ("directive", "approval", "dispatch", "checkpoint", "handoff", "session",
+                           "availability", "qa", "return")
+
+    def activity(self, project=None, agent=None, limit=200):
+        """One newest-first stream of everything recorded across projects."""
+        if agent is not None and agent not in AGENTS and agent != "director":
+            raise ValueError("Choose a known agent or director")
+        if type(limit) is not int or not 1 <= limit <= 1000:
+            raise ValueError("Limit must be between 1 and 1000")
+        stream = []
+
+        def add(data, key, category, at, title, detail, agents, actor, href):
+            stream.append({
+                "id": f"{data['id']}:{key}", "project": data["id"],
+                "projectName": data.get("name", data["id"]), "category": category, "at": at or "",
+                "title": title, "detail": detail, "agents": [a for a in agents if a],
+                "actor": actor, "href": href,
+            })
+
+        for data in self._all_workspaces(project):
+            pid = data["id"]
+            for workflow in data["directiveWorkflows"]:
+                did = workflow["id"]
+                href = self._href(pid, "hub-directives", directive=did)
+                by_revision = {revision["revision"]: revision for revision in workflow["revisions"]}
+                for revision in workflow["revisions"]:
+                    add(data, f"directive:{did}:r{revision['revision']}", "directive", revision["recorded"],
+                        f"Directive #{did} {'filed' if revision['revision'] == 1 else 'revised'}: {revision['title']}",
+                        f"Revision {revision['revision']} for {AGENTS.get(revision['agent'], revision['agent'])}",
+                        [revision["agent"]], revision["actor"], href)
+                for event in workflow["events"]:
+                    recipient = by_revision.get(event["revision"], {}).get("agent")
+                    category, title = {
+                        "approved": ("approval", "Directive approved"),
+                        "manual-dispatch": ("dispatch", "Directive dispatched"),
+                        "acknowledged": ("dispatch", "Dispatch acknowledged"),
+                        "engineering-handoff": ("handoff", "Engineering handoff returned"),
+                        "dispatch-failed": ("dispatch", "Dispatch failed"),
+                    }[event["kind"]]
+                    add(data, f"directive-event:{event['id']}", category, event["recorded"],
+                        f"{title}: #{did}, revision {event['revision']}", event["detail"],
+                        [recipient, event["actor"]], event["actor"], href)
+            for entry in data["correspondence"]:
+                if entry["kind"] in ("research", "review", "implementation", "dispatch"):
+                    add(data, f"correspondence:{entry['id']}",
+                        "dispatch" if entry["kind"] == "dispatch" else "return", entry["recorded"],
+                        f"{entry['kind'].capitalize()} filed: {entry['title']}", entry["source"] or "",
+                        [entry["agent"]], entry["agent"],
+                        self._href(pid, f"office-{entry['agent']}"))
+            for task in data["tasks"]:
+                for event in task["history"]:
+                    category = {"qa": "qa", "handoff": "handoff", "disposition": "approval"}.get(event.get("kind"), "qa")
+                    add(data, f"task:{task['id']}:r{event['revision']}", category, event["recorded"],
+                        f"{task.get('title', task['id'])}: {event.get('outcome', '').replace('-', ' ')}",
+                        event.get("note", ""), [event.get("attributedTo"), event.get("actor")],
+                        event.get("actor"), self._href(pid, "hub-desk", candidate=task["id"]))
+            for item in data["hubWorkItems"]:
+                href = self._href(pid, "hub-tasks", work=item["id"])
+                for checkpoint in item["checkpoints"]:
+                    add(data, f"checkpoint:{checkpoint['id']}", "checkpoint", checkpoint["recorded_at"],
+                        f"Checkpoint: {item['title']}",
+                        f"{checkpoint['branch']} @ {checkpoint['revision']} · Next: {checkpoint['next_action']}",
+                        [checkpoint["owner"], checkpoint["actor"]], checkpoint["actor"], href)
+                for transfer in item["transfers"]:
+                    add(data, f"transfer:{transfer['id']}", "handoff", transfer["recorded_at"],
+                        f"Handoff confirmed: {item['title']}",
+                        f"{AGENTS.get(transfer['previous_owner'])} → {AGENTS.get(transfer['successor'])} · {transfer['reason']}",
+                        [transfer["previous_owner"], transfer["successor"], transfer["actor"]],
+                        transfer["actor"], href)
+                for launch in item["sessionLaunches"]:
+                    add(data, f"session:{launch['id']}", "session", launch["launched_at"],
+                        f"Session {'opened' if launch['status'] == 'launched' else 'not opened'}: {item['title']}",
+                        launch["detail"], [launch["agent"]], "director", href)
+                for status in item["statusHistory"]:
+                    add(data, f"status:{status['id']}", "availability", status["recorded_at"],
+                        f"{AGENTS.get(status['agent'])} {status['availability']}: {item['title']}",
+                        status["source"], [status["agent"]], "director", href)
+        if agent is not None:
+            stream = [entry for entry in stream if agent in entry["agents"]]
+        stream.sort(key=lambda entry: entry["at"], reverse=True)
+        return stream[:limit]
 
     @staticmethod
     def _is_stale(observed_at):

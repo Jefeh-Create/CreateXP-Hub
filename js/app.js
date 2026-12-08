@@ -11,6 +11,7 @@ import * as domains from './views/domains.js';
 import * as record from './views/record.js';
 import * as tracker from './tracker.js';
 import * as hub from './views/workspace.js';
+import * as platform from './views/platform.js';
 
 // Hosted copy (e.g. GitHub Pages): no local server, so hide the controls that need one.
 const PUBLIC = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
@@ -25,6 +26,15 @@ if (HUB) {
   if (CXP) document.documentElement.classList.add('createxp-hub');
   const brand = document.querySelector('.brand');
   brand.href = '#hub-home';
+  if (CXP) {
+    // Create XP identity: its own mark and favicon, and a global "needs you" badge.
+    const mark = '<svg viewBox="0 0 40 40" width="28" height="28" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#14171d" stroke="#c4f04d" stroke-width="2"/><path d="M12 13l7 7-7 7M21 27h8" stroke="#c4f04d" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    brand.querySelector('.brand-mark').innerHTML = mark;
+    document.querySelector('link[rel="icon"]').href = `data:image/svg+xml,${encodeURIComponent(mark.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+    document.querySelector('.grow').insertAdjacentHTML('afterend',
+      '<a class="cxp-attention" id="cxpAttention" href="#cxp-inbox" aria-label="Needs you"></a>');
+    document.getElementById('searchBtn').innerHTML = `${icon('search')} Jump to… <kbd>/</kbd>`;
+  }
   brand.setAttribute('aria-label', `${PRODUCT}, Command Center`);
   brand.querySelector('.brand-txt').innerHTML = CXP
     ? '<b>Create XP Hub</b><small>Operations platform · Create XP</small>'
@@ -34,11 +44,12 @@ if (HUB) {
     : 'Create XP Hub · MycoHub by CreatEXP';
 }
 
-const VIEWS = CXP ? { ...hub.views }
+const VIEWS = CXP ? { ...hub.views, ...platform.views }
   : { ...orient.views, ...now.views, ...git.views, ...tracker.views, ...domains.views, ...record.views,
     ...(HUB ? hub.views : {}) };
 const HOME_VIEW = CXP ? 'hub-home' : 'overview';
-const ACTIONS = { ...now.actions, ...git.actions, ...tracker.actions, ...record.actions, ...hub.actions };
+const ACTIONS = { ...now.actions, ...git.actions, ...tracker.actions, ...record.actions, ...hub.actions,
+  ...(CXP ? platform.actions : {}) };
 const FORMS = { ...now.forms, ...record.forms };
 
 const ARCHIVE_NAV = [
@@ -57,9 +68,15 @@ const HUB_NAV = [
 ];
 const ARCHIVE_ENTRY = ['', 'Development archive', [['overview', 'MycoQuest Development Archive', 'atlas']]];
 const inHubOffice = (view) => HUB && (view.startsWith('hub-') || view.startsWith('office-'));
-const NAV = CXP ? HUB_NAV : HUB ? [...HUB_NAV, ...ARCHIVE_NAV] : ARCHIVE_NAV;
-const TITLES = Object.fromEntries(NAV.flatMap((g) => g[2].map(([id, label]) => [id, label])));
+// Create XP platform rail: Studio, Projects, Agents, Builds, Inbox, Activity, then the
+// current project's Project Space. Record pages (Directives, Assignments, Desk, offices) sit
+// under the project's Records tab.
+const CXP_NAV = [['', 'Create XP', platform.NAV], ['', 'Project Space', platform.PROJECT_NAV.map(([id, label]) =>
+  [id, label, { 'project-overview': 'dossier', 'project-board': 'board', 'project-records': 'ledger', 'project-settings': 'editor' }[id]])]];
+const NAV = CXP ? CXP_NAV : HUB ? [...HUB_NAV, ...ARCHIVE_NAV] : ARCHIVE_NAV;
+const TITLES = Object.fromEntries([...(CXP ? HUB_NAV : []), ...NAV].flatMap((g) => g[2].map(([id, label]) => [id, label])));
 if (HUB) TITLES.overview = 'MycoQuest Development Archive';
+if (CXP) Object.assign(TITLES, { 'hub-home': 'Studio Command', 'project-graph': 'Work Graph', 'hub-tasks': 'Assignments & checkpoints' });
 
 /* ------------------------------------------------------------------ rendering */
 function badges() {
@@ -73,7 +90,24 @@ function badges() {
   };
 }
 
+function renderCxpNav() {
+  const count = platform.attention();
+  const current = platform.RECORD_VIEWS.includes(S.view) ? 'project-records' : S.view;
+  const project = hub.getProject();
+  const badge = document.getElementById('cxpAttention');
+  if (badge) {
+    badge.hidden = count == null;
+    badge.className = `cxp-attention${count ? ' hot' : ''}`;
+    badge.innerHTML = `<span>Needs you</span><b>${count ?? 0}</b>`;
+    badge.setAttribute('aria-label', `${count ?? 0} item${count === 1 ? '' : 's'} need you`);
+  }
+  document.getElementById('nav').innerHTML = `<div class="cxp-rail">${CXP_NAV.map(([, label, items], index) =>
+    `<div class="grp">${esc(index && project ? project.name : label)}</div>${items.map(([id, l, ic]) =>
+      `<a href="#${id}" class="${current === id ? 'on' : ''}"${current === id ? ' aria-current="page"' : ''}>${icon(ic)}${esc(l)}${id === 'cxp-inbox' && count ? `<span class="n hot">${count}</span>` : ''}</a>`).join('')}`).join('')}</div>`;
+}
+
 function renderNav() {
+  if (CXP) return renderCxpNav();
   const bd = badges();
   const groups = CXP ? HUB_NAV : !HUB ? NAV : inHubOffice(S.view) ? [...HUB_NAV, ARCHIVE_ENTRY] :
     [['', 'MycoHub', [['hub-home', 'Director’s Command Center', 'gauge']]], ...ARCHIVE_NAV];
@@ -87,8 +121,10 @@ function renderHeader() {
     const project = hub.getProject();
     const service = project?.workspaceStatus?.service;
     document.getElementById('syncStrip').innerHTML = `${hub.projectSelector()}
-      <span>${esc(project?.name || 'Project')} · Managed project</span>
-      ${service ? `<a href="${esc(service)}" target="_blank" rel="noopener noreferrer">Open ${esc(project.workspaceStatus.serviceLabel || 'project service')} ↗</a>` : ''}`;
+      <a href="#project-overview">${esc(project?.name || 'Project')} · Project Space</a>
+      ${service ? `<a href="${esc(service)}" target="_blank" rel="noopener noreferrer">Open ${esc(project.workspaceStatus.serviceLabel || 'project service')} ↗</a>` : ''}
+      <span class="grow"></span>
+      <button class="btn sm ghost" type="button" data-act="cxp-refresh">${icon('loop')} Refresh</button>`;
     return;
   }
   if (HUB) {
@@ -131,7 +167,11 @@ function render(keepScroll = true) {
   renderNav(); renderHeader();
   const main = document.getElementById('main');
   let html;
-  try { html = VIEWS[S.view](); }
+  try {
+    html = VIEWS[S.view]();
+    // In Create XP Hub the record pages live inside the project's Records tab.
+    if (CXP && platform.RECORD_VIEWS.includes(S.view)) html = platform.projectHeader('project-records') + html;
+  }
   catch (e) { console.error(e); html = `<div class="banner">${icon('warn')}<div>This view failed to render: ${esc(e.message)}. Check the data files for a typo.</div></div>`; }
   main.innerHTML = `<div class="${lastView !== S.view ? 'page-turn' : ''}">${html}</div>`;
   document.title = `${TITLES[S.view] || 'Command center'} · ${HUB ? PRODUCT : 'MycoQuest Playtest Command Center'}`;
@@ -147,7 +187,11 @@ function render(keepScroll = true) {
   }
 }
 onChange(() => render(true));
-document.addEventListener('hub-rerender', () => render(true));
+document.addEventListener('hub-rerender', (event) => {
+  // Records changed (e.g. a session launch): refresh the platform views before drawing.
+  if (CXP && !event.detail?.reloaded) platform.load().then(() => render(true));
+  else render(true);
+});
 
 function closeNav() {
   document.getElementById('nav')?.classList.remove('open');
@@ -161,9 +205,22 @@ function go(view, focusId) {
   render(false);
   if (focusId) requestAnimationFrame(() => { const el = document.getElementById(`t-${focusId}`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.style.boxShadow = '0 0 0 2px var(--amber-500)'; setTimeout(() => (el.style.boxShadow = ''), 1600); } });
 }
+let navigation = 0;
 window.addEventListener('popstate', () => {
   const v = location.hash.slice(1);
   closeNav();
+  if (CXP) {
+    // Reloads can finish out of order; only the newest navigation may choose the view,
+    // and it uses the address as it is when the data arrives.
+    const current = ++navigation;
+    Promise.all([hub.load(), platform.load()]).then(() => {
+      if (current !== navigation) return;
+      const latest = location.hash.slice(1);
+      if (VIEWS[latest]) S.view = latest;
+      render(false);
+    });
+    return;
+  }
   if (HUB) {
     hub.load().then(() => { if (VIEWS[v]) S.view = v; render(false); });
     return;
@@ -219,6 +276,13 @@ document.addEventListener('change', (e) => {
   const t = e.target, ds = t.dataset;
   if (HUB && t.id === 'hubProjectSelect') {
     hub.selectProject(t.value).then(() => render(false)).catch((error) => toast(error.message, 6500));
+    return;
+  }
+  if (CXP && ds.cxpFilter) {
+    platform.setFilter(ds.cxpFilter, t.value).then(() => {
+      render(true);
+      document.querySelector(`[data-cxp-filter="${ds.cxpFilter}"]`)?.focus();
+    });
     return;
   }
   if (ds.hubTask !== undefined) return hub.selectTask(t.value, () => render(true));
@@ -277,7 +341,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('submit', (e) => {
   if (HUB && e.target.matches('form[data-hub-form]')) {
     e.preventDefault();
-    return hub.submit(e.target, () => render(true));
+    return hub.submit(e.target, () => (CXP ? platform.load().then(() => render(true)) : render(true)));
   }
   const f = e.target.closest('form[data-form]');
   if (!f) return;
@@ -357,7 +421,7 @@ async function refreshPublic(quiet) {
 }
 
 async function boot() {
-  await Promise.all([loadAll(), ...(HUB ? [hub.load()] : [])]);
+  await Promise.all([loadAll(), ...(HUB ? [hub.load()] : []), ...(CXP ? [platform.load()] : [])]);
   if (D.errors.length) {
     document.getElementById('main').innerHTML = `<div class="banner">${icon('warn')}<div><b>Some data files could not be loaded.</b><br>${D.errors.map(esc).join('<br>')}<br><br>Open the site with <b>Open Command Center.cmd</b> (it serves the folder locally). Browsers block reading data files from a double-clicked HTML page.</div></div>`;
     return;

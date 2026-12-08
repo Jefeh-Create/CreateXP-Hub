@@ -22,6 +22,7 @@ from urllib.request import urlopen
 from mimetypes import guess_type
 
 from github_sync import GitHubUnavailable, list_branches, list_commits
+from manifest import ManifestError, validate_manifests
 from store import Conflict, Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,6 +95,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(200, projects)
         if path == "/api/assignments":
             return self.json(200, self.server.store.assignments())
+        if path in ("/api/studio", "/api/activity") and self.server.profile_name == "createxp-hub":
+            # Read-only platform views; the MycoHub profile does not serve them.
+            if path == "/api/studio":
+                return self.json(200, self.server.store.studio())
+            query = parse_qs(urlsplit(self.path).query)
+            try:
+                limit = query.get("limit", ["200"])[0]
+                if not limit.isdigit():
+                    raise ValueError("Limit must be between 1 and 1000")
+                return self.json(200, self.server.store.activity(
+                    project=query.get("project", [None])[0] or None,
+                    agent=query.get("agent", [None])[0] or None, limit=int(limit)))
+            except ValueError as exc:
+                return self.json(400, {"error": str(exc)})
+            except KeyError:
+                return self.json(404, {"error": "Project not found"})
         match = ROUTE.fullmatch(path)
         if match and match[2] is None:
             try:
@@ -151,10 +168,11 @@ class Handler(BaseHTTPRequestHandler):
         body = file.read_bytes()
         if path == "/index.html":
             marker = b'<meta name="mycohub-local" content="1">\n'
+            styles = b'<link rel="stylesheet" href="/styles/workspace.css">'
             if self.server.profile_name == "createxp-hub":
                 marker += b'<meta name="createxp-hub" content="1">\n'
-            body = body.replace(b"</head>", marker +
-                b'<link rel="stylesheet" href="/styles/workspace.css"></head>', 1)
+                styles += b'\n<link rel="stylesheet" href="/styles/createxp.css">'
+            body = body.replace(b"</head>", marker + styles + b"</head>", 1)
         self.respond(200, body, guess_type(file.name)[0] or "application/octet-stream")
 
     def do_POST(self):
@@ -369,6 +387,21 @@ def make_server(port, store, profile_name="mycohub"):
     return server
 
 
+def load_configs(profile_name):
+    """Read a profile's project files. Create XP Hub files are connector manifests (v1)."""
+    folder = ROOT / PROFILES[profile_name]["configs"]
+    loaded = []
+    for path in sorted(folder.glob("*.json")):
+        where = f"{PROFILES[profile_name]['configs']}/{path.name}"
+        try:
+            loaded.append((where, json.loads(path.read_text(encoding="utf-8"))))
+        except (UnicodeError, json.JSONDecodeError) as exc:
+            raise ManifestError(f"{where}: not valid JSON ({exc})") from exc
+    if profile_name == "createxp-hub":
+        return validate_manifests(loaded)
+    return [config for _, config in loaded]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", choices=sorted(PROFILES), default="mycohub")
@@ -379,8 +412,10 @@ def main():
     private = (Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
                / "CreatEXP" / profile["directory"])
     private.mkdir(parents=True, exist_ok=True, mode=0o700)
-    configs = [json.loads(path.read_text(encoding="utf-8"))
-               for path in sorted((ROOT / profile["configs"]).glob("*.json"))]
+    try:
+        configs = load_configs(args.profile)
+    except ManifestError as exc:
+        raise SystemExit(f"{profile['service']} did not start: {exc}")
     store = Store(private / profile["database"], configs,
                   assignments_on_dispatch=profile["assignments_on_dispatch"])
     if args.backup:

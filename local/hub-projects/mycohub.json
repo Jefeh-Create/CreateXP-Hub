@@ -1,10 +1,19 @@
 {
+  "manifestVersion": 1,
   "id": "mycohub",
   "name": "MycoHub",
   "description": "Local director workspace, development archive and pilot workflow service for MycoQuest.",
   "projectOrder": 0,
   "repository": "https://github.com/Jefeh-Create/mycoquest-command-center",
   "defaultBranch": "main",
+  "owner": "Jeffry Batista, Executive Director",
+  "colour": "#3fd6a4",
+  "allowedAgents": ["copilot", "claude", "codex", "gemini"],
+  "tracker": {"url": "http://127.0.0.1:8792/", "label": "MycoHub"},
+  "workRules": [
+    "Never modify the live MycoHub service on port 8792, its checkout or its database.",
+    "Acceptance is for an exact revision and needs the director's approval."
+  ],
   "workspaceLink": {
     "path": "~/mycoquest-command-center",
     "service": "http://127.0.0.1:8792/",

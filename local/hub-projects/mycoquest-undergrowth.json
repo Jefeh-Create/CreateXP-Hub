@@ -1,10 +1,19 @@
 {
+  "manifestVersion": 1,
   "id": "mycoquest-undergrowth",
   "name": "MycoQuest: UnderGrowth",
   "description": "The first MycoQuest game. Restore the fungal realm.",
   "projectOrder": 1,
   "repository": "https://github.com/Jefeh-Create/Mycoquest.Undergrowth",
   "defaultBranch": "main",
+  "owner": "Jeffry Batista, Executive Director",
+  "colour": "#e59a3c",
+  "allowedAgents": ["claude", "codex", "gemini", "copilot"],
+  "tracker": {"url": "http://127.0.0.1:8792/?project=undergrowth#hub-home", "label": "MycoHub"},
+  "workRules": [
+    "Never touch the Hollow Wood worktree or the Claudius PowerShell session working on it.",
+    "A candidate is accepted only after the director playtests that exact revision."
+  ],
   "workspaceLink": {
     "path": "~/Undergrowth.RPG/underbloom",
     "activeWorkspaces": [

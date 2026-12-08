@@ -284,6 +284,8 @@ export function getWorkspace() {
   return workspace || null;
 }
 
+export const getProjects = () => projects;
+
 export function getProject() {
   return projects.find((project) => project.id === projectId) || null;
 }
@@ -310,7 +312,7 @@ function crossProjectPanel() {
   </section>`;
 }
 
-function managedProjectPanel() {
+export function managedProjectPanel() {
   const project = getProject();
   const status = project?.workspaceStatus;
   if (!status) return '';
@@ -441,7 +443,7 @@ export function githubSyncRecordsSection() {
   </section>`;
 }
 
-function githubSyncPanel() {
+export function githubSyncPanel() {
   const sync = workspace.githubSync || {};
   const preview = previewHidden ? null : sync.latestPreview;
   const branches = [...new Set([sync.defaultBranch, sync.lastCheck?.branch,
@@ -504,7 +506,7 @@ function githubSyncPanel() {
   </section>`;
 }
 
-function capacityPanel() {
+export function capacityPanel() {
   const capacity = workspace.teamCapacity || [];
   const statuses = workspace.projectStatuses || [];
   const workItems = workspace.hubWorkItems || [];
