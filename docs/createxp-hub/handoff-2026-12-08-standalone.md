@@ -101,11 +101,40 @@ New coverage:
 5. **The MycoHub profile on this branch** still contains the `create-xp-hub` workspace from the foundation work. It isn't served anywhere, and 8792 runs other code. Remove it when MycoHub is next deployed from this line.
 6. **Not pushed to GitHub**, per the director.
 
+## Update, 2026-12-08 afternoon: backup handoff to Claudius
+
+Director instruction: when the owner reaches its limit, the handoff goes to Claudius. The PowerShell session stays dedicated to Hollow Wood, so the backup is **Claudius in a separate Claude app session**. Every resume packet says so.
+
+Commits `5ec1f8b`, `95a1a45`, `fdb02fe` on `create-xp-hub-standalone`. Tests: **42 passed**.
+
+### How it works
+
+| Step | Manual or automatic | Where |
+|---|---|---|
+| Each managed project names a standing backup (`backup` in `local/hub-projects/*.json`). Project settings refresh from these files on start | Configuration | Store init |
+| At dispatch, Claudius is authorized as successor for any assignment Claudius doesn't own | **Automatic** | `record_manual_dispatch` |
+| The owner (e.g. Copilot) records a checkpoint and ticks **usage limit reached** | Manual | Checkpoint form |
+| The owner is marked unavailable for the task, and the assignment is flagged "ready to hand off to Claudius" on its page and in the cross-project overview | **Automatic** | `create_checkpoint` with `limitReached` |
+| The director clicks **Hand off to Claudius** | Manual (one click, with a reason) | `POST /api/workspaces/<project>/assignments/<id>/handoff` |
+| Claudius is recorded as available and eligible, and the latest checkpoint is transferred, in one transaction. A repeat click returns the same transfer. Assignments opened before the rule get Claudius's authorization at this point | **Automatic** | `hand_off_to_backup` |
+| A resume packet appears with a copy button. It contains the directive, the checkpoint, the branch and revision, the project workspace, the "not the Hollow Wood PowerShell session" rule, and a link back to record the next checkpoint | **Automatic** | UI |
+| Paste the packet into a new Claude app session | Manual | No session launcher yet |
+
+The director's click is kept on purpose: Directive #9 requires the director to confirm every transfer.
+
+### Demonstration (demo store, port 8811)
+
+Test directive #2 "TEST · Backup handoff to Claudius" went to Copilot. It was filed, approved, and its dispatch was recorded; the packet was not actually sent. The Hub then authorized Claudius automatically. Next, a Copilot checkpoint was recorded with the limit box ticked. The overview then showed "Owner at limit · ready to hand off to Claudius". The director clicked the handoff, the owner became Claudius, and the resume packet appeared. Both servers were then restarted, and the state persisted.
+
+Screenshots: `~\CreateXP-Hub-Demo\screenshots\03-overview-handoff-ready.jpg` and `04-claudius-resume-packet.jpg`.
+
+### Still not automatic
+
+- **Detecting the limit:** no provider exposes Copilot's remaining quota (see `docs/provider-monitoring-roadmap.md`), so the owner or the director ticks the box.
+- **Starting the Claude session:** the packet is copied by hand. A future step could launch `claude` in the project worktree with the packet as its first prompt. That needs the director's approval because it starts an agent session unattended.
+
 ## Next actionable steps
 
 1. Director: use http://127.0.0.1:8810/ to file the real current assignments: Copilot on MycoHub and Claudius on Hollow Wood.
-2. Build the backup-role flow:
-   - record an agent's limit as an availability observation;
-   - show the eligible authorized successor;
-   - generate a resume packet from the latest checkpoint for a separate Claude session.
+2. Backup handoff to Claudius: done (see the update above). The next increment is launching the Claude app session from the packet, if the director approves.
 3. Decide on GitHub publication for `create-xp-hub-standalone`, its base `create-xp-hub-foundation`, and `approval-dispatch-pilot` (`5affaef`).
