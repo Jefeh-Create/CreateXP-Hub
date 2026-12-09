@@ -12,6 +12,7 @@ import * as record from './views/record.js';
 import * as tracker from './tracker.js';
 import * as hub from './views/workspace.js';
 import * as platform from './views/platform.js';
+import * as logo from './core/logo.js';
 import * as net from './core/net.js';
 
 // Hosted copy (e.g. GitHub Pages): no local server, so hide the controls that need one.
@@ -29,18 +30,19 @@ if (HUB) {
   const brand = document.querySelector('.brand');
   brand.href = '#hub-home';
   if (CXP) {
-    // Create XP identity: the original Create XP mark (rounded square, volt edge, command prompt)
-    // with the CreateXP wordmark beside it, its favicon, and a global "needs you" badge.
-    const mark = '<svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#14171d" stroke="#c4f04d" stroke-width="2"/><path d="M12 13l7 7-7 7M21 27h8" stroke="#c4f04d" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    brand.querySelector('.brand-mark').innerHTML = mark;
-    document.querySelector('link[rel="icon"]').href = `data:image/svg+xml,${encodeURIComponent(mark.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+    // Create XP identity (logo system v2, js/core/logo.js): the compact neon glass CXP monogram
+    // with the CREATeXP wordmark beside it, the rounded-square app icon as the favicon, and a
+    // global "needs you" badge.
+    brand.querySelector('.brand-mark').innerHTML = logo.topbarMark();
+    document.querySelector('link[rel="icon"]').href = logo.appIconDataUri();
+    document.head.insertAdjacentHTML('beforeend', '<meta name="theme-color" content="#070b18">');
     document.querySelector('.grow').insertAdjacentHTML('afterend',
       '<a class="cxp-attention" id="cxpAttention" href="#cxp-inbox" aria-label="Needs you"></a>');
     document.getElementById('searchBtn').innerHTML = `${icon('search')} Jump to… <kbd>/</kbd>`;
   }
   brand.setAttribute('aria-label', `${PRODUCT}, Command Center`);
   brand.querySelector('.brand-txt').innerHTML = CXP
-    ? '<b class="cxp-wordmark">Create<span>XP</span> <i>Hub</i></b><small>Operations platform</small>'
+    ? '<b class="cxp-wordmark">CREAT<em>e</em><span>XP</span> <i>Hub</i></b><small>Operations platform</small>'
     : '<b>Create XP Hub</b><small>MycoHub by CreatEXP</small>';
   document.querySelector('.footer').textContent = CXP
     ? 'Create XP Hub · Operations platform for Create XP projects'
@@ -186,7 +188,7 @@ function render(keepScroll = true) {
   catch (e) { console.error(e); html = `<div class="banner">${icon('warn')}<div>This view failed to render: ${esc(e.message)}. Check the data files for a typo.</div></div>`; }
   main.innerHTML = `<div class="${lastView !== S.view ? 'page-turn' : ''}">${html}</div>`;
   document.title = `${TITLES[S.view] || 'Command center'} · ${HUB ? PRODUCT : 'MycoQuest Playtest Command Center'}`;
-  if (CXP) renderFooter();
+  if (CXP) { renderFooter(); platform.afterRender(); }
   if (lastView !== S.view) { window.scrollTo(0, 0); lastView = S.view; } else if (keepScroll) window.scrollTo(0, y);
   if (S.view === 'tracker' && S.ui.progressMode === 'mycogenesis') {
     const rail = main.querySelector('.myco-milestone-timeline');

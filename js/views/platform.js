@@ -5,6 +5,8 @@ import { ago, day, esc, icon, localDay, stamp, toast } from '../core/util.js';
 import * as hub from './workspace.js';
 import * as net from '../core/net.js';
 import { agentRoute, officeHref } from '../core/routes.js';
+import * as logo from '../core/logo.js';
+import * as field from '../core/field.js';
 
 export const CREW_ORDER = ['claude', 'copilot', 'codex', 'gemini', 'hydrogen'];
 const CREW_ROLES = {
@@ -218,14 +220,14 @@ function guard(render) {
 }
 
 /* ------------------------------------------------------------------ XP Core: the living logo */
-// The Create XP mark as an instrument: a command core (the `>_` prompt) wired to one node per
-// agent. Nodes take each agent's colour and live state from /api/studio; links carry a flow when
-// the agent owns work; the core shows the Needs-you count and sends out a surge when it grows.
-// It leans toward the pointer (or finger) and every part is a real link, reachable by keyboard.
-const CORE = { cx: 170, cy: 170, orbit: 122 };
+// The Create XP mark as an instrument (logo system v2, js/core/logo.js): the neon glass CXP
+// monogram with a chrome infinity wire woven through it. One node per agent sits on the C ring and
+// the wire, coloured per agent and lit by its live state from /api/studio; each opens that agent's
+// office. The core (the X crossing) shows the Needs-you count, pulses when it grows and opens the
+// queue. It leans toward the pointer (or finger) and every part is a real link, reachable by keyboard.
 const LAST_SEEN = 'cxp.core.lastAttention';
 
-function nodeState(member) {
+export function nodeState(member) {
   if (!member.connected) return ['offline', 'not connected'];
   if (member.availability === 'unavailable') return ['blocked', 'at limit / unavailable'];
   if (member.currentAssignment?.awaitingAcknowledgement) return ['pending', `assigned ${member.currentAssignment.title}, awaiting acknowledgement`];
@@ -240,54 +242,31 @@ function xpCore() {
   let previous = null;
   try { previous = Number(localStorage.getItem(LAST_SEEN)); localStorage.setItem(LAST_SEEN, String(count)); } catch { /* private mode */ }
   const surge = count > 0 && Number.isFinite(previous) && count > previous;
-  const crew = CREW_ORDER.map((id) => studio.crew.find((member) => member.agent === id)).filter(Boolean);
-  const nodes = crew.map((member, index) => {
-    const angle = (-90 + index * (360 / crew.length)) * Math.PI / 180;
-    const x = CORE.cx + CORE.orbit * Math.cos(angle);
-    const y = CORE.cy + CORE.orbit * Math.sin(angle);
-    const inner = 54; // link starts at the core's edge
-    const lx = CORE.cx + inner * Math.cos(angle);
-    const ly = CORE.cy + inner * Math.sin(angle);
-    const [state, text] = nodeState(member);
-    const below = y > CORE.cy + 10;
-    return `<a class="xp-node agent-${esc(member.agent)} is-${state}" href="${officeHref(member.agent)}" style="--i:${index}"
-        aria-label="${esc(member.name)}: ${esc(text)}. Open office">
-      <title>${esc(member.name)} · ${esc(text)}</title>
-      <line class="xp-link" x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>
-      <g class="xp-node-body" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
-        <circle class="xp-node-halo" r="24"/>
-        <circle class="xp-node-ring" r="16"/>
-        <circle class="xp-node-dot" r="7"/>
-        <text class="xp-node-label" y="${below ? 36 : -26}" text-anchor="middle">${esc(member.name.split(' ')[0])}</text>
-      </g></a>`;
-  }).join('');
-  return `<div class="xp-core-wrap">
-    <svg class="xp-core${count ? ' has-needs' : ''}${surge ? ' surge' : ''}" viewBox="0 0 340 340" role="group"
-      aria-label="Create XP core: ${count} item${count === 1 ? '' : 's'} need you; ${crew.map((m) => `${m.name} ${nodeState(m)[1]}`).join('; ')}">
-      <defs>
-        <radialGradient id="xpGlow"><stop offset="0" stop-color="#c4f04d" stop-opacity=".35"/><stop offset="1" stop-color="#c4f04d" stop-opacity="0"/></radialGradient>
-        <linearGradient id="xpEdge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6ff9a"/><stop offset="1" stop-color="#8fb8ff"/></linearGradient>
-      </defs>
-      <g class="xp-layer xp-back">
-        <circle class="xp-aura" cx="170" cy="170" r="150" fill="url(#xpGlow)"/>
-        <circle class="xp-ring xp-ring-outer" cx="170" cy="170" r="152"/>
-        <circle class="xp-ring xp-orbit" cx="170" cy="170" r="${CORE.orbit}"/>
-        <path class="xp-sweep" d="M170 18 A152 152 0 0 1 301.6 94"/>
-      </g>
-      <g class="xp-layer xp-mid">${nodes}</g>
-      <a class="xp-layer xp-front xp-core-link" href="#cxp-inbox" aria-label="CreateXP. Open the Needs you queue (${count})">
-        <title>CreateXP · ${count} need${count === 1 ? 's' : ''} you · open the queue</title>
-        <circle class="xp-shock" cx="170" cy="164" r="52"/>
-        <!-- The original Create XP mark (rounded square, volt edge, command prompt), scaled from its 40-unit drawing. -->
-        <g class="xp-mark" transform="translate(106 100) scale(3.2)">
-          <rect class="xp-core-body" x="3" y="3" width="34" height="34" rx="9"/>
-          <path class="xp-glyph" d="M12 13l7 7-7 7M21 27h8"/>
-        </g>
-        <text class="xp-wordmark" x="170" y="249" text-anchor="middle">Create<tspan class="xp-wordmark-xp">XP</tspan></text>
-        ${count ? `<g class="xp-badge" transform="translate(222 110)"><circle r="17"/><text y="6" text-anchor="middle">${count}</text></g>` : ''}
-      </a>
-    </svg></div>`;
+  const nodes = CREW_ORDER.map((id) => studio.crew.find((member) => member.agent === id)).filter(Boolean)
+    .map((member) => {
+      const [state, text] = nodeState(member);
+      return { agent: member.agent, name: member.name, state, text, href: officeHref(member.agent) };
+    });
+  return `<div class="xp-core-wrap">${logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox' })}${logo.breakdownCaption()}</div>`;
 }
+
+/** Called by the shell after each render: starts the Studio background and the long-press caption. */
+export function afterRender() {
+  field.mount(document.querySelector('.xp-field'));
+}
+
+// Long-press (touch) on the monogram shows the icon breakdown caption for a few seconds.
+let pressTimer = 0;
+document.addEventListener('pointerdown', (event) => {
+  const wrap = event.target.closest?.('.xp-core-wrap');
+  if (!wrap || event.pointerType === 'mouse') return;
+  clearTimeout(pressTimer);
+  pressTimer = setTimeout(() => {
+    wrap.classList.add('show-breakdown');
+    setTimeout(() => wrap.classList.remove('show-breakdown'), 3500);
+  }, 550);
+}, { passive: true });
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => clearTimeout(pressTimer), { passive: true });
 
 let tiltFrame = 0;
 function tilt(event) {
@@ -315,9 +294,10 @@ function studioCommand() {
   const live = projects().filter((project) => project.workspaceStatus?.serviceStatus?.online).length;
   return `<div class="cxp-page">
     <section class="cxp-hero" aria-labelledby="studio-title">
+      <canvas class="xp-field" aria-hidden="true"></canvas>
       ${xpCore()}
       <div class="cxp-hero-text">
-        <div class="cxp-eyebrow">Create XP · Studio Command</div>
+        <div class="cxp-hero-badges">${logo.pillBadge({ label: 'Create XP' })}<span class="cxp-eyebrow">Studio Command</span></div>
         <h1 id="studio-title">Studio Command</h1>
         <p class="cxp-hero-tag">Experiences through technology. Every project, agent and decision on one deck.</p>
         <p class="dim">${esc(today)}</p>
