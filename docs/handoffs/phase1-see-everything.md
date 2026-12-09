@@ -249,9 +249,15 @@ These are in `~\CreateXP-Hub-Demo\screenshots\phase1\`; the stabilization ones s
 
 **Objective (director, 2026-12-09 06:00 UTC):** layer the "style and animation" of the reference video (neon glass CXP monogram, CREATeXP wordmark, blueprint HUD, glow pulse, light sweep, particle bursts) with the tactile texture of the reference image (inflated vinyl letters, fabric/check textures, a chrome wire weaving through), keep every interaction of the XP Core, and adopt the video palette as the Hub's accent and agent colours if it makes a better, more unique experience. Phase 2 stays paused. No push, no merge.
 
-**Commits:** `f9a5a0a` (logo system, palette, field, tests), `f307519` (caption placement, no underline on SVG text, softer sweep), then the docs commit with this section. Branch `createxp-platform-phase1`, worktree `~\CreateXP-Hub-Phase1`.
+**Commits:** `f9a5a0a` (logo system, palette, field, tests), `f307519` (caption placement, no underline on SVG text, softer sweep), `405b2ae` (docs), `14053d4` (holographic only, see below), then the docs commit after it. Branch `createxp-platform-phase1`, worktree `~\CreateXP-Hub-Phase1`.
 
 **Reference files.** The 20 s mp4 named in the request was not on this PC under that name. Two screen recordings of the same reference were: `Screen Recording 2026-12-08 233908.mp4` (50.6 s) and `...233658.mp4` (16.4 s) in `Videos\Screen Recordings`. They are copied, with two extracted frames, to `~\CreateXP-Hub-Demo\logo-import\`. **The PNG (tactile letter set) was not found on this PC**; I worked from the coordinator's description of it.
+
+### Director change, 06:20 UTC: holographic only
+
+> "that is awesome but maybe lets removed the 3d textile i think the more holographic futuristic visual fits createXP more only for the logo keep everything else"
+
+Done in `14053d4`, **logo only**. Removed from the mark: the woven check texture, the top-lit vinyl gloss, the edge glint and the chrome wire. Each ribbon is now: neon bloom (glow pulse), gradient body, a translucent core that leaves bright rims, an iridescent holo film (`mix-blend-mode: screen`) and a specular line; moving scanlines and the light sweep run inside the glass through an SVG mask of the ribbons. The connection through the agent nodes is a **holographic light trail** (soft glow + bright line in the cyan → violet → orange gradient) with pulses of light running along it. Everything else in this section is unchanged (nodes, office links, core, tilt, variants, palette, background, reduced motion). The table below describes the original build; where it says "woven check", "vinyl gloss" or "chrome wire", read the holographic layers above.
 
 ### What was built
 
@@ -276,21 +282,21 @@ Why: the video palette gives the Hub an identity no generic dashboard has, and t
 
 ### Tests and checks
 
-- `python -B -m unittest discover -s local/tests`: **106 passed** (90 before + 16 in `test_logo_v2.py`).
+- `python -B -m unittest discover -s local/tests`: **107 passed** (90 before + 17 in `test_logo_v2.py`, including one that fails if any tactile layer returns and checks the holographic layers are present).
 - `test_logo_v2.py` renders the module in Node: every role group exists once; each node links to its office; the core links to the queue and shows the count / 99+ / the quiet diamond; surge class; state classes; record text is escaped (no HTML injection); unknown agents get no node; node hit areas r ≥ 26 and never overlap; no raster images in any variant; no duplicate ids when the hero, top-bar mark and pill share a page; palette contrast; volt/graphite gone; every ambient animation listed in the reduced-motion block; the field's pause rules; the logo code is Hub-only.
 - One older source assertion in `test_stabilization.py` (`test_core_nodes_and_crew_cards_link_to_offices`) now looks for the office link in the new node data instead of the old inline SVG.
 - `MycoHubProfileUnchanged` passes: MycoHub's `/` is byte-identical. `node --check` passes for every file under `js/`.
 - In the browser on 8812 (Chromium): no console or page errors on Studio, office, Activity and Board; tilt sets `--px/--py`; keyboard Tab reaches a node and Enter opens `#agents/codex`; clicking the core opens `#cxp-inbox`; clicking the Gemini node opens `#agents/gemini`; long-press shows the caption; the field runs on Studio, stops when the tab is hidden and when leaving Studio; with reduced motion no animation runs and the field is still. Node and core hit areas: 46.8 px on a 390 px iPhone viewport, 52 px on Android landscape. No sideways scrolling (scrollWidth = viewport) in portrait and landscape.
-- 8812 restarted on `f307519`: `/api/health` reports `clean`, "Serving exactly this commit", demo database copy. The tailnet URL answered 200.
+- 8812 restarted on `14053d4` (after the holographic change): `/api/health` reports `clean`, "Serving exactly this commit", demo database copy. The tailnet URL answered 200.
 
 ### Screenshots
 
-`~\CreateXP-Hub-Demo\screenshots\phase1\logo-v2-*`: 01 Studio desktop, 02 core with breakdown caption, 03 node keyboard focus, 04 agent office, 05 Activity, 06 Board, 07 variant sheet (app icon 128/32/16, top-bar mark, pill), 08 desktop reduced motion, 09 iPhone portrait, 10 iPhone long-press caption, 11 iPhone reduced motion, 12 Android landscape.
+`~\CreateXP-Hub-Demo\screenshots\phase1\logo-v2-*` (retaken on `14053d4`): 01 Studio desktop, 02 core with breakdown caption, 03 node keyboard focus, 04 agent office, 05 Activity, 06 Board, 07 variant sheet (app icon 128/32/16, top-bar mark, pill), 08 desktop reduced motion, 09 iPhone portrait, 10 iPhone long-press caption, 11 iPhone reduced motion, 12 Android landscape.
 
 ### Not verified / known limits
 
-- **The reference PNG was not available locally**; the tactile layer follows the description. Worth a side-by-side look by the director.
-- **Real iPhone Safari (WebKit) not tested**, only Chrome emulation. SVG masks, `:has()` and CSS transforms on SVG `<a>` are supported by current Safari, but the light sweep and tilt should be checked on the phone.
+- **The reference PNG was not available locally**; it now only informs the agent colour hues, since the director removed the tactile layer.
+- **Real iPhone Safari (WebKit) not tested**, only Chrome emulation. SVG masks, `mix-blend-mode`, `:has()` and CSS transforms on SVG `<a>` are supported by current Safari, but the scanlines, light sweep, trail pulses and tilt should be checked on the phone.
 - Frame rate on a real phone was not measured; the design keeps to opacity/transform animation and a capped 30 fps canvas.
 - At 16 px the favicon is legible as "CXP" but the gradient detail is lost (expected).
 - The wordmark uses the page font (Plus Jakarta Sans 800) rather than a custom-drawn geometric face.
