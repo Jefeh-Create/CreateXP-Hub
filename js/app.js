@@ -32,7 +32,7 @@ if (HUB) {
   if (CXP) {
     // Create XP identity (js/core/logo.js): the holographic metal CXP monogram with a breathing
     // back-glow, the CREATeXP wordmark beside it, the rounded-square app icon as the favicon, and
-    // a global "needs you" badge. The mark links to Studio Command.
+    // a global "needs you" badge. The mark links to the Operations Dashboard.
     brand.querySelector('.brand-mark').innerHTML = `<span class="xp-backglow" aria-hidden="true"></span>${logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })}`;
     document.querySelector('link[rel="icon"]').href = logo.appIconDataUri();
     document.head.insertAdjacentHTML('beforeend', '<meta name="theme-color" content="#070b18">');
@@ -73,7 +73,7 @@ const HUB_NAV = [
 ];
 const ARCHIVE_ENTRY = ['', 'Development archive', [['overview', 'MycoQuest Development Archive', 'atlas']]];
 const inHubOffice = (view) => HUB && (view.startsWith('hub-') || view.startsWith('office-'));
-// Create XP platform rail: Studio, Projects, Agents, Builds, Inbox, Activity, then the
+// Create XP platform rail: Operations, Projects, Agents, Builds, Inbox, Activity, then the
 // current project's Project Space. Record pages (Directives, Assignments, Desk, offices) sit
 // under the project's Records tab.
 const CXP_NAV = [['', 'Create XP', platform.NAV], ['', 'Project Space', platform.PROJECT_NAV.map(([id, label]) =>
@@ -81,12 +81,13 @@ const CXP_NAV = [['', 'Create XP', platform.NAV], ['', 'Project Space', platform
 const NAV = CXP ? CXP_NAV : HUB ? [...HUB_NAV, ...ARCHIVE_NAV] : ARCHIVE_NAV;
 const TITLES = Object.fromEntries([...(CXP ? HUB_NAV : []), ...NAV].flatMap((g) => g[2].map(([id, label]) => [id, label])));
 if (HUB) TITLES.overview = 'MycoQuest Development Archive';
-if (CXP) Object.assign(TITLES, { 'hub-home': 'Studio Command', 'project-graph': 'Work Graph', 'hub-tasks': 'Assignments & checkpoints', 'cxp-agent': 'Agent office' });
+if (CXP) Object.assign(TITLES, { 'hub-home': 'Operations Dashboard', 'project-graph': 'Work Graph', 'hub-tasks': 'Assignments & checkpoints', 'cxp-agent': 'Agent office' });
 
 /** The view for an address. Agent offices are `#agents/<agent>`; everything else is the view id. */
 function resolve(hash) {
   const agent = CXP ? platform.agentRoute(hash) : null;
   if (agent) { platform.setAgent(agent); return 'cxp-agent'; }
+  if (CXP && (hash === 'operations' || hash === '#operations')) return 'hub-home'; // the Operations Dashboard
   return hash;
 }
 const hashFor = (view) => (view === 'cxp-agent' && platform.currentAgent() ? `agents/${platform.currentAgent()}` : view);

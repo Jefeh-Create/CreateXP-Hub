@@ -48,12 +48,12 @@ class LogoRolesAndRouting(unittest.TestCase):
             match = re.search(rf'<a class="xp-node agent-{agent} is-ready" data-role="{ROLES[agent]}" href="([^"]+)"', svg)
             self.assertIsNotNone(match, agent)
             self.assertEqual(match.group(1), f"#agents/{agent}")
-            self.assertIn(f'aria-label="{agent.title()}: available. Open office"', svg)
+            self.assertRegex(svg, rf'aria-label="{agent.title()}, [A-Za-z ]+: available. Open office"')
 
     def test_core_shows_the_needs_count_and_opens_the_queue(self):
         svg = self.hero(count=3)
         self.assertRegex(svg, r'<a class="xp-layer xp-front xp-core-link" data-role="core" href="#cxp-inbox"')
-        self.assertIn('class="xp-core xp-sheet xp-studio has-needs"', svg)
+        self.assertIn('class="xp-core xp-brand has-needs"', svg)
         self.assertIn('<text class="xp-core-count" y="5" text-anchor="middle">3</text>', svg)
         self.assertIn("Open the Needs you queue (3)", svg)
         quiet = self.hero(count=0)
@@ -63,7 +63,7 @@ class LogoRolesAndRouting(unittest.TestCase):
         self.assertIn(">99+</text>", self.hero(count=250))
 
     def test_surge_marks_the_core(self):
-        self.assertIn('class="xp-core xp-sheet xp-studio has-needs surge"', self.hero(count=2, surge=True))
+        self.assertIn('class="xp-core xp-brand has-needs surge"', self.hero(count=2, surge=True))
 
     def test_node_states_become_classes(self):
         states = {"claude": "working", "copilot": "blocked", "codex": "pending", "gemini": "idle", "hydrogen": "offline"}
@@ -111,7 +111,9 @@ class LogoRolesAndRouting(unittest.TestCase):
     def test_compact_marks_are_machined_metal_with_light_inlays(self):
         """Director, 2026-12-09: no 3D textile (06:20), a metallic, technological look (06:30)."""
         markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark() + logo.appIcon() + logo.pillBadge()")
-        for retired in ("weave", "gloss", "vinyl", "xp-wire", "xp-holo", "xp-scan\"", "xp-body", "xp-glass"):
+        # The holographic film (xp-holo-film) is back by the director's choice (06:52 and 07:10);
+        # the textile layers and the older glass layers stay retired.
+        for retired in ("weave", "gloss", "vinyl", "xp-wire", "xp-scan\"", "xp-body", "xp-glass"):
             self.assertNotIn(retired, markup)
         top = render("logo.topbarMark()")
         for layer in ('class="xp-outline"', 'class="xp-chamfer"', 'class="xp-face"', 'class="xp-groove"', 'class="xp-inlay"'):
@@ -123,34 +125,19 @@ class LogoRolesAndRouting(unittest.TestCase):
             self.assertIn('stroke="', path)
             self.assertIn('fill="none"', path)
 
-    def test_hero_is_the_studio_emblem_not_a_blueprint(self):
-        """Director, 06:52: match the work Create XP does (experiences, games, software, an AI crew)."""
-        args = json.dumps({"nodes": nodes(), "count": 2,
-                           "telemetry": {"left": ["STUDIO LIVE", "BUILD abc1234 · CLEAN"], "right": ["NEEDS YOU 2"]},
-                           "nowBuilding": {"title": "QA review of the shell", "agent": "codex", "agentName": "Codex / Dot",
-                                           "project": "MycoHub", "status": "Active", "href": "?project=mycohub#hub-assignments"}})
-        hero = render(f"logo.heroCore({args})")
-        for part in ('class="xp-stage"', 'class="xp-floor"', 'class="xp-hud"', 'class="xp-code"', 'class="xp-telemetry"',
-                     'class="xp-rib-back"', 'class="xp-rib-front"', 'class="xp-merges"', 'class="xp-commits"',
-                     'class="xp-checker"', 'class="xp-faces"', 'class="xp-edges"', 'class="xp-sheen-band"'):
+    def test_hero_is_the_cxp_brand_core_from_the_reference(self):
+        """Director, 07:10: the reference animation's CXP mark and CREATeXP wordmark, in the Hub's style."""
+        hero = self.hero(count=2)
+        for letter in ("c", "x", "p"):
+            self.assertIn(f'data-letter="{letter}"', hero)
+        for part in ('class="xp-monogram"', 'class="xp-holo-film"', 'class="xp-holo-sweep"', 'class="xp-trail-front"',
+                     'class="xp-trail-back"', 'class="xp-outline"', 'class="xp-chamfer"', 'class="xp-inlay"'):
             self.assertIn(part, hero)
-        letters = re.findall(r'<text class="xp-glyph xp-glyph-face" x="[\d.]+" y="[\d.]+" text-anchor="middle"[^>]*>([A-Z])</text>', hero)
-        self.assertEqual("".join(letters), "CREATEXP")
-        # Blueprint/drafting motifs are gone.
-        for drafting in ("OVERALL WIDTH", "FRONT ELEVATION", "DETAIL A", "SCALE 1:1", "SHEET 01", "xp-callouts", "xp-title-block", "xp-dims"):
-            self.assertNotIn(drafting, hero)
-        # Telemetry is exactly what the caller passed (no invented numbers).
-        self.assertIn(">STUDIO LIVE<", hero)
-        self.assertIn(">NEEDS YOU 2<", hero)
-        # Crew labels and the Now building card (a link to the assignment).
-        for name, focus in (("CLAUDE", "ENGINEERING"), ("COPILOT", "ENGINEERING SUPPORT"), ("CODEX", "QA"),
-                            ("GEMINI", "RESEARCH"), ("HYDROGEN", "AUTOMATION")):
-            self.assertRegex(hero, rf">{name} . {focus}</text>")
-        self.assertIn('<a class="xp-now-building" href="?project=mycohub#hub-assignments"', hero)
-        self.assertIn(">NOW BUILDING<", hero)
-        quiet = render("logo.heroCore({ nodes: [], count: 0 })")
-        self.assertIn("Nothing in progress", quiet)
-        self.assertNotIn('<a class="xp-now-building"', quiet)
+        self.assertRegex(hero, r"<tspan[^>]*>CREAT</tspan><tspan[^>]*>e</tspan><tspan[^>]*>XP</tspan>")
+        self.assertIn("INTERACTIVE WEB EXPERIENCES", hero)
+        # The stacked block emblem, the blueprint sheet and the in-logo telemetry are retired.
+        for retired in ("xp-glyph-face", "xp-sheet", "OVERALL WIDTH", "xp-telemetry", "xp-now-building", "xp-commits"):
+            self.assertNotIn(retired, hero)
 
     def test_top_bar_mark_is_holographic_with_a_back_glow(self):
         top = render("logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })")
@@ -162,18 +149,14 @@ class LogoRolesAndRouting(unittest.TestCase):
         for rule in (".xp-backglow {", "@keyframes xpBackglow", ".createxp-hub .brand:hover .xp-backglow"):
             self.assertIn(rule, CSS)
 
-    def test_phone_crop_keeps_44px_targets_and_every_node(self):
-        box = [float(v) for v in render("logo.VIEWBOX.compact").split()]
-        positions = render("logo.NODE_POSITIONS")
-        radius = float(re.search(r'class="xp-node-hit" r="([\d.]+)"', self.hero()).group(1))
-        for agent, at in positions.items():
-            self.assertTrue(box[0] <= at["x"] - 10 and at["x"] + 10 <= box[0] + box[2], agent)
-            self.assertTrue(box[1] <= at["y"] - 10 and at["y"] + 10 <= box[1] + box[3], agent)
-        # On a 360 px phone the page and hero padding leave about 300 px for the sheet.
-        self.assertGreaterEqual(2 * radius * 300 / box[2], 44)
-        core = float(re.search(r'class="xp-core-hit" r="([\d.]+)"', self.hero()).group(1))
-        self.assertGreaterEqual(2 * core * 300 / box[2], 44)
-        self.assertIn('class="xp-node-short"', self.hero())
+    def test_phone_head_keeps_44px_targets(self):
+        """On phones the brand core is drawn at most 280 px wide (360 units across)."""
+        hero = self.hero()
+        node = float(re.search(r'class="xp-node-hit" r="([\d.]+)"', hero).group(1))
+        core = float(re.search(r'class="xp-core-hit" r="([\d.]+)"', hero).group(1))
+        for radius in (node, core):
+            self.assertGreaterEqual(2 * radius * 280 / 360, 44)
+        self.assertIn(".cxp-ops-head .xp-core-wrap { max-width: 280px; }", CSS)
 
     def test_nodes_are_sockets_with_led_rings(self):
         svg = self.hero()
@@ -249,7 +232,7 @@ class Motion(unittest.TestCase):
             self.assertIn(needle, field)
         platform = (ROOT / "js" / "views" / "platform.js").read_text(encoding="utf-8")
         self.assertIn('<canvas class="xp-field" aria-hidden="true"></canvas>', platform)
-        self.assertEqual(platform.count("xp-field"), 2)  # only the Studio hero has one, and afterRender mounts it
+        self.assertEqual(platform.count("xp-field"), 2)  # only the dashboard head has one, and afterRender mounts it
 
     def test_logo_is_hub_only(self):
         app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")

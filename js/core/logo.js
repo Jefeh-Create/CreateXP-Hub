@@ -1,11 +1,10 @@
-// Create XP logo system v5. The hero is the studio emblem: bevelled steel block letters
-// C R E / A T E / X P in a HUD reticle over a deep-space studio stage, a live commit graph flowing
-// through the letters and merging at the core, the crew as LED sockets on it, live telemetry and a
-// "Now building" card. The compact variants are the machined-metal "CXP" monogram; the top-bar
-// one adds a holographic film and light sweep (holo option).
+// Create XP logo system v6: the mark from the reference animation (the interlocked C ring, X and
+// P bowl with the CREATeXP wordmark) in the Hub's finish: machined-metal ribbons with light inlays
+// and a holographic film. The hero is the brand core at the head of the Operations Dashboard; the
+// top bar, favicon and pill use the compact monogram (the top bar adds the holographic film).
 //
 // Every variant is built here as an SVG string, by hand, with no raster images:
-//   heroCore()      the studio emblem on Studio Command (crew nodes, core count, telemetry)
+//   heroCore()      the brand core on the Operations Dashboard (crew nodes, core count)
 //   topbarMark()    the compact monogram for the top bar
 //   appIcon()       the rounded-square app icon, also used as the favicon (appIconDataUri())
 //   pillBadge()     the "CXP CREATeXP" pill
@@ -83,232 +82,31 @@ function letters(p, opts = {}) {
     <g class="xp-letter" data-letter="p"><title>P · Experience and performance</title>${gap('M250 180 V58')}${ribbon(p, LETTERS.p, 'p', opts)}</g>`;
 }
 
-// ---------------------------------------------------------------- the studio emblem (hero, v5)
-// Mission control for a studio that builds interactive experiences with an AI crew (640 × 480):
-// bevelled steel block letters C R E / A T E / X P inside a HUD reticle, floating in a deep-space
-// studio (volumetric glow, a perspective grid floor). A live commit graph flows through the
-// letters and merges at the core; the crew ride on it as LED sockets; live studio telemetry
-// (real /api/studio and /api/health values only) and a "Now building" card frame the emblem.
-const SHEET = { w: 640, h: 480 };
-const EMBLEM = { x: 280, y: 225, r: 168 };
-const GLYPHS = [ // [letter, x, baseline]
-  ['C', 200, 168], ['R', 280, 168], ['E', 360, 168],
-  ['A', 200, 258], ['T', 280, 258], ['E', 360, 258],
-  ['X', 236, 348], ['P', 326, 348]
-];
-// The commit graph: a branch through the middle row and the main line round the bottom, each split
-// to pass behind some letters and in front of others, plus merge lines into the core.
-const RIBBON = {
-  back: [['thin', 'M250 232 C280 268 330 262 360 228'], ['band', 'M112 322 C108 292 160 306 205 340']],
-  front: [['thin', 'M108 238 C150 190 220 196 250 232'], ['thin', 'M360 228 C390 194 440 196 452 222'],
-    ['band', 'M205 340 C260 382 370 388 425 350 C452 330 458 300 434 296']]
+// ---------------------------------------------------------------- the brand core (hero, v6)
+// The mark from the reference animation, in the Hub's current finish: the interlocked C ring, X and
+// P bowl as machined-metal ribbons with light inlays and a holographic film, the CREATeXP wordmark
+// and its tagline. A light trail runs through the letters; the crew sit on the C ring and the trail
+// as LED sockets (each opens its office); the core at the X crossing shows Needs you (opens the queue).
+const CORE = { x: 182, y: 118 };
+const TRAIL = {
+  back: ['M36 118 C36 176 146 176 182 118', 'M182 118 C218 60 324 60 324 118'],
+  front: ['M182 118 C146 60 36 60 36 118', 'M324 118 C324 176 218 176 182 118']
 };
-const MERGES = ['M221 211 C246 214 262 222 280 225', 'M334 248 C312 236 296 229 280 225', 'M315 375 C300 320 288 262 280 225'];
-const COMMITS = [[143.7, 211.8], [221.1, 211], [275.6, 251.3], [334.4, 248], [385.3, 209.1], [436.8, 207.2],
-  [118.5, 307.4], [170.9, 318.6], [254.8, 364.6], [315, 375], [375.2, 370.4], [448.6, 317]];
 export const NODE_POSITIONS = {
-  claude: { x: 108, y: 238, label: 'above', no: '01' },     // the branch's start, left of the A
-  copilot: { x: 183.5, y: 203.5, label: 'above', no: '02' }, // on the branch over the A
-  codex: { x: 452, y: 222, label: 'right', no: '03' },     // the branch's far loop, right of the E
-  gemini: { x: 140, y: 307, label: 'left', no: '04' },     // the main line, under the A
-  hydrogen: { x: 425, y: 350, label: 'below', no: '05' }   // the main line, right of the P
+  claude: { x: 38, y: 118, label: 'below' },     // the far side of the C ring
+  copilot: { x: 95, y: 74.5, label: 'above' },   // where the trail crosses the top of the C
+  codex: { x: 265, y: 74.5, label: 'above' },    // top of the right loop
+  gemini: { x: 324, y: 118, label: 'below' },    // the far side of the right loop
+  hydrogen: { x: 265, y: 161.5, label: 'below' } // bottom of the right loop
 };
-/** What each crew member does, for the node labels. */
-export const CREW_FOCUS = { claude: 'ENGINEERING', copilot: 'ENGINEERING SUPPORT', codex: 'QA', gemini: 'RESEARCH', hydrogen: 'AUTOMATION' };
-export const CORE_POSITION = { x: EMBLEM.x, y: EMBLEM.y };
-/** viewBoxes: the whole stage, and the emblem alone for narrow screens (keeps 44 px targets). */
-export const VIEWBOX = { full: `0 0 ${SHEET.w} ${SHEET.h}`, compact: '78 40 404 372' };
+/** What each crew member does (node tooltips and labels). */
+export const CREW_FOCUS = { claude: 'Engineering', copilot: 'Engineering support', codex: 'QA', gemini: 'Research', hydrogen: 'Automation' };
+export const CORE_POSITION = CORE;
 
-function stageDefs(p) {
-  const glyphs = GLYPHS.map(([ch, x, y]) => `<text x="${x}" y="${y}" text-anchor="middle">${ch}</text>`).join('');
-  return `<defs>
-    <linearGradient id="${p}-steel" gradientUnits="userSpaceOnUse" x1="0" y1="90" x2="0" y2="350">
-      ${stops([[0, '#c9d2e3'], [.12, '#6c7894'], [.2, '#e8edf6'], [.36, '#46516c'], [.5, '#aeb9cf'], [.62, '#3a4560'], [.78, '#9aa6bd'], [1, '#2a3346']])}</linearGradient>
-    <linearGradient id="${p}-rim" gradientUnits="userSpaceOnUse" x1="150" y1="90" x2="420" y2="360">
-      <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#7d89a6"/><stop offset="1" stop-color="#0b1020"/></linearGradient>
-    <linearGradient id="${p}-light" gradientUnits="userSpaceOnUse" x1="150" y1="100" x2="420" y2="350">
-      <stop offset="0" stop-color="#5ff0f6"/><stop offset=".55" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
-    <linearGradient id="${p}-ribbon" gradientUnits="userSpaceOnUse" x1="100" y1="0" x2="460" y2="0">
-      <stop offset="0" stop-color="#5ff0f6"/><stop offset=".5" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
-    <linearGradient id="${p}-band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#e9fdff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <linearGradient id="${p}-floor" gradientUnits="userSpaceOnUse" x1="0" y1="330" x2="0" y2="480">
-      <stop offset="0" stop-color="#5ff0f6" stop-opacity="0"/><stop offset="1" stop-color="#7fb6ff" stop-opacity=".4"/></linearGradient>
-    <radialGradient id="${p}-nebula" cx=".44" cy=".47" r=".55">
-      <stop offset="0" stop-color="#6d5cff" stop-opacity=".34"/><stop offset=".45" stop-color="#2ee6f0" stop-opacity=".08"/><stop offset="1" stop-color="#070b18" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${p}-energy"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#9ff8fc"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
-    <pattern id="${p}-check" width="12" height="12" patternUnits="userSpaceOnUse">
-      <rect width="12" height="12" fill="#151d31"/><rect width="6" height="6" fill="#c9d2e3"/><rect x="6" y="6" width="6" height="6" fill="#c9d2e3"/></pattern>
-    <pattern id="${p}-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width=".6" height="6" fill="#ffffff" fill-opacity=".14"/></pattern>
-    <clipPath id="${p}-glyphs" class="xp-glyph-text">${glyphs}</clipPath>
-    <clipPath id="${p}-pstem"><text class="xp-glyph-text" x="326" y="348" text-anchor="middle">P</text></clipPath>
-  </defs>`;
-}
-
-/** Bevelled steel block letters: extrusion, steel face with a lit rim, chisel hatching, a thin light edge. */
-function emblemLetters(p) {
-  const each = (cls, attrs) => GLYPHS.map(([ch, x, y]) => `<text class="${cls}" x="${x}" y="${y}" text-anchor="middle"${attrs}>${ch}</text>`).join('');
-  return `<g class="xp-extrude" transform="translate(4 4)" aria-hidden="true">${each('xp-glyph xp-glyph-deep', '')}</g>
-    <g class="xp-extrude" transform="translate(2 2)" aria-hidden="true">${each('xp-glyph xp-glyph-mid', '')}</g>
-    <g class="xp-faces">${each('xp-glyph xp-glyph-face', ` fill="url(#${p}-steel)" stroke="url(#${p}-rim)"`)}</g>
-    <g clip-path="url(#${p}-glyphs)" aria-hidden="true"><rect class="xp-chisel" x="150" y="90" width="270" height="270" fill="url(#${p}-hatch)"/>
-      <path class="xp-facet" d="M150 104L420 344M150 344L420 104"/>
-      <rect class="xp-sheen-band" x="60" y="80" width="30" height="290" fill="url(#${p}-band)"/></g>
-    <g clip-path="url(#${p}-pstem)" aria-hidden="true"><rect class="xp-checker" x="292" y="278" width="24" height="72" fill="url(#${p}-check)"/></g>
-    <g class="xp-edges" aria-hidden="true">${each('xp-glyph xp-glyph-light', ` stroke="url(#${p}-light)"`)}</g>`;
-}
-
-/** The commit graph: branch lines with commit dots, merges into the core, light pulses running along. */
-function commitGraph(p, part) {
-  const lines = RIBBON[part].map(([kind, d], i) => `<g class="xp-rib xp-rib-${kind}">
-      <path class="xp-rib-glow" d="${d}" stroke="url(#${p}-ribbon)"/><path class="xp-rib-edge" d="${d}" stroke="url(#${p}-ribbon)"/>
-      <path class="xp-rib-pulse" d="${d}" style="--t:${i + (part === 'front' ? 2 : 0)}"/></g>`).join('');
-  if (part === 'back') return lines;
-  const merges = MERGES.map((d) => `<path class="xp-merge" d="${d}" stroke="url(#${p}-ribbon)"/>`).join('');
-  const commits = COMMITS.map(([x, y], i) => `<circle class="xp-commit" cx="${x}" cy="${y}" r="3.2" style="--i:${i}"/>`).join('');
-  return `${lines}<g class="xp-merges">${merges}</g><g class="xp-commits">${commits}</g>`;
-}
-
-/** Deep-space studio: volumetric glow and a perspective grid floor, as in a game engine viewport. */
-function stage(p) {
-  const vx = EMBLEM.x, vy = 300;
-  const rays = [-520, -360, -220, -100, 0, 100, 220, 360, 520].map((dx) => `M${vx} ${vy}L${vx + dx * 1.4} 480`).join('');
-  const rows = [352, 366, 384, 408, 440, 478].map((y) => `M0 ${y}H640`).join('');
-  return `<g class="xp-stage" aria-hidden="true">
-      <rect class="xp-nebula" x="0" y="0" width="640" height="480" fill="url(#${p}-nebula)"/>
-      <path class="xp-floor" d="${rays}${rows}" stroke="url(#${p}-floor)"/>
-    </g>`;
-}
-
-/** HUD reticle round the emblem: ring, ticks, corner brackets and a slow sweep. */
-function hud() {
-  const { x, y, r } = EMBLEM;
-  const ticks = [];
-  for (let deg = 0; deg < 360; deg += 10) {
-    const a = deg * Math.PI / 180, r2 = r + (deg % 90 === 0 ? 10 : 5);
-    ticks.push(`M${(x + r * Math.cos(a)).toFixed(1)} ${(y + r * Math.sin(a)).toFixed(1)}L${(x + r2 * Math.cos(a)).toFixed(1)} ${(y + r2 * Math.sin(a)).toFixed(1)}`);
-  }
-  const b = 14, [x1, y1, x2, y2] = [92, 46, 468, 404];
-  const brackets = `M${x1} ${y1 + b}V${y1}H${x1 + b}M${x2 - b} ${y1}H${x2}V${y1 + b}M${x2} ${y2 - b}V${y2}H${x2 - b}M${x1 + b} ${y2}H${x1}V${y2 - b}`;
-  return `<g class="xp-hud" aria-hidden="true">
-      <circle class="xp-ring" cx="${x}" cy="${y}" r="${r}"/><circle class="xp-ring-dash" cx="${x}" cy="${y}" r="${r - 18}"/>
-      <g class="xp-hud-spin"><path class="xp-hud-ticks" d="${ticks.join('')}"/></g>
-      <path class="xp-hud-sweep" d="M${x} ${y - r} A${r} ${r} 0 0 1 ${x + r * Math.cos(-Math.PI / 4)} ${y + r * Math.sin(-Math.PI / 4)}"/>
-      <path class="xp-brackets" d="${brackets}"/>
-    </g>`;
-}
-
-/** Code glyphs drifting round the emblem: the studio writes software. */
-function codeGlyphs() {
-  const glyphs = [['</>', 120, 120], ['{ }', 436, 128], ['>_', 470, 286], ['</>', 104, 376], ['{ }', 300, 420], ['>_', 150, 82]];
-  return `<g class="xp-code" aria-hidden="true">${glyphs.map(([g, x, y], i) => `<text class="xp-code-glyph" x="${x}" y="${y}" style="--i:${i}">${esc(g)}</text>`).join('')}</g>`;
-}
-
-/** Live studio telemetry: lines given by the caller from real data; nothing is invented here. */
-function telemetry({ left = [], right = [] } = {}) {
-  const col = (lines, x, anchor) => lines.slice(0, 4).map((line, i) => `<text class="xp-tele${i ? '' : ' xp-tele-head'}" x="${x}" y="${50 + i * 13}" text-anchor="${anchor}">${esc(line)}</text>`).join('');
-  return `<g class="xp-telemetry" aria-hidden="true"><circle class="xp-live" cx="36" cy="46" r="3"/>${col(left, 46, 'start')}${col(right, 604, 'end')}</g>`;
-}
-
-/** "Now building": the active assignment, if any, as a small card (a link to it). */
-function nowBuilding(item) {
-  const wrap = (text, width = 24, lines = 3) => {
-    const words = String(text || '').split(/\s+/); const out = ['']; 
-    for (const word of words) {
-      if ((out[out.length - 1] + ' ' + word).trim().length > width && out[out.length - 1]) out.push(word);
-      else out[out.length - 1] = `${out[out.length - 1]} ${word}`.trim();
-    }
-    if (out.length > lines) { out.length = lines; out[lines - 1] = `${out[lines - 1].slice(0, width - 1)}…`; }
-    return out;
-  };
-  const body = item ? `${wrap(item.title).map((line, i) => `<text class="xp-nb-title" x="496" y="${342 + i * 12}">${esc(line)}</text>`).join('')}
-        <text class="xp-nb-meta agent-${esc(item.agent)}" x="496" y="386">${esc(`${item.agentName} · ${item.project}`.toUpperCase().slice(0, 30))}</text>
-        <text class="xp-nb-status" x="496" y="398">${esc(String(item.status || '').toUpperCase())}</text>`
-    : '<text class="xp-nb-title" x="496" y="350">Nothing in progress</text><text class="xp-nb-status" x="496" y="364">THE CREW IS READY</text>';
-  const card = `<rect class="xp-nb-card" x="484" y="306" width="132" height="102" rx="8"/>
-      <path class="xp-nb-play" d="M497 316l7 4.5-7 4.5z"/><text class="xp-nb-head" x="510" y="324">NOW BUILDING</text>${body}`;
-  return item?.href ? `<a class="xp-now-building" href="${esc(item.href)}" aria-label="Now building: ${esc(item.title)} (${esc(item.agentName)}, ${esc(item.project)})">${card}</a>`
-    : `<g class="xp-now-building" aria-hidden="true">${card}</g>`;
-}
-
-/**
- * The hero XP Core: the studio emblem.
- * @param {object} o
- * @param {Array<{agent:string,name:string,state:string,text:string,href:string}>} o.nodes agent nodes
- * @param {number} o.count Needs-you count
- * @param {boolean} [o.surge] the count just grew
- * @param {string} [o.queueHref]
- * @param {{left?:string[], right?:string[]}} [o.telemetry] live studio telemetry lines (real data)
- * @param {{title:string, agent:string, agentName:string, project:string, status:string, href:string}|null} [o.nowBuilding]
- */
-export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#cxp-inbox', telemetry: tele = {}, nowBuilding: now = null } = {}) {
-  const p = 'xph';
-  const n = Number(count) || 0;
-  const { x: cx, y: cy } = CORE_POSITION;
-  const summary = nodes.map((node) => `${node.name} ${node.text}`).join('; ');
-  const nodeMarkup = nodes.map((node, index) => {
-    const at = NODE_POSITIONS[node.agent];
-    if (!at) return '';
-    const role = ROLE[node.agent] || node.agent;
-    const crewName = node.name.replace(/\s*\/\s*/g, '/').toUpperCase();
-    const label = `${crewName} · ${CREW_FOCUS[node.agent] || 'CREW'}`;
-    const [lx, ly, anchor] = at.label === 'above' ? [0, -20, 'middle'] : at.label === 'below' ? [0, 27, 'middle'] : at.label === 'left' ? [-20, -16, 'end'] : [20, -16, 'start'];
-    return `<a class="xp-node agent-${esc(node.agent)} is-${esc(node.state)}" data-role="${esc(role)}" href="${esc(node.href)}" style="--i:${index}"
-        aria-label="${esc(node.name)}: ${esc(node.text)}. Open office">
-      <title>${esc(node.name)} · ${esc(node.text)}</title>
-      <g class="xp-node-body" transform="translate(${at.x} ${at.y})">
-        <circle class="xp-node-hit" r="32"/>
-        <circle class="xp-node-halo" r="15"/>
-        <circle class="xp-node-socket" r="10.5"/>
-        <circle class="xp-node-orbit" r="13.5"/>
-        <circle class="xp-node-ring" r="6.8"/>
-        <circle class="xp-node-dot" r="3"/>
-        <text class="xp-node-label" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(label)}</text>
-        <text class="xp-node-short" y="${at.y > 300 ? 28 : -19}" text-anchor="middle">${esc(node.name.split(' ')[0].toUpperCase())}</text>
-      </g></a>`;
-  }).join('');
-  const sparks = Array.from({ length: 8 }, (_, i) => {
-    const a = (i / 8) * Math.PI * 2 + .39;
-    const r = 46 + (i % 2) * 16;
-    return `<circle class="xp-spark" r="1.1" cx="${cx}" cy="${cy}"
-      style="--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r).toFixed(1)}px;--d:${(i * .05).toFixed(2)}s"/>`;
-  }).join('');
-  return `<svg class="xp-core xp-sheet xp-studio${n ? ' has-needs' : ''}${surge ? ' surge' : ''}" viewBox="${VIEWBOX.full}"
-      data-viewbox-full="${VIEWBOX.full}" data-viewbox-compact="${VIEWBOX.compact}" role="group"
-      aria-label="Create XP core: ${n} item${n === 1 ? '' : 's'} need you${summary ? `; ${esc(summary)}` : ''}">
-    ${stageDefs(p)}
-    <g class="xp-layer xp-back" aria-hidden="true">
-      ${stage(p)}
-      ${hud()}
-      ${codeGlyphs()}
-      ${telemetry(tele)}
-      <g class="xp-rib-back">${commitGraph(p, 'back')}</g>
-    </g>
-    <a class="xp-layer xp-front xp-core-link" data-role="core" href="${esc(queueHref)}" aria-label="CreateXP core. Open the Needs you queue (${n})">
-      <title>CreateXP · ${n} need${n === 1 ? 's' : ''} you · open the queue</title>
-      <g class="xp-wordmark xp-emblem" data-role="wordmark"><title>CREATeXP emblem</title>${emblemLetters(p)}</g>
-      <g class="xp-rib-front" aria-hidden="true">${commitGraph(p, 'front')}</g>
-      <g class="xp-sparks" aria-hidden="true">${sparks}</g>
-      <circle class="xp-shock" cx="${cx}" cy="${cy}" r="24"/>
-      <g class="xp-core-gem" transform="translate(${cx} ${cy})">
-        <circle class="xp-core-hit" r="30"/>
-        <circle class="xp-core-socket" r="15"/>
-        <circle class="xp-core-ring" r="11.5"/>
-        ${n ? `<text class="xp-core-count" y="5" text-anchor="middle">${n > 99 ? '99+' : n}</text>`
-    : `<circle class="xp-core-energy" r="6" fill="url(#${p}-energy)"/>`}
-      </g>
-    </a>
-    <g class="xp-layer xp-mid">${nowBuilding(now)}${nodeMarkup}</g>
-  </svg>`;
-}
-
-// ---------------------------------------------------------------- compact variants
-/** The compact monogram for the top bar and the pill (no trail, grain or machining: too small). */
-export function topbarMark(prefix = 'xpt', size = { width: 52, height: 30 }, { holo = false } = {}) {
+/** Holographic film for the monogram: an iridescent sheen and a light sweep, masked to the ribbons. */
+function holoFilm(prefix, { sweep = true } = {}) {
   const paths = [LETTERS.c, LETTERS.xBack, LETTERS.xFront, LETTERS.p];
-  // Holographic film for the top-bar mark: an iridescent sheen over the metal and a light sweep,
-  // both masked to the ribbons.
-  const film = holo ? `<defs>
+  return `<defs>
       <linearGradient id="${prefix}-holo" gradientUnits="userSpaceOnUse" x1="30" y1="40" x2="320" y2="200">
         <stop offset="0" stop-color="#7ff6ff"/><stop offset=".25" stop-color="#c39bff"/><stop offset=".5" stop-color="#7ff6ff"/>
         <stop offset=".75" stop-color="#ffb08a"/><stop offset="1" stop-color="#c39bff"/></linearGradient>
@@ -316,9 +114,94 @@ export function topbarMark(prefix = 'xpt', size = { width: 52, height: 30 }, { h
       <mask id="${prefix}-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="240">${paths.map((d) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${W}"/>`).join('')}</mask>
     </defs>
     <g class="xp-holo-film" mask="url(#${prefix}-mask)"><rect x="20" y="30" width="310" height="180" fill="url(#${prefix}-holo)"/></g>
-    <g mask="url(#${prefix}-mask)"><rect class="xp-holo-sweep" x="-40" y="20" width="40" height="200" fill="url(#${prefix}-sweep)"/></g>` : '';
+    ${sweep ? `<g mask="url(#${prefix}-mask)"><rect class="xp-holo-sweep" x="-40" y="20" width="40" height="200" fill="url(#${prefix}-sweep)"/></g>` : ''}`;
+}
+
+function lightTrail(p, part) {
+  return TRAIL[part].map((d, i) => `<path class="xp-trail-glow" d="${d}" stroke="url(#${p}-trail)"/><path class="xp-trail" d="${d}" stroke="url(#${p}-trail)"/>`
+    + `<path class="xp-trail-pulse" d="${d}" style="--t:${i}"/>`).join('');
+}
+
+/**
+ * The hero XP Core: the brand core at the head of the Operations Dashboard.
+ * @param {object} o
+ * @param {Array<{agent:string,name:string,state:string,text:string,href:string}>} o.nodes agent nodes
+ * @param {number} o.count Needs-you count
+ * @param {boolean} [o.surge] the count just grew
+ * @param {string} [o.queueHref]
+ */
+export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#cxp-inbox' } = {}) {
+  const p = 'xph';
+  const n = Number(count) || 0;
+  const summary = nodes.map((node) => `${node.name} ${node.text}`).join('; ');
+  const nodeMarkup = nodes.map((node, index) => {
+    const at = NODE_POSITIONS[node.agent];
+    if (!at) return '';
+    const role = ROLE[node.agent] || node.agent;
+    const focus = CREW_FOCUS[node.agent] || 'Crew';
+    return `<a class="xp-node agent-${esc(node.agent)} is-${esc(node.state)}" data-role="${esc(role)}" href="${esc(node.href)}" style="--i:${index}"
+        aria-label="${esc(node.name)}, ${esc(focus)}: ${esc(node.text)}. Open office">
+      <title>${esc(node.name)} · ${esc(focus)} · ${esc(node.text)}</title>
+      <g class="xp-node-body" transform="translate(${at.x} ${at.y})">
+        <circle class="xp-node-hit" r="29"/>
+        <circle class="xp-node-halo" r="17"/>
+        <circle class="xp-node-socket" r="12.5"/>
+        <circle class="xp-node-orbit" r="15.5"/>
+        <circle class="xp-node-ring" r="8"/>
+        <circle class="xp-node-dot" r="3.6"/>
+        <text class="xp-node-label" y="${at.label === 'above' ? -22 : 30}" text-anchor="middle">${esc(node.name.split(' ')[0].toUpperCase())}</text>
+      </g></a>`;
+  }).join('');
+  const sparks = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2 + .39;
+    const r = 58 + (i % 2) * 18;
+    return `<circle class="xp-spark" r="1.1" cx="${CORE.x}" cy="${CORE.y}"
+      style="--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r * .7).toFixed(1)}px;--d:${(i * .05).toFixed(2)}s"/>`;
+  }).join('');
+  return `<svg class="xp-core xp-brand${n ? ' has-needs' : ''}${surge ? ' surge' : ''}" viewBox="-7 0 360 300" role="group"
+      aria-label="Create XP core: ${n} item${n === 1 ? '' : 's'} need you${summary ? `; ${esc(summary)}` : ''}">
+    ${defs(p)}
+    <defs>
+      <radialGradient id="${p}-aura"><stop offset="0" stop-color="#6d5cff" stop-opacity=".3"/><stop offset=".6" stop-color="#2ee6f0" stop-opacity=".06"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${p}-word" gradientUnits="userSpaceOnUse" x1="0" y1="214" x2="0" y2="252">${stops([[0, '#ffffff'], [.45, '#dde3ee'], [.55, '#8f9bb5'], [.8, '#c9d2e3'], [1, '#f2f5fb']])}</linearGradient>
+      <linearGradient id="${p}-xp" gradientUnits="userSpaceOnUse" x1="222" y1="0" x2="282" y2="0"><stop offset="0" stop-color="#5ff0f6"/><stop offset=".5" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
+      <radialGradient id="${p}-energy"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#9ff8fc"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
+    </defs>
+    <g class="xp-layer xp-back" aria-hidden="true">
+      <circle class="xp-aura" cx="${CORE.x}" cy="${CORE.y}" r="160" fill="url(#${p}-aura)"/>
+      <circle class="xp-reticle" cx="${CORE.x}" cy="${CORE.y}" r="146"/>
+      <path class="xp-hud-sweep xp-brand-sweep" d="M${CORE.x} -28 A146 146 0 0 1 ${CORE.x + 126.4} ${CORE.y - 73}"/>
+      <path class="xp-cross" d="M60 86h10M65 81v10M300 166h10M305 161v10M150 30h8M154 26v8"/>
+      <g class="xp-trail-back">${lightTrail(p, 'back')}</g>
+    </g>
+    <a class="xp-layer xp-front xp-core-link" data-role="core" href="${esc(queueHref)}" aria-label="CreateXP core. Open the Needs you queue (${n})">
+      <title>CreateXP · ${n} need${n === 1 ? 's' : ''} you · open the queue</title>
+      <g class="xp-monogram">${letters(p)}${holoFilm(p)}</g>
+      <g class="xp-trail-front" aria-hidden="true">${lightTrail(p, 'front')}</g>
+      <g class="xp-sparks" aria-hidden="true">${sparks}</g>
+      <circle class="xp-shock" cx="${CORE.x}" cy="${CORE.y}" r="24"/>
+      <g class="xp-core-gem" transform="translate(${CORE.x} ${CORE.y})">
+        <circle class="xp-core-hit" r="29"/>
+        <circle class="xp-core-socket" r="16"/>
+        <circle class="xp-core-ring" r="12"/>
+        ${n ? `<text class="xp-core-count" y="5" text-anchor="middle">${n > 99 ? '99+' : n}</text>`
+    : `<circle class="xp-core-energy" r="6.5" fill="url(#${p}-energy)"/>`}
+      </g>
+      <g class="xp-wordmark" data-role="wordmark">
+        <text class="xp-word" x="173" y="250" text-anchor="middle"><tspan fill="url(#${p}-word)">CREAT</tspan><tspan class="xp-word-e" fill="url(#${p}-word)">e</tspan><tspan class="xp-word-xp" fill="url(#${p}-word)" stroke="url(#${p}-xp)">XP</tspan></text>
+        <text class="xp-word-sub" x="173" y="274" text-anchor="middle">INTERACTIVE WEB EXPERIENCES</text>
+        <text class="xp-word-tag" x="173" y="292" text-anchor="middle">EXPERIENCE DESIGN LAB · FUTURE TECH</text>
+      </g>
+    </a>
+    <g class="xp-layer xp-mid">${nodeMarkup}</g>
+  </svg>`;
+}
+
+// ---------------------------------------------------------------- compact variants
+/** The compact monogram for the top bar and the pill (no trail, grain or machining: too small). */
+export function topbarMark(prefix = 'xpt', size = { width: 52, height: 30 }, { holo = false } = {}) {
   return `<svg class="xp-mark-compact${holo ? ' is-holo' : ''}" viewBox="26 34 294 170" width="${size.width}" height="${size.height}" aria-hidden="true" focusable="false">
-    ${defs(prefix, { grain: false })}<g class="xp-monogram">${letters(prefix, { detail: false })}</g>${film}</svg>`;
+    ${defs(prefix, { grain: false })}<g class="xp-monogram">${letters(prefix, { detail: false })}</g>${holo ? holoFilm(prefix) : ''}</svg>`;
 }
 
 /** The rounded-square app icon. Standalone (xmlns, inline styles) so it also works as a favicon. */

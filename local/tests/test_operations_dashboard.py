@@ -1,0 +1,107 @@
+"""The Operations Dashboard (director, 2026-12-09 07:10): the renamed home view, its real figures,
+inline actions on the mission queue, and the data the server gives it."""
+import json
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from test_platform_phase1 import PlatformBase
+
+ROOT = Path(__file__).resolve().parents[2]
+OPS = (ROOT / "js" / "core" / "ops.js").as_uri()
+PLATFORM = (ROOT / "js" / "views" / "platform.js").read_text(encoding="utf-8")
+APP = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
+
+
+def run(expression):
+    script = f"import * as ops from '{OPS}'; console.log(JSON.stringify({expression}));"
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                         encoding="utf-8", timeout=20, check=True).stdout
+    return json.loads(out)
+
+
+class Rename(unittest.TestCase):
+    def test_studio_command_is_now_the_operations_dashboard(self):
+        self.assertIn("'hub-home': guard(operationsDashboard)", PLATFORM)
+        self.assertIn("['hub-home', 'Operations', 'gauge']", PLATFORM)
+        self.assertIn('<h1 id="ops-title">Operations Dashboard</h1>', PLATFORM)
+        self.assertIn("'hub-home': 'Operations Dashboard'", APP)
+        self.assertNotIn("Studio Command", PLATFORM + APP)
+
+    def test_operations_address_is_an_alias_for_the_home_view(self):
+        self.assertIn("if (CXP && (hash === 'operations' || hash === '#operations')) return 'hub-home';", APP)
+
+
+@unittest.skipUnless(shutil.which("node"), "Node.js is needed to run the dashboard figures")
+class Figures(unittest.TestCase):
+    STUDIO = {
+        "attention": 3,
+        "needsYou": [{}, {}, {}],
+        "crew": [{"connected": True, "currentAssignment": {"title": "a"}}, {"connected": True}, {"connected": False}],
+        "portfolio": [
+            {"activeAssignments": 5, "openDirectives": 0, "board": {"active": [1, 2], "checkpointed": [1, 2], "transferred": [1]}},
+            {"activeAssignments": 1, "openDirectives": 2, "board": {"active": [1]}},
+        ],
+    }
+    PROJECTS = [{"workspaceStatus": {"serviceStatus": {"online": True}}}, {"workspaceStatus": None}]
+
+    def test_kpis_are_sums_of_what_the_hub_reports(self):
+        args = json.dumps([self.STUDIO, {"buildInfo": {"short": "abc1234", "state": "clean"}}, self.PROJECTS])
+        k = run(f"ops.kpis(...{args})")
+        self.assertEqual(k, {"needsYou": 3, "activeAssignments": 6, "openDirectives": 2, "crewConnected": 2,
+                             "crewWorking": 1, "crewTotal": 3, "experiences": 2, "online": 1,
+                             "build": {"short": "abc1234", "state": "clean"}})
+        self.assertIsNone(run(f"ops.kpis({json.dumps(self.STUDIO)}, null, [])")["build"])
+
+    def test_assignment_totals_add_every_board_column(self):
+        self.assertEqual(run(f"ops.boardTotals({json.dumps(self.STUDIO)})"), {"active": 3, "checkpointed": 2, "transferred": 1})
+
+    def test_feed_filter_chips(self):
+        entries = [{"category": c} for c in ("directive", "approval", "dispatch", "checkpoint", "handoff", "qa")]
+        self.assertEqual(len(run(f"ops.filterFeed({json.dumps(entries)}, 'all')")), 6)
+        self.assertEqual([e["category"] for e in run(f"ops.filterFeed({json.dumps(entries)}, 'directive')")], ["directive", "approval"])
+        self.assertEqual(len(run(f"ops.filterFeed({json.dumps(entries)}, 'nonsense')")), 6)
+
+    def test_inline_actions_only_for_directives_the_hub_can_act_on(self):
+        approve = run("ops.inlineAction({ kind: 'approve-directive', project: 'mycohub', directive: 4, revision: 2 })")
+        self.assertEqual(approve, {"kind": "approve", "url": "/api/workspaces/mycohub/directives/4/approve", "payload": {"revision": 2}})
+        dispatch = run("ops.inlineAction({ kind: 'dispatch-directive', project: 'mycoquest-undergrowth', directive: 4, revision: 1 })")
+        self.assertEqual(dispatch["url"], "/api/workspaces/mycoquest-undergrowth/directives/4/dispatch")
+        self.assertEqual(dispatch["needs"], "method")
+        for kind in ("handoff-ready", "disposition", "permission", "dispatch-failed"):
+            self.assertIsNone(run(f"ops.inlineAction({{ kind: '{kind}', project: 'p', directive: 1, revision: 1 }})"))
+        self.assertIsNone(run("ops.inlineAction({ kind: 'approve-directive', project: 'p' })"))
+
+
+class InlineActionsAskFirst(unittest.TestCase):
+    def test_both_writes_confirm_and_dispatch_needs_a_method(self):
+        approve = PLATFORM[PLATFORM.index("async 'cxp-approve'"):PLATFORM.index("async 'cxp-dispatch'")]
+        dispatch = PLATFORM[PLATFORM.index("async 'cxp-dispatch'"):PLATFORM.index("'cxp-feed-filter'")]
+        for block in (approve, dispatch):
+            self.assertIn("if (!confirm(", block)
+            self.assertIn("net.postJson(", block)
+            self.assertIn("toast(error.message", block)
+        self.assertIn("if (!method) {", dispatch)
+        self.assertLess(dispatch.index("if (!method)"), dispatch.index("confirm("))
+
+
+class NeedsYouCarriesTheRevision(PlatformBase):
+    def test_directive_items_name_the_directive_and_revision(self):
+        draft = self.directive("mycoquest-undergrowth", "gemini", "Draft first")
+        approved = self.directive("mycohub", "codex", "Approved second")
+        self.store.approve_directive("mycohub", approved, {"revision": 1})
+        queue = {item["kind"]: item for item in self.store.needs_you()}
+        self.assertEqual((queue["approve-directive"]["directive"], queue["approve-directive"]["revision"]), (draft, 1))
+        self.assertEqual((queue["dispatch-directive"]["directive"], queue["dispatch-directive"]["revision"]), (approved, 1))
+
+    def test_the_dashboard_actions_work_against_the_store(self):
+        directive = self.directive("mycohub", "codex", "Act inline")
+        self.store.approve_directive("mycohub", directive, {"revision": 1})
+        self.store.record_manual_dispatch("mycohub", directive, {"revision": 1, "method": "Pasted into the Codex session"})
+        self.assertEqual([item for item in self.store.needs_you() if item.get("directive") == directive], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

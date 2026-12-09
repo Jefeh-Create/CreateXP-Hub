@@ -1,5 +1,5 @@
-// Studio Command background: a field of particle dots that drift in slow waves over the blueprint
-// grid (the grid itself is CSS). Kept light for phones:
+// Operations Dashboard background: a field of particle dots that drift in slow waves behind the
+// dashboard head. Kept light for phones:
 //  - one canvas, about 30 frames a second, device pixel ratio capped at 1.5;
 //  - stops when the tab is hidden, when the hero scrolls out of view, or when the canvas leaves
 //    the page (another view was drawn);

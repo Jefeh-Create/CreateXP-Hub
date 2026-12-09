@@ -15,7 +15,7 @@ AGENTS = {
     "claude": "Claude Code", "codex": "Codex", "gemini": "Gemini",
     "copilot": "GitHub Copilot", "gpt": "GPT",
 }
-# The Create XP crew shown on Studio Command. Hydrogen has no Hub records yet (the record
+# The Create XP crew shown on the Operations Dashboard. Hydrogen has no Hub records yet (the record
 # tables only accept AGENTS), so its card says so instead of inventing a state.
 CREW = (("claude", "Claudius"), ("copilot", "Copilot"), ("codex", "Codex / Dot"),
         ("gemini", "Gemini"), ("hydrogen", "Hydrogen"))
@@ -411,6 +411,8 @@ class Store:
                     "title": revision["title"], "action": action,
                     "detail": f"Directive #{workflow['id']}, revision {revision['revision']} for {AGENTS.get(revision['agent'], revision['agent'])}",
                     "since": since, "href": self._href(project, "hub-directives", directive=workflow["id"]),
+                    # For inline actions on the Operations Dashboard (approve / record dispatch).
+                    "directive": workflow["id"], "revision": revision["revision"],
                 })
             for item in data["hubWorkItems"]:
                 if not item["handoffReady"]:
@@ -438,7 +440,7 @@ class Store:
         return sorted(items, key=lambda entry: entry["since"] or "")
 
     def studio(self):
-        """Studio Command: the director's queue, the crew and the project portfolio."""
+        """Operations Dashboard: the director's queue, the crew and the project portfolio."""
         workspaces = self._all_workspaces()
         needs = self.needs_you(workspaces)
         statuses = [status for data in workspaces for status in data["projectStatuses"]]
