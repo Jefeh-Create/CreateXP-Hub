@@ -1038,3 +1038,5 @@ html.createxp-hub {
 @media (pointer: coarse) {
   .cxp-crew-update summary, .cxp-role .cxp-check, .cxp-routing-actions .btn, .cxp-routing-actions select, .cxp-avail-form select, .cxp-avail-form input, .cxp-role select { min-height: 44px; }
 }
+.cxp-avail-form { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.cxp-avail-form label, .cxp-avail-form select, .cxp-avail-form input, .cxp-role select { min-width: 0; width: 100%; box-sizing: border-box; }
