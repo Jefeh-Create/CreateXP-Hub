@@ -29,4 +29,4 @@ Get-ChildItem js -Recurse -Filter *.js | % { node --check $_.FullName }
 
 - Real WebKit / iPhone Safari (Chrome emulation only).
 - Real-device frame rate.
-- The reference PNG itself (not on this PC; built from the description).
+- Reference files are in `~\CreateXP-Hub-Demo\logo-import\` (video, PNG, frames).

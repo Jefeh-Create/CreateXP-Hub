@@ -251,7 +251,7 @@ These are in `~\CreateXP-Hub-Demo\screenshots\phase1\`; the stabilization ones s
 
 **Commits:** `f9a5a0a` (logo system, palette, field, tests), `f307519` (caption placement, no underline on SVG text, softer sweep), `405b2ae` (docs), `14053d4` (holographic only, see below), then the docs commit after it. Branch `createxp-platform-phase1`, worktree `~\CreateXP-Hub-Phase1`.
 
-**Reference files.** The 20 s mp4 named in the request was not on this PC under that name. Two screen recordings of the same reference were: `Screen Recording 2026-12-08 233908.mp4` (50.6 s) and `...233658.mp4` (16.4 s) in `Videos\Screen Recordings`. They are copied, with two extracted frames, to `~\CreateXP-Hub-Demo\logo-import\`. **The PNG (tactile letter set) was not found on this PC**; I worked from the coordinator's description of it.
+**Reference files.** The director's attachments (`20261209-0540-00.9233155.mp4` and the tactile letter-set PNG) arrived with the original message after the work was done; both are now copied to `~\CreateXP-Hub-Demo\logo-import\` (the PNG as `reference-texture-image.png`), with two earlier screen recordings of the same animation and two extracted frames. The PNG confirms the agent colour mapping used (coral C = Claudius, green R = Copilot, sky blue E = Codex, yellow A = Gemini, teal E = Hydrogen). Its tactile style is not used on the logo, per the director's 06:20 change.
 
 ### Director change, 06:20 UTC: holographic only
 
@@ -295,7 +295,7 @@ Why: the video palette gives the Hub an identity no generic dashboard has, and t
 
 ### Not verified / known limits
 
-- **The reference PNG was not available locally**; it now only informs the agent colour hues, since the director removed the tactile layer.
+- The reference PNG arrived after the build; it confirmed the agent colour mapping. Its tactile style is intentionally not used (director, 06:20).
 - **Real iPhone Safari (WebKit) not tested**, only Chrome emulation. SVG masks, `mix-blend-mode`, `:has()` and CSS transforms on SVG `<a>` are supported by current Safari, but the scanlines, light sweep, trail pulses and tilt should be checked on the phone.
 - Frame rate on a real phone was not measured; the design keeps to opacity/transform animation and a capped 30 fps canvas.
 - At 16 px the favicon is legible as "CXP" but the gradient detail is lost (expected).
