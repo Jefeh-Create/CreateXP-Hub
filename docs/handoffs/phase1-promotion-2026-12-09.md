@@ -54,3 +54,30 @@ Director, 09:55 UTC: "make sure the most updated version is merged committed and
 
 `create-xp-hub-standalone` (and `createxp-platform-phase1`, the same commits). The local branch
 `backup/phase1-before-scrub-20261209` must not be pushed; it waits on the director's decision to delete it.
+
+## Public-repository clean-up (2026-12-09, director's choice "Clean up, push public")
+
+Before the first push to the public `Jefeh-Create/mycoquest-command-center`, every unpushed commit
+(the 52 after `origin/approval-dispatch-pilot` `5d46e90`) was rewritten locally with
+`git filter-branch --tree-filter` so no file in that history names this computer:
+
+- The Tailscale address is now `<your-tailnet-host>.ts.net` in the docs (the real one lives only in
+  the git-ignored `launch.json` beside the database and in `tailscale serve`).
+- Folders under the user's home are written `~\...` or `~/...` in the docs.
+- `local/hub-projects/*.json` use home-relative paths (`~/mycoquest-command-center`, ...). Since
+  `a32b043` the Hub expands `~` when it reads them (`local/manifest.py`), so the live Hub finds the
+  same checkouts with no extra file. Another computer only needs the same folders under its home,
+  or its own edited copy of the JSON files.
+
+Old → new commits (same content apart from the replacements): `1e3dcb0` → `d94ce89` (the pre-Phase 1
+live build), `5916dd7` → `7576f6a`, `63ff044` → `ffb0d17`; then `a32b043` (the `~` expansion) and
+this note's commit on top.
+
+Local safety branches, never to be pushed: `backup/pre-public-scrub-standalone` and
+`backup/pre-public-scrub-phase1` (both the old `63ff044`), and the earlier
+`backup/phase1-before-scrub-20261209`.
+
+Rollback after the clean-up: as above, but reset to the **old** pre-Phase 1 build, which is still
+reachable through the safety branches: `git reset --hard 1e3dcb0` (it uses absolute paths, so it
+needs no `~` expansion). To return to the pre-clean-up Phase 1 build instead:
+`git reset --hard backup/pre-public-scrub-standalone`.
