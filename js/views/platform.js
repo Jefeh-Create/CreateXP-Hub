@@ -111,11 +111,11 @@ function head(eyebrow, title, description, aside = '') {
     ${description ? `<p>${description}</p>` : ''}</div>${aside}</header>`;
 }
 
-function needsRow(item) {
+function needsRow(item, index = 0) {
   const [label, tone] = KIND[item.kind] || [item.kind, 'approval'];
-  return `<li class="cxp-need">
+  return `<li class="cxp-need" style="--n:${index}">
     <a href="${esc(item.href)}" class="cxp-need-link">
-      <span class="cxp-need-age" title="Waiting since ${esc(stamp(item.since))}">${esc(waited(item.since) || '—')}</span>
+      <span class="cxp-need-age" title="Waiting since ${esc(stamp(item.since))}"><small>Mission ${String(index + 1).padStart(2, '0')}</small>${esc(waited(item.since) || '—')}</span>
       <span class="cxp-need-main">
         <span class="cxp-need-top"><span class="cxp-kind tone-${tone}">${esc(label)}</span>${projectTag(item.project, item.projectName)}
           ${item.agent ? `<span class="cxp-agent-name">${agentDot(item.agent)}${esc(agentLabel(item.agent))}</span>` : ''}</span>
@@ -127,7 +127,7 @@ function needsRow(item) {
 }
 
 function needsList(items, empty) {
-  return items.length ? `<ol class="cxp-needs">${items.map(needsRow).join('')}</ol>`
+  return items.length ? `<ol class="cxp-needs">${items.map((item, index) => needsRow(item, index)).join('')}</ol>`
     : `<p class="cxp-empty">${empty}</p>`;
 }
 
@@ -137,7 +137,8 @@ function crewCard(member) {
   const current = member.currentAssignment;
   const availability = member.connected ? member.availability : 'not connected';
   const node = CREW_ORDER.indexOf(member.agent);
-  return `<article class="cxp-crew agent-${esc(member.agent)}" aria-label="${esc(member.name)}">
+  const [state] = nodeState(member);
+  return `<article class="cxp-crew agent-${esc(member.agent)} is-${state}" aria-label="${esc(member.name)}">
     <span class="cxp-micro" aria-hidden="true">${node >= 0 ? `Node ${String(node + 1).padStart(2, '0')}` : 'Crew'}</span>
     <div class="cxp-crew-top"><span class="cxp-avatar" aria-hidden="true">${esc(member.name.slice(0, 1))}</span>
       <div><h3><a class="cxp-crew-office" href="${officeHref(member.agent)}">${esc(member.name)}<span class="visually-hidden">: open office</span></a></h3><small>${esc(CREW_ROLES[member.agent] || '')}</small></div></div>
@@ -249,9 +250,35 @@ function xpCore() {
       const [state, text] = nodeState(member);
       return { agent: member.agent, name: member.name, state, text, href: officeHref(member.agent) };
     });
-  const build = hubHealth?.buildInfo?.short || 'local';
-  const date = new Date().toISOString().slice(0, 10);
-  return `<div class="xp-core-wrap">${logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox', build, date })}${logo.breakdownCaption()}</div>`;
+  return `<div class="xp-core-wrap">${logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox',
+    telemetry: telemetry(count), nowBuilding: nowBuilding() })}${logo.breakdownCaption()}</div>`;
+}
+
+/** Live studio telemetry for the emblem: only values the Hub reports (/api/studio, /api/health). */
+export function telemetryLines(data, health, projectList, count) {
+  const crew = data.crew || [];
+  const connected = crew.filter((member) => member.connected).length;
+  const working = crew.filter((member) => member.currentAssignment).length;
+  const live = projectList.filter((project) => project.workspaceStatus?.serviceStatus?.online).length;
+  const build = health?.buildInfo;
+  return {
+    left: ['STUDIO LIVE', build ? `BUILD ${build.short} · ${String(build.state || '').toUpperCase()}` : 'BUILD NOT REPORTED',
+      `CREW ${connected}/${crew.length} CONNECTED · ${working} WORKING`],
+    right: [`NEEDS YOU ${count}`, `EXPERIENCES ${projectList.length} · ${live} ONLINE`,
+      ...projectList.slice(0, 2).map((project) => String(project.name || project.id).toUpperCase())]
+  };
+}
+const telemetry = (count) => telemetryLines(studio, hubHealth, projects(), count);
+
+/** The assignment shown as "Now building": the first crew member (in crew order) actively on one. */
+function nowBuilding() {
+  const crew = CREW_ORDER.map((id) => studio.crew.find((member) => member.agent === id)).filter(Boolean);
+  const member = crew.find((m) => m.currentAssignment && !m.currentAssignment.awaitingAcknowledgement)
+    || crew.find((m) => m.currentAssignment);
+  if (!member) return null;
+  const work = member.currentAssignment;
+  return { title: work.title, agent: member.agent, agentName: member.name, project: work.projectName,
+    status: hub.taskLabel(work.status), href: work.href };
 }
 
 /** Called by the shell after each render: starts the Studio background and the long-press caption. */
@@ -303,6 +330,23 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
 }
 
 /* ------------------------------------------------------------------ Studio Command */
+/** A compact live activity ticker. The track is drawn twice so the loop is seamless; the copy is
+ *  hidden from assistive tech and the keyboard. Reduced motion: a still, scrollable row. */
+function ticker(entries) {
+  if (!entries.length) return '';
+  const item = (entry, copy) => `<li class="cxp-tick cat-${esc(entry.category)}"><span class="cxp-event-dots">${entry.agents.filter((id) => id !== 'director').slice(0, 2).map(agentDot).join('') || agentDot('director')}</span>
+      <span class="cxp-cat">${esc(CATEGORY[entry.category] || entry.category)}</span>
+      <a href="${esc(entry.href)}"${copy ? ' tabindex="-1"' : ''}>${esc(entry.title)}</a><time datetime="${esc(entry.at)}">${esc(waited(entry.at))}</time></li>`;
+  return `<section class="cxp-ticker" aria-label="Live activity">
+    <span class="cxp-ticker-label"><span class="cxp-live-dot" aria-hidden="true"></span>Live</span>
+    <div class="cxp-ticker-window"><div class="cxp-ticker-track">
+      <ul>${entries.map((entry) => item(entry, false)).join('')}</ul>
+      <ul aria-hidden="true">${entries.map((entry) => item(entry, true)).join('')}</ul>
+    </div></div>
+    <a class="cxp-more" href="#cxp-activity">All →</a>
+  </section>`;
+}
+
 function studioCommand() {
   const needs = studio.needsYou;
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -313,9 +357,9 @@ function studioCommand() {
       <canvas class="xp-field" aria-hidden="true"></canvas>
       ${xpCore()}
       <div class="cxp-hero-text">
-        <div class="cxp-hero-badges">${logo.pillBadge({ label: 'Create XP' })}<span class="cxp-eyebrow">Studio Command</span></div>
+        <div class="cxp-hero-badges">${logo.pillBadge({ label: 'Create XP' })}<span class="cxp-eyebrow">Mission control</span></div>
         <h1 id="studio-title">Studio Command</h1>
-        <p class="cxp-hero-tag">Experiences through technology. Every project, agent and decision on one deck.</p>
+        <p class="cxp-hero-tag">Experiences through technology. We build games, interactive experiences and software with an AI crew; every project, agent and decision is on this deck.</p>
         <p class="dim">${esc(today)}</p>
         <dl class="cxp-hero-stats">
           <div class="${needs.length ? 'hot' : ''}"><dt>Need you</dt><dd><a href="#cxp-inbox">${needs.length}</a></dd></div>
@@ -325,25 +369,26 @@ function studioCommand() {
         </dl>
       </div>
     </section>
+    ${ticker(activity.slice(0, 10))}
     <div class="cxp-grid-home">
       <section class="cxp-panel cxp-needs-panel" aria-labelledby="needs-title">
-        <div class="cxp-panel-head"><h2 id="needs-title">Needs you</h2><span class="dim">Oldest first, across all projects</span>
+        <div class="cxp-panel-head"><h2 id="needs-title">Needs you</h2><span class="dim">Priority missions, oldest first, across all projects</span>
           <a class="cxp-more" href="#cxp-inbox">Inbox →</a></div>
         ${needsList(needs.slice(0, 7), 'Nothing is waiting on you. Directives, handoffs and dispositions appear here the moment they do.')}
         ${needs.length > 7 ? `<p class="cxp-more-line"><a href="#cxp-inbox">${needs.length - 7} more in the Inbox →</a></p>` : ''}
       </section>
       <section class="cxp-panel cxp-recent" aria-labelledby="recent-title">
         <div class="cxp-panel-head"><h2 id="recent-title">Latest activity</h2><a class="cxp-more" href="#cxp-activity">All activity →</a></div>
-        ${activityStream(activity.slice(0, 6))}
+        ${activityStream(activity.slice(0, 4))}
       </section>
     </div>
     <section class="cxp-section" aria-labelledby="crew-title">
-      <div class="cxp-panel-head"><h2 id="crew-title">Crew</h2><span class="dim">Availability and assignments from Hub records. Live session state arrives in Phase 2.</span>
+      <div class="cxp-panel-head"><h2 id="crew-title">Crew roster</h2><span class="dim">Live status and current task from Hub records. Live session state arrives in Phase 2.</span>
         <a class="cxp-more" href="#cxp-agents">Agents →</a></div>
       <div class="cxp-crew-strip">${studio.crew.map(crewCard).join('')}</div>
     </section>
     <section class="cxp-section" aria-labelledby="portfolio-title">
-      <div class="cxp-panel-head"><h2 id="portfolio-title">Portfolio</h2><a class="cxp-more" href="#cxp-projects">Projects →</a></div>
+      <div class="cxp-panel-head"><h2 id="portfolio-title">Experiences in production</h2><a class="cxp-more" href="#cxp-projects">Projects →</a></div>
       <div class="cxp-portfolio">${projects().map(portfolioTile).join('')}</div>
     </section>
   </div>`;

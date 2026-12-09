@@ -30,10 +30,10 @@ if (HUB) {
   const brand = document.querySelector('.brand');
   brand.href = '#hub-home';
   if (CXP) {
-    // Create XP identity (logo system v2, js/core/logo.js): the compact neon glass CXP monogram
-    // with the CREATeXP wordmark beside it, the rounded-square app icon as the favicon, and a
-    // global "needs you" badge.
-    brand.querySelector('.brand-mark').innerHTML = logo.topbarMark();
+    // Create XP identity (js/core/logo.js): the holographic metal CXP monogram with a breathing
+    // back-glow, the CREATeXP wordmark beside it, the rounded-square app icon as the favicon, and
+    // a global "needs you" badge. The mark links to Studio Command.
+    brand.querySelector('.brand-mark').innerHTML = `<span class="xp-backglow" aria-hidden="true"></span>${logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })}`;
     document.querySelector('link[rel="icon"]').href = logo.appIconDataUri();
     document.head.insertAdjacentHTML('beforeend', '<meta name="theme-color" content="#070b18">');
     document.querySelector('.grow').insertAdjacentHTML('afterend',

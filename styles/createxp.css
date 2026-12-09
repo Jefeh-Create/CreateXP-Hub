@@ -666,3 +666,119 @@ html.createxp-hub {
     linear-gradient(rgba(159, 210, 255, .5), rgba(159, 210, 255, .5)) 100% 100% / 1px 8px no-repeat; }
 .cxp-micro { font: 600 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--cxp-faint); }
 .cxp-crew .cxp-micro { position: absolute; top: 9px; right: 12px; }
+
+/* =========================================================================
+   Logo v5 + Studio Command as mission control (director, 2026-12-09 06:52).
+   Not a blueprint: a deep-space studio stage where the crew builds experiences.
+   ========================================================================= */
+/* the stage behind the hero: volumetric glow, a faint perspective floor, no paper grid */
+.cxp-hero { background: radial-gradient(ellipse at 26% 42%, rgba(109, 92, 255, .22), transparent 55%),
+  radial-gradient(ellipse at 30% 110%, rgba(46, 230, 240, .12), transparent 50%),
+  radial-gradient(circle at 96% 0%, rgba(255, 106, 61, .08), transparent 40%), linear-gradient(180deg, #0a1030, #060914); }
+.cxp-hero::before { inset: auto 0 0 0; height: 46%; z-index: -1; mask-image: linear-gradient(transparent, #000 70%);
+  background-image: linear-gradient(rgba(127, 182, 255, .16) 1px, transparent 1px), linear-gradient(90deg, rgba(127, 182, 255, .16) 1px, transparent 1px);
+  background-size: 40px 26px; transform: perspective(380px) rotateX(58deg); transform-origin: 50% 100%; }
+/* panels drop the blueprint paper grid; the HUD corner brackets stay */
+.cxp-panel, .cxp-crew, .cxp-tile, .cxp-column, .cxp-office-head { background: var(--cxp-grain), var(--cxp-metal); }
+
+/* the studio emblem */
+.xp-studio .xp-floor { fill: none; stroke-width: .8; }
+.xp-studio .xp-ring { stroke: rgba(127, 214, 255, .5); stroke-dasharray: none; animation: none; }
+.xp-hud-ticks { fill: none; stroke: rgba(159, 214, 255, .45); stroke-width: 1; }
+.xp-hud-spin { transform-origin: 280px 225px; animation: xpSpin 120s linear infinite; }
+.xp-hud-sweep { fill: none; stroke: var(--cxp-accent); stroke-width: 1.6; stroke-linecap: round; opacity: .5; transform-origin: 280px 225px; animation: xpSpin 12s linear infinite; }
+.xp-brackets { fill: none; stroke: rgba(159, 214, 255, .55); stroke-width: 1.4; }
+.xp-code-glyph { font: 600 12px/1 var(--mono); fill: rgba(159, 214, 255, .35); animation: xpDrift 9s ease-in-out infinite; animation-delay: calc(var(--i) * -1.5s); }
+.xp-tele { font: 500 8px/1 var(--mono); letter-spacing: .14em; fill: rgba(200, 225, 255, .75); }
+.xp-tele-head { fill: var(--cxp-accent); font-weight: 700; }
+.xp-live { fill: #6ee7a0; animation: xpLiveDot 2s ease-in-out infinite; }
+.xp-rib-thin .xp-rib-edge { stroke-width: 2; }
+.xp-rib-band .xp-rib-edge { stroke-width: 2.6; }
+.xp-rib-thin .xp-rib-glow { stroke-width: 9; opacity: .16; }
+.xp-rib-band .xp-rib-glow { stroke-width: 13; opacity: .16; }
+.xp-merge { fill: none; stroke-width: 1.2; opacity: .65; stroke-dasharray: 3 4; }
+.xp-commit { fill: #0b1226; stroke: #dff8ff; stroke-width: 1.4; animation: xpCommit 6s ease-in-out infinite; animation-delay: calc(var(--i) * .45s); }
+.xp-sheen-band { animation: xpSheen 8s cubic-bezier(.45, 0, .2, 1) infinite 1s; }
+.xp-nb-card { fill: rgba(9, 14, 32, .82); stroke: rgba(127, 214, 255, .45); stroke-width: 1; }
+.xp-now-building:hover .xp-nb-card, .xp-now-building:focus-visible .xp-nb-card { stroke: var(--cxp-accent); }
+.xp-now-building { outline: none; }
+.xp-nb-play { fill: var(--cxp-accent); }
+.xp-nb-head { font: 700 7.5px/1 var(--mono); letter-spacing: .18em; fill: var(--cxp-accent); }
+.xp-nb-title { font: 700 9.6px/1 var(--sans); fill: #e8eefc; }
+.xp-nb-meta { font: 600 7px/1 var(--mono); letter-spacing: .1em; fill: var(--agent, #a9b4cf); }
+.xp-nb-status { font: 500 7px/1 var(--mono); letter-spacing: .12em; fill: var(--cxp-faint); }
+.xp-sheet.is-compact .xp-telemetry, .xp-sheet.is-compact .xp-now-building, .xp-sheet.is-compact .xp-code { display: none; }
+@keyframes xpDrift { 0%, 100% { transform: translate(0, 0); opacity: .5; } 50% { transform: translate(4px, -7px); opacity: 1; } }
+@keyframes xpCommit { 0%, 85%, 100% { stroke: #dff8ff; } 90% { stroke: var(--cxp-accent); } }
+@keyframes xpLiveDot { 50% { opacity: .35; } }
+
+/* the top-bar mark: bigger, holographic, with a pronounced breathing back-glow */
+.createxp-hub .brand-mark { position: relative; width: 66px; height: 40px; isolation: isolate; }
+.createxp-hub .brand-mark svg { position: relative; z-index: 1; }
+.xp-backglow { position: absolute; inset: -12px -14px; z-index: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(46, 230, 240, .55), rgba(46, 230, 240, 0) 70%),
+    radial-gradient(closest-side at 30% 50%, rgba(138, 92, 255, .55), transparent 75%),
+    radial-gradient(closest-side at 75% 55%, rgba(255, 106, 61, .45), transparent 75%);
+  filter: blur(9px); opacity: .75; animation: xpBackglow 3.6s ease-in-out infinite; }
+.createxp-hub .brand:hover .xp-backglow, .createxp-hub .brand:focus-visible .xp-backglow { opacity: 1; transform: scale(1.2); animation: none; }
+.createxp-hub .brand:active .xp-backglow { opacity: 1; transform: scale(1.35); }
+.createxp-hub .brand:hover .brand-mark svg, .createxp-hub .brand:focus-visible .brand-mark svg { transform: scale(1.06); filter: none; }
+.xp-holo-film { mix-blend-mode: screen; opacity: .38; }
+.xp-holo-sweep { animation: xpHoloSweep 4.5s cubic-bezier(.45, 0, .2, 1) infinite; }
+@keyframes xpBackglow { 0%, 100% { opacity: .6; transform: scale(.95); } 50% { opacity: .95; transform: scale(1.08); } }
+@keyframes xpHoloSweep { 0%, 55% { transform: translateX(0) skewX(-20deg); } 85%, 100% { transform: translateX(380px) skewX(-20deg); } }
+
+/* live activity ticker */
+.cxp-ticker { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border: 1px solid var(--cxp-line); border-radius: 12px;
+  background: var(--cxp-grain), var(--cxp-metal); box-shadow: var(--cxp-bevel); min-width: 0; }
+.cxp-ticker-label { display: inline-flex; align-items: center; gap: 7px; font: 700 10.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: #9ff0bf; flex: none; }
+.cxp-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #6ee7a0; box-shadow: 0 0 8px #6ee7a0; animation: xpLiveDot 2s ease-in-out infinite; }
+.cxp-ticker-window { flex: 1; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+.cxp-ticker-track { display: flex; width: max-content; animation: xpTicker 60s linear infinite; }
+.cxp-ticker:hover .cxp-ticker-track, .cxp-ticker:focus-within .cxp-ticker-track { animation-play-state: paused; }
+.cxp-ticker ul { display: flex; list-style: none; margin: 0; padding: 0; }
+.cxp-tick { display: inline-flex; align-items: center; gap: 8px; padding: 6px 22px 6px 0; white-space: nowrap; font-size: 13px; }
+.cxp-tick .cxp-event-dots { padding: 0; }
+.cxp-tick a { color: var(--cxp-text); font-weight: 600; min-height: 32px; display: inline-flex; align-items: center; }
+.cxp-tick time { font: 500 11px/1 var(--mono); color: var(--cxp-faint); }
+.cxp-ticker .cxp-more { margin-left: 0; flex: none; }
+@keyframes xpTicker { to { transform: translateX(-50%); } }
+
+/* Needs you as priority mission cards */
+.cxp-need-link { position: relative; overflow: hidden; }
+.cxp-need-link::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--cxp-orange-text), var(--cxp-violet-text)); box-shadow: 0 0 10px rgba(255, 122, 77, .6); }
+.cxp-need-age { display: grid; gap: 4px; }
+.cxp-need-age small { font: 600 9px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--cxp-faint); }
+.cxp-need:first-child .cxp-need-link { border-color: rgba(255, 122, 77, .55); box-shadow: var(--cxp-bevel), 0 0 18px -8px rgba(255, 122, 77, .8); }
+
+/* crew roster: an LED status ring on each avatar plate */
+.cxp-crew.is-working .cxp-avatar { animation: xpLed 2.4s ease-in-out infinite; }
+.cxp-crew.is-blocked .cxp-avatar { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 0 2px var(--cxp-bad), 0 0 12px -2px var(--cxp-bad); }
+.cxp-crew.is-pending .cxp-avatar { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 0 2px var(--cxp-warn), 0 0 12px -3px var(--cxp-warn); }
+.cxp-crew.is-offline .cxp-avatar { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); outline: 1px dashed var(--cxp-faint); outline-offset: 2px; filter: saturate(.4); }
+@keyframes xpLed { 50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 0 0 2px var(--agent), 0 0 18px 0 var(--agent); } }
+
+@media (max-width: 720px) {
+  .cxp-ticker { flex-wrap: wrap; } .cxp-ticker-window { flex-basis: 100%; order: 3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xp-hud-spin, .xp-hud-sweep, .xp-code-glyph, .xp-live, .xp-commit, .xp-sheen-band, .xp-backglow, .xp-holo-sweep,
+  .cxp-ticker-track, .cxp-live-dot, .cxp-crew.is-working .cxp-avatar { animation: none !important; }
+  .xp-holo-sweep, .xp-sheen-band { display: none; }
+  .xp-backglow { opacity: .8; transform: none !important; }
+  .cxp-ticker-window { overflow-x: auto; }
+  .cxp-ticker ul[aria-hidden="true"] { display: none; }
+}
+
+.cxp-need-link { grid-template-columns: 84px minmax(0, 1fr) auto; }
+@media (max-width: 720px) { .cxp-need-link { grid-template-columns: 1fr; } .cxp-need-age { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: 10px; } }
+.xp-tele { font-size: 9px; }
+/* a stronger back-glow for the corner mark (director: "more pronounced" than the Needs-you glow) */
+.xp-backglow { inset: -16px -22px; filter: blur(7px);
+  background: radial-gradient(closest-side, rgba(46, 230, 240, .85), rgba(46, 230, 240, 0) 72%),
+    radial-gradient(closest-side at 28% 50%, rgba(138, 92, 255, .85), transparent 78%),
+    radial-gradient(closest-side at 76% 55%, rgba(255, 106, 61, .7), transparent 78%); }
+.createxp-hub .brand-mark svg { filter: drop-shadow(0 0 5px rgba(46, 230, 240, .55)) drop-shadow(0 0 1px rgba(255, 255, 255, .6)); }
+.createxp-hub .brand:hover .brand-mark svg, .createxp-hub .brand:focus-visible .brand-mark svg { filter: drop-shadow(0 0 8px rgba(46, 230, 240, .9)) drop-shadow(0 0 1px #fff); }
+@keyframes xpBackglow { 0%, 100% { opacity: .7; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .xp-backglow { opacity: .9; } }
