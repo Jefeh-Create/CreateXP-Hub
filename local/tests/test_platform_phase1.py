@@ -3,6 +3,7 @@ and proof that the MycoHub profile is unchanged."""
 import copy
 import http.client
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -190,6 +191,15 @@ class ConnectorManifest(unittest.TestCase):
         del missing["owner"]
         with self.assertRaisesRegex(ManifestError, "'owner'"):
             validate_manifest(missing, "broken.json")
+
+    def test_home_relative_workspace_paths_expand(self):
+        for where, manifest in self.manifests():
+            link = manifest["workspaceLink"]
+            self.assertTrue(link["path"].startswith("~/"), where)
+            validate_manifest(manifest, where)
+            for path in [link["path"]] + [item["path"] for item in link.get("activeWorkspaces", [])]:
+                self.assertFalse(path.startswith("~"), path)
+                self.assertTrue(path.startswith(os.path.expanduser("~")), path)
 
     def test_duplicate_project_ids_are_rejected(self):
         (_, first), _ = self.manifests()

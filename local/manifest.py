@@ -5,6 +5,7 @@ every file when it starts and refuses to start with a clear message naming the f
 field, instead of failing later on a missing value. The fields are documented in
 docs/createxp-hub/connector-manifest-v1.md.
 """
+import os
 import re
 
 MANIFEST_VERSION = 1
@@ -86,6 +87,11 @@ def validate_manifest(manifest, where="manifest"):
                 not isinstance(item, dict) or not isinstance(item.get("label"), str)
                 or not isinstance(item.get("path"), str) for item in active):
             raise ManifestError(f"{where}: each 'workspaceLink.activeWorkspaces' entry needs a label and a path")
+        # A path may start with "~" (the user's home folder), so the shipped files hold no
+        # machine-specific paths and still point at the right folders on this computer.
+        link["path"] = os.path.expanduser(link["path"])
+        for item in active:
+            item["path"] = os.path.expanduser(item["path"])
 
     tracker = manifest.get("tracker")
     if tracker is not None:
