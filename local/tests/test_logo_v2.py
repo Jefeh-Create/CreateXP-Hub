@@ -53,13 +53,13 @@ class LogoRolesAndRouting(unittest.TestCase):
     def test_core_shows_the_needs_count_and_opens_the_queue(self):
         svg = self.hero(count=3)
         self.assertRegex(svg, r'<a class="xp-layer xp-front xp-core-link" data-role="core" href="#cxp-inbox"')
-        self.assertIn('class="xp-core xp-brand has-needs"', svg)
+        self.assertIn('class="xp-core xp-brand xp-overlay has-needs"', svg)
         self.assertIn('<text class="xp-core-count" y="5" text-anchor="middle">3</text>', svg)
         self.assertIn("Open the Needs you queue (3)", svg)
         quiet = self.hero(count=0)
         self.assertNotIn("has-needs", quiet)
         self.assertNotIn("xp-core-count", quiet)
-        self.assertIn("xp-core-energy", quiet)
+        self.assertNotIn("xp-core-count", quiet)
         self.assertIn(">99+</text>", self.hero(count=250))
 
     def test_core_opens_the_oldest_item_when_something_waits(self):
@@ -71,16 +71,16 @@ class LogoRolesAndRouting(unittest.TestCase):
         quiet = render(f"logo.heroCore({json.dumps({'count': 0, 'oldest': oldest})})")
         self.assertIn('data-role="core" href="#cxp-inbox"', quiet)
 
-    def test_the_mark_follows_the_reference_silhouette(self):
-        """Director, 08:18: an open P hook tucked round the X (no closed bowl, no stem) and a compact C."""
-        svg = self.hero()
-        p_path = re.search(r'<path class="xp-outer" d="(M221[^"]*)"', svg).group(1)
-        self.assertEqual(p_path, "M221 59 H250 A41 41 0 0 1 250 141 H206")
-        self.assertNotIn("V52", svg)  # the old tall P stem
-        self.assertIn('d="M140.3 96.4 A35 35 0 1 0 137.7 143.6"', svg)
+    def test_the_mark_is_the_directors_artwork(self):
+        """Director, 08:28: the logo is the artwork itself; the SVG only adds interaction and light."""
+        hero = self.hero()
+        self.assertIn('<img class="xp-art-mark" src="/assets/brand/cxp-mark.webp" alt="CreateXP"', hero)
+        self.assertIn('<img class="xp-art-word" src="/assets/brand/createxp-wordmark.webp" alt="CREATeXP"', hero)
+        self.assertIn('viewBox="0 0 430 275"', hero)  # the overlay sits in the artwork's own pixels
+        self.assertIn(">Make technology an experience.</p>", hero)
 
     def test_surge_marks_the_core(self):
-        self.assertIn('class="xp-core xp-brand has-needs surge"', self.hero(count=2, surge=True))
+        self.assertIn('class="xp-core xp-brand xp-overlay has-needs surge"', self.hero(count=2, surge=True))
 
     def test_node_states_become_classes(self):
         states = {"claude": "working", "copilot": "blocked", "codex": "pending", "gemini": "idle", "hydrogen": "offline"}
@@ -93,7 +93,7 @@ class LogoRolesAndRouting(unittest.TestCase):
         crew[0]["name"] = '<img src=x onerror=alert(1)>'
         crew[0]["text"] = 'on "quoted" & <b>'
         svg = self.hero(crew=crew)
-        self.assertNotIn("<img", svg)
+        self.assertNotIn("<img src=x", svg)
         self.assertIn("&lt;img src=x onerror=alert(1)&gt;", svg)
         self.assertIn("on &quot;quoted&quot; &amp; &lt;b&gt;", svg)
 
@@ -112,79 +112,54 @@ class LogoRolesAndRouting(unittest.TestCase):
             for b in points[i + 1:]:
                 self.assertGreater(((a["x"] - b["x"]) ** 2 + (a["y"] - b["y"]) ** 2) ** .5, 2 * radius)
 
-    def test_variants_are_hand_built_svg_without_raster_images(self):
-        variants = render("{ hero: logo.heroCore({ nodes: [], count: 0 }), top: logo.topbarMark(), icon: logo.appIcon(),"
-                          " pill: logo.pillBadge({ label: 'Create XP' }), uri: logo.appIconDataUri(), cap: logo.breakdownCaption() }")
-        for name, markup in variants.items():
-            self.assertNotRegex(markup, r"<image|\.png|\.jpe?g|base64", name)
-        self.assertTrue(variants["icon"].startswith('<svg xmlns="http://www.w3.org/2000/svg"'))
-        self.assertTrue(variants["uri"].startswith("data:image/svg+xml,"))
-        self.assertIn('aria-hidden="true"', variants["top"])
-        self.assertIn('role="img" aria-label="Create XP"', variants["pill"])
-        self.assertIn("CREAT<i>e</i><span>XP</span>", variants["pill"])
-        for meaning in ["Creation", "Interactive connection", "Experience / performance"]:
-            self.assertIn(meaning, variants["cap"])
+    def test_brand_assets_exist_with_alpha(self):
+        brand = ROOT / "assets" / "brand"
+        for name in ("cxp-mark", "cxp-mark-sm", "createxp-wordmark"):
+            png = (brand / f"{name}.png").read_bytes()
+            self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(png[25], 6, f"{name}.png is RGBA")  # IHDR colour type 6
+            webp = (brand / f"{name}.webp").read_bytes()
+            self.assertEqual((webp[:4], webp[8:12]), (b"RIFF", b"WEBP"))
+            self.assertTrue(webp[12:16] == b"VP8X" and webp[20] & 0x10 or b"ALPH" in webp[:200], f"{name}.webp has alpha")
+        for name in ("cxp-tile.png", "cxp-tile.webp", "cxp-tile-32.png", "cxp-tile-180.png"):
+            self.assertGreater((brand / name).stat().st_size, 500, name)
+        self.assertTrue(render("logo.appIconDataUri()").endswith("cxp-tile-32.png"))
+        self.assertIn('src="/assets/brand/cxp-mark-sm.webp"', render("logo.pillBadge({ label: 'Create XP' })"))
 
-    def test_the_mark_is_crystal_neon_glass_with_no_metal_or_texture(self):
-        """Director, 07:21: letters and animation like the video, no textured or filled metal."""
-        markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })"
-                        " + logo.appIcon() + logo.pillBadge()")
-        for retired in ("weave", "gloss", "vinyl", "xp-wire", "xp-holo", "xp-glass", "xp-chamfer", "xp-face", "xp-grain",
-                        "xp-groove", "xp-inlay", "xp-outline", "-steel", "-hatch"):
-            self.assertNotIn(retired, markup)
-        top = render("logo.topbarMark()")
-        for layer in ('class="xp-outer"', 'class="xp-gapline"', 'class="xp-inner"', 'class="xp-core-dark"', 'class="xp-tint"', 'class="xp-hot"'):
-            self.assertIn(layer, top)
-        # The favicon carries its own styling: every ribbon path has its stroke in attributes.
-        icon = render("logo.appIcon()")
-        self.assertNotIn("<style", icon)
-        for path in re.findall(r'<path class="xp-[a-z-]+"[^>]*>', icon):
-            self.assertIn('stroke="', path)
-            self.assertIn('fill="none"', path)
-        # The X arms are cut flat like prisms (clipped to the cap height).
-        self.assertIn('clip-path="url(#xph-xcut)"', render("logo.heroCore({ nodes: [], count: 0 })"))
+    def test_no_hand_drawn_letters_remain(self):
+        markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark() + logo.appIcon() + logo.pillBadge()")
+        for drawn in ("data-letter", "xp-outer", "xp-ribbon", "xp-glyph", "xp-chamfer", "xp-face", "xp-inlay", "linearGradient"):
+            self.assertNotIn(drawn, markup)
 
-    def test_hero_is_the_cxp_brand_core_from_the_reference(self):
-        """Director, 07:10: the reference animation's CXP mark and CREATeXP wordmark, in the Hub's style."""
+    def test_light_layers_ride_on_the_artwork(self):
         hero = self.hero(count=2)
-        for letter in ("c", "x", "p"):
-            self.assertIn(f'data-letter="{letter}"', hero)
-        for part in ('class="xp-monogram"', 'class="xp-light-sweep"', 'class="xp-trail-front"', 'class="xp-trail-back"',
-                     'class="xp-outer"', 'class="xp-inner"', 'class="xp-bloom"', 'class="xp-streak"', 'class="xp-flare"',
-                     'class="xp-dust"', 'class="xp-ring-details"'):
+        for part in ('class="xp-art-glow"', 'class="xp-art-sweep"', 'class="xp-flare"', 'class="xp-dust"', 'class="xp-core-hit" r="35"'):
             self.assertIn(part, hero)
-        self.assertRegex(hero, r"<tspan[^>]*>CREAT</tspan><tspan[^>]*>e</tspan><tspan[^>]*>XP</tspan>")
-        # Director, 08:18: the Hub uses Create XP's own line, and only that line.
-        self.assertIn(">Make technology an experience.</text>", hero)
         for old in ("INTERACTIVE WEB EXPERIENCES", "EXPERIENCE DESIGN LAB", "FUTURE TECH"):
             self.assertNotIn(old, hero)
-        # The stacked block emblem, the blueprint sheet and the in-logo telemetry are retired.
-        for retired in ("xp-glyph-face", "xp-sheet", "OVERALL WIDTH", "xp-telemetry", "xp-now-building", "xp-commits"):
-            self.assertNotIn(retired, hero)
 
-    def test_top_bar_mark_is_holographic_with_a_back_glow(self):
+    def test_top_bar_mark_is_the_artwork_with_a_back_glow(self):
         top = render("logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })")
-        for part in ('class="xp-mark-compact is-holo"', 'class="xp-light-sweep"', 'width="66"'):
-            self.assertIn(part, top)
-        self.assertNotIn("xp-light-sweep", render("logo.topbarMark()"))
+        self.assertIn('<img class="xp-mark-img" src="/assets/brand/cxp-mark-sm.webp" width="66"', top)
         app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
         self.assertIn('<span class="xp-backglow" aria-hidden="true"></span>', app)
+        self.assertIn('<link rel="apple-touch-icon" href="${logo.ASSETS.touchIcon}">', app)
         for rule in (".xp-backglow {", "@keyframes xpBackglow", ".createxp-hub .brand:hover .xp-backglow"):
             self.assertIn(rule, CSS)
 
     def test_phone_head_keeps_44px_targets(self):
-        """On phones the brand core is drawn at most 280 px wide (360 units across)."""
+        """On phones the artwork is drawn at most 290 px wide (430 artwork pixels across)."""
         hero = self.hero()
         node = float(re.search(r'class="xp-node-hit" r="([\d.]+)"', hero).group(1))
         core = float(re.search(r'class="xp-core-hit" r="([\d.]+)"', hero).group(1))
         for radius in (node, core):
-            self.assertGreaterEqual(2 * radius * 280 / 360, 44)
-        self.assertIn(".cxp-ops-head .xp-core-wrap { max-width: 280px; }", CSS)
+            self.assertGreaterEqual(2 * radius * 290 / 430, 44)
+        self.assertIn("@media (max-width: 900px) { .cxp-ops-head .xp-core-wrap { max-width: 290px; } }", CSS)
 
-    def test_nodes_are_sockets_with_led_rings(self):
+    def test_nodes_are_led_rings(self):
         svg = self.hero()
-        self.assertEqual(svg.count('class="xp-node-socket"'), 5)
         self.assertEqual(svg.count('class="xp-node-ring"'), 5)
+        self.assertEqual(svg.count('class="xp-node-hit"'), 5)
 
     def test_gradient_ids_do_not_collide_between_variants_on_one_page(self):
         markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark() + logo.pillBadge()")
@@ -250,9 +225,13 @@ class Motion(unittest.TestCase):
             self.assertIn(cls, drafting[:drafting.index("\n}\n")])
         glass = CSS[CSS.rindex("@media (prefers-reduced-motion: reduce)"):]
         glass = glass[:glass.index("\n}\n")]
-        for cls in (".xp-streak", ".xp-light-sweep", ".xp-sparkle", ".xp-flare path", ".xp-dust",
-                    ".cxp-ops-head .xp-core-wrap::before"):
+        for cls in (".xp-art-glow", ".xp-art-sweep"):
             self.assertIn(cls, glass)
+        glass7 = CSS[CSS.index("v7: the mark as crystal neon tubes"):]
+        glass7 = glass7[glass7.index("@media (prefers-reduced-motion: reduce)"):]
+        glass7 = glass7[:glass7.index("\n}\n")]
+        for cls in (".xp-flare path", ".xp-dust", ".cxp-ops-head .xp-core-wrap::before"):
+            self.assertIn(cls, glass7)
 
     def test_background_field_pauses_and_respects_reduced_motion(self):
         field = (ROOT / "js" / "core" / "field.js").read_text(encoding="utf-8")

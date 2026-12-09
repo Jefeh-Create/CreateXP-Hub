@@ -35,6 +35,7 @@ if (HUB) {
     // a global "needs you" badge. The mark links to the Operations Dashboard.
     brand.querySelector('.brand-mark').innerHTML = `<span class="xp-backglow" aria-hidden="true"></span>${logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })}`;
     document.querySelector('link[rel="icon"]').href = logo.appIconDataUri();
+    document.head.insertAdjacentHTML('beforeend', `<link rel="apple-touch-icon" href="${logo.ASSETS.touchIcon}">`);
     document.head.insertAdjacentHTML('beforeend', '<meta name="theme-color" content="#070b18">');
     document.querySelector('.grow').insertAdjacentHTML('afterend',
       '<a class="cxp-attention" id="cxpAttention" href="#cxp-inbox" aria-label="Needs you"></a>');

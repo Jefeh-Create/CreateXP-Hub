@@ -104,6 +104,37 @@ class InlineActionsAskFirst(unittest.TestCase):
         self.assertLess(dispatch.index("if (!method)"), dispatch.index("confirm("))
 
 
+class BrandArtworkIsServedByTheHubOnly(unittest.TestCase):
+    def get(self, profile, path):
+        import http.client
+        from threading import Thread
+        from server import make_server, load_configs
+        from store import Store
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        store = Store(Path(folder.name) / "s.sqlite3", load_configs(profile))
+        server = make_server(0, store, profile)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = http.client.HTTPConnection(server.host, timeout=5)
+        self.addCleanup(client.close)
+        client.request("GET", path)
+        response = client.getresponse()
+        return response.status, response.getheader("Content-Type"), response.read()
+
+    def test_hub_serves_the_artwork_with_image_types(self):
+        status, kind, body = self.get("createxp-hub", "/assets/brand/cxp-mark.webp")
+        self.assertEqual((status, kind), (200, "image/webp"))
+        self.assertEqual(body[8:12], b"WEBP")
+        self.assertEqual(self.get("createxp-hub", "/assets/brand/cxp-tile-32.png")[:2], (200, "image/png"))
+        self.assertEqual(self.get("createxp-hub", "/assets/brand/../../local/server.py")[0], 404)
+        self.assertEqual(self.get("createxp-hub", "/assets/brand/missing.png")[0], 404)
+
+    def test_mycohub_does_not(self):
+        self.assertEqual(self.get("mycohub", "/assets/brand/cxp-mark.webp")[0], 404)
+
+
 class NeedsYouCarriesTheRevision(PlatformBase):
     def test_directive_items_name_the_directive_and_revision(self):
         draft = self.directive("mycoquest-undergrowth", "gemini", "Draft first")

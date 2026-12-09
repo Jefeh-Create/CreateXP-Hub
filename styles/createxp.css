@@ -961,3 +961,41 @@ html.createxp-hub {
 .xp-brand .xp-node.is-pending .xp-node-halo { opacity: .5; animation: xpPulse 1.6s ease-out infinite; }
 .xp-brand .xp-node.is-pending .xp-node-ring { stroke-width: 2.4; }
 .xp-brand .xp-node:hover, .xp-brand .xp-node:focus-visible { opacity: 1; }
+
+/* =========================================================================
+   v9 (director, 08:28): the logo IS the artwork (assets/brand/), with an interaction and light
+   layer on top. Nothing redraws the letters.
+   ========================================================================= */
+.cxp-ops-head .xp-core-wrap { aspect-ratio: auto; max-width: 320px; display: grid; gap: 4px; justify-items: center; }
+.xp-art { position: relative; width: 100%; aspect-ratio: 430 / 275; --px: 0; --py: 0; }
+.xp-art > img, .xp-art > .xp-art-sweep, .xp-art > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.xp-art-mark { z-index: 1; transform: translate(calc(var(--px) * 3px), calc(var(--py) * 3px)); transition: transform .5s cubic-bezier(.22, 1, .36, 1); }
+.xp-art-glow { z-index: 0; filter: blur(14px) saturate(1.3); opacity: .55; transform: scale(1.04); animation: xpArtBreathe 6s ease-in-out infinite; }
+.xp-art-sweep { z-index: 2; pointer-events: none; -webkit-mask: var(--mask) center / 100% 100% no-repeat; mask: var(--mask) center / 100% 100% no-repeat;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .55) 48%, rgba(255, 255, 255, .0) 58%) no-repeat;
+  background-size: 260% 100%; background-position: 140% 0; mix-blend-mode: screen; animation: xpArtSweep 7.5s cubic-bezier(.45, 0, .2, 1) infinite 1.5s;
+  transform: translate(calc(var(--px) * 3px), calc(var(--py) * 3px)); }
+.xp-overlay { z-index: 3; overflow: visible; }
+.xp-overlay .xp-core-badge-ring { fill: rgba(5, 8, 22, .72); stroke: #ffb08a; stroke-width: 1.6; filter: drop-shadow(0 0 4px #ff7a3d); }
+.xp-overlay .xp-core-count { font: 700 13px/1 var(--sans); fill: #fff; }
+.xp-overlay .xp-flare-ray { fill: #fff; opacity: .9; }
+.xp-overlay .xp-node-label { font: 600 9.5px/1 var(--mono); letter-spacing: .14em; fill: #e8eefc; paint-order: stroke; stroke: rgba(5, 8, 22, .85); stroke-width: 3px; }
+.xp-overlay .xp-node-ring { fill: rgba(5, 8, 22, .55); }
+.xp-overlay .xp-core-link:focus-visible .xp-core-hit, .xp-overlay .xp-node:focus-visible .xp-node-hit { stroke: #fff; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.xp-wordmark { display: grid; justify-items: center; gap: 6px; width: 100%; }
+.xp-art-word { width: 86%; height: auto; filter: drop-shadow(0 0 8px rgba(160, 200, 255, .25)); }
+.xp-art-tagline { margin: 0; font: 400 14px/1.2 var(--sans); letter-spacing: .04em; color: #dbe6f7; }
+@keyframes xpArtBreathe { 0%, 100% { opacity: .38; transform: scale(1.02); } 50% { opacity: .75; transform: scale(1.07); } }
+@keyframes xpArtSweep { 0%, 55% { background-position: 140% 0; } 90%, 100% { background-position: -40% 0; } }
+/* the corner mark: the artwork with the back-glow */
+.createxp-hub .brand-mark { width: 70px; height: 44px; }
+.createxp-hub .brand-mark .xp-mark-img { position: relative; z-index: 1; width: 70px; height: auto; filter: drop-shadow(0 0 4px rgba(46, 230, 240, .45)); transition: transform .3s, filter .3s; }
+.createxp-hub .brand:hover .brand-mark .xp-mark-img, .createxp-hub .brand:focus-visible .brand-mark .xp-mark-img { transform: scale(1.06); filter: drop-shadow(0 0 8px rgba(46, 230, 240, .85)); }
+.cxp-pill .xp-mark-img { width: 40px; height: auto; }
+.cxp-pill .cxp-word-img { width: 104px; height: auto; }
+@media (max-width: 900px) { .cxp-ops-head .xp-core-wrap { max-width: 290px; } }
+@media (prefers-reduced-motion: reduce) {
+  .xp-art-glow, .xp-art-sweep { animation: none !important; }
+  .xp-art-sweep { display: none; }
+  .xp-art-glow { opacity: .55; }
+}

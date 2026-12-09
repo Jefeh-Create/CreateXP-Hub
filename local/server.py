@@ -44,6 +44,9 @@ CHECKPOINT_ACTION = re.compile(r"/api/workspaces/([a-z0-9-]+)/checkpoints(?:/(\d
 BACKUP_HANDOFF = re.compile(
     r"/api/workspaces/([a-z0-9-]+)/assignments/([a-z0-9-]{1,80})/(handoff|launch-session)")
 ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
+# Create XP brand artwork (the CXP mark, wordmark and app tile). Served by the Hub profile only.
+BRAND_ASSET = re.compile(r"/assets/brand/[a-z0-9-]+\.(?:png|webp)")
+IMAGE_TYPES = {".png": "image/png", ".webp": "image/webp"}
 LOCAL_SERVICE = re.compile(r"http://127\.0\.0\.1:\d{2,5}/")
 PROFILES = {
     # The original MycoHub service keeps its name, port, data store and workspace seeds.
@@ -187,7 +190,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/":
             path = "/index.html"
-        if path != "/index.html" and not ASSET.fullmatch(path):
+        brand = self.server.profile_name == "createxp-hub" and BRAND_ASSET.fullmatch(path)
+        if path != "/index.html" and not ASSET.fullmatch(path) and not brand:
             return self.json(404, {"error": "Page not found"})
         file = ROOT / path.lstrip("/")
         if file.resolve() != file or not file.is_file():
@@ -201,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
                 styles += (b'\n<link rel="stylesheet" href="/styles/createxp.css">'
                            b'\n<script src="/js/boot-guard.js"></script>')
             body = body.replace(b"</head>", marker + styles + b"</head>", 1)
-        self.respond(200, body, guess_type(file.name)[0] or "application/octet-stream")
+        self.respond(200, body, IMAGE_TYPES.get(file.suffix) if brand else (guess_type(file.name)[0] or "application/octet-stream"))
 
     def do_POST(self):
         if (not self.host_ok() or not self.origin_ok()

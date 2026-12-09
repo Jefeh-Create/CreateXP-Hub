@@ -294,8 +294,9 @@ function tilt(event) {
     const box = svg.getBoundingClientRect();
     const px = Math.max(-1, Math.min(1, (event.clientX - box.left - box.width / 2) / (box.width / 1.2)));
     const py = Math.max(-1, Math.min(1, (event.clientY - box.top - box.height / 2) / (box.height / 1.2)));
-    svg.style.setProperty('--px', px.toFixed(3));
-    svg.style.setProperty('--py', py.toFixed(3));
+    const host = svg.closest('.xp-art') || svg; // the artwork and its overlay lean together
+    host.style.setProperty('--px', px.toFixed(3));
+    host.style.setProperty('--py', py.toFixed(3));
   });
 }
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
