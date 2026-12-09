@@ -725,7 +725,6 @@ html.createxp-hub {
 .createxp-hub .brand:hover .brand-mark svg, .createxp-hub .brand:focus-visible .brand-mark svg { transform: scale(1.06); filter: none; }
 .xp-holo-film { mix-blend-mode: screen; opacity: .38; }
 .xp-holo-sweep { animation: xpHoloSweep 4.5s cubic-bezier(.45, 0, .2, 1) infinite; }
-@keyframes xpBackglow { 0%, 100% { opacity: .6; transform: scale(.95); } 50% { opacity: .95; transform: scale(1.08); } }
 @keyframes xpHoloSweep { 0%, 55% { transform: translateX(0) skewX(-20deg); } 85%, 100% { transform: translateX(380px) skewX(-20deg); } }
 
 /* live activity ticker */
@@ -765,7 +764,7 @@ html.createxp-hub {
   .xp-hud-spin, .xp-hud-sweep, .xp-code-glyph, .xp-live, .xp-commit, .xp-sheen-band, .xp-backglow, .xp-holo-sweep,
   .cxp-ticker-track, .cxp-live-dot, .cxp-crew.is-working .cxp-avatar { animation: none !important; }
   .xp-holo-sweep, .xp-sheen-band { display: none; }
-  .xp-backglow { opacity: .8; transform: none !important; }
+  .xp-backglow { opacity: .9; transform: none !important; }
   .cxp-ticker-window { overflow-x: auto; }
   .cxp-ticker ul[aria-hidden="true"] { display: none; }
 }
@@ -781,4 +780,3 @@ html.createxp-hub {
 .createxp-hub .brand-mark svg { filter: drop-shadow(0 0 5px rgba(46, 230, 240, .55)) drop-shadow(0 0 1px rgba(255, 255, 255, .6)); }
 .createxp-hub .brand:hover .brand-mark svg, .createxp-hub .brand:focus-visible .brand-mark svg { filter: drop-shadow(0 0 8px rgba(46, 230, 240, .9)) drop-shadow(0 0 1px #fff); }
 @keyframes xpBackglow { 0%, 100% { opacity: .7; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.1); } }
-@media (prefers-reduced-motion: reduce) { .xp-backglow { opacity: .9; } }
