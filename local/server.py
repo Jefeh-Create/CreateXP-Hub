@@ -67,7 +67,16 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(status, json.dumps(obj).encode(), "application/json; charset=utf-8")
 
     def host_ok(self):
-        return self.headers.get("Host") == self.server.host
+        host = self.headers.get("Host")
+        return host == self.server.host or host in self.server.remote_hosts
+
+    def origin_ok(self):
+        """Writes must come from the page the request is addressed to: the local address over
+        http, or an explicitly allowed private (e.g. Tailscale Serve) host over https."""
+        host, origin = self.headers.get("Host"), self.headers.get("Origin")
+        if host == self.server.host:
+            return origin == f"http://{self.server.host}"
+        return host in self.server.remote_hosts and origin == f"https://{host}"
 
     def do_GET(self):
         if not self.host_ok():
@@ -176,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(200, body, guess_type(file.name)[0] or "application/octet-stream")
 
     def do_POST(self):
-        if (not self.host_ok() or self.headers.get("Origin") != f"http://{self.server.host}"
+        if (not self.host_ok() or not self.origin_ok()
                 or self.headers.get("X-MycoHub-Session") != self.server.token):
             return self.json(403, {"error": "Local session required"})
         path = urlsplit(self.path).path
@@ -370,9 +379,30 @@ def launch_backup_session(server, workspace, task_id, transfer_id, trigger):
     return store.record_session_launch(workspace, task_id, record)
 
 
-def make_server(port, store, profile_name="mycohub"):
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+TAILNET_HOST = re.compile(r"[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})*\.ts\.net:\d{1,5}")
+
+
+def remote_host(value):
+    """An exact private Tailscale address (MagicDNS name and port) that may reach this service
+    through Tailscale Serve. Anything else, including bare IPs and public names, is refused."""
+    value = value.strip().lower()
+    if not TAILNET_HOST.fullmatch(value):
+        raise argparse.ArgumentTypeError(
+            "use the exact Tailscale Serve address, e.g. desktop-name.tailnet.ts.net:8444")
+    return value
+
+
+class HubHTTPServer(ThreadingHTTPServer):
+    # The default listen backlog (5) drops connections when a reverse proxy such as Tailscale
+    # Serve fans a page's ~20 module requests out at once; those surface as 502s.
+    request_queue_size = 64
+
+
+def make_server(port, store, profile_name="mycohub", remote_hosts=()):
+    server = HubHTTPServer(("127.0.0.1", port), Handler)
     server.host = f"127.0.0.1:{server.server_port}"
+    # Off unless the operator names a host: the default service answers only its local address.
+    server.remote_hosts = frozenset(remote_hosts)
     server.token = secrets.token_urlsafe(32)
     server.store = store
     server.profile_name = profile_name
@@ -407,6 +437,12 @@ def main():
     parser.add_argument("--profile", choices=sorted(PROFILES), default="mycohub")
     parser.add_argument("--port", type=int)
     parser.add_argument("--backup", type=Path)
+    parser.add_argument("--allow-remote-host", action="append", type=remote_host, default=[],
+                        metavar="NAME.ts.net:PORT",
+                        help="also accept requests addressed to this exact Tailscale Serve address "
+                             "(HTTPS only; session token and origin checks still apply)")
+    parser.add_argument("--no-session-launch", action="store_true",
+                        help="never open Claude Code windows on this computer (for review copies)")
     args = parser.parse_args()
     profile = PROFILES[args.profile]
     private = (Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
@@ -423,10 +459,13 @@ def main():
             pass
         store.backup(args.backup)
         return
-    with make_server(args.port or profile["port"], store, args.profile) as server:
-        if args.profile == "createxp-hub":
+    with make_server(args.port or profile["port"], store, args.profile,
+                     args.allow_remote_host) as server:
+        if args.profile == "createxp-hub" and not args.no_session_launch:
             server.session_launcher = start_claude_console
         print(f"{profile['service']}: http://{server.host}/", flush=True)
+        for host in sorted(server.remote_hosts):
+            print(f"  also answering https://{host}/ (Tailscale Serve, tailnet only)", flush=True)
         server.serve_forever()
 
 

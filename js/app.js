@@ -14,8 +14,9 @@ import * as hub from './views/workspace.js';
 import * as platform from './views/platform.js';
 
 // Hosted copy (e.g. GitHub Pages): no local server, so hide the controls that need one.
-const PUBLIC = !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const HUB = Boolean(document.querySelector('meta[name="mycohub-local"]'));
+// A page served by the Hub itself (locally or through private Tailscale Serve) is never the hosted copy.
+const PUBLIC = !HUB && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 // Create XP Hub: the organization's operations platform, served by its own local service.
 // It manages projects (MycoHub, MycoQuest: UnderGrowth) and does not host the game archive.
 const CXP = Boolean(document.querySelector('meta[name="createxp-hub"]'));

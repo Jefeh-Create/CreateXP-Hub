@@ -80,6 +80,13 @@ html.createxp-hub {
 .cxp-attention.hot b { background: var(--cxp-accent); color: var(--cxp-accent-ink); }
 .cxp-attention:hover { border-color: var(--cxp-accent); }
 
+/* monograph.css declares `.nav-toggle { display: none }` after its own small-screen rule, so the
+   Menu button never appeared on phones. Restore it for the Hub at the same breakpoint. */
+@media (max-width: 960px) {
+  .createxp-hub .nav-toggle { display: inline-flex; }
+  .createxp-hub .side.open { display: block; margin-bottom: 8px; }
+  .createxp-hub .cxp-attention-big { justify-items: start; }
+}
 .cxp-rail { padding: 4px 0; }
 .createxp-hub .side .grp { margin: 18px 10px 6px; font: 700 10.5px/1.2 var(--mono); letter-spacing: .12em; color: var(--cxp-faint); }
 .createxp-hub .side .grp:first-child { margin-top: 2px; }

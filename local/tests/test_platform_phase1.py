@@ -213,6 +213,79 @@ class ConnectorManifest(unittest.TestCase):
         self.assertTrue(project["manifest"]["workRules"])
 
 
+class RemoteReviewAccess(PlatformBase):
+    """Opt-in private access through Tailscale Serve: exact host, HTTPS origin, token still required."""
+    REMOTE = "desktop-test.tailnet-x.ts.net:8444"
+
+    def client(self, remote_hosts=()):
+        server = make_server(0, self.store, "createxp-hub", remote_hosts)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        connection = http.client.HTTPConnection(server.host, timeout=5)
+        self.addCleanup(connection.close)
+
+        def call(method, path, host, body=None, origin=None, token=None):
+            headers = {"Host": host}
+            if body is not None:
+                headers["Content-Type"] = "application/json"
+            if origin:
+                headers["Origin"] = origin
+            if token:
+                headers["X-MycoHub-Session"] = token
+            connection.putrequest(method, path, skip_host=True)
+            for key, value in headers.items():
+                connection.putheader(key, value)
+            data = json.dumps(body).encode() if body is not None else b""
+            if body is not None:
+                connection.putheader("Content-Length", str(len(data)))
+            connection.endheaders(data)
+            response = connection.getresponse()
+            return response.status, json.loads(response.read() or b"null")
+        return server, call
+
+    def directive_body(self):
+        return {"kind": "directive", "agent": "codex", "title": "TEST remote", "scope": "s", "body": "b"}
+
+    def test_default_service_refuses_any_other_host(self):
+        server, call = self.client()
+        self.assertEqual(call("GET", "/api/health", self.REMOTE)[0], 403)
+        self.assertEqual(call("GET", "/api/health", server.host)[0], 200)
+
+    def test_allowed_tailscale_host_can_read_and_write_with_https_origin_and_token(self):
+        server, call = self.client([self.REMOTE])
+        status, session = call("GET", "/api/session", self.REMOTE)
+        self.assertEqual(status, 200)
+        token = session["token"]
+        self.assertEqual(call("GET", "/api/studio", self.REMOTE)[0], 200)
+        route = "/api/workspaces/mycohub/correspondence"
+        self.assertEqual(call("POST", route, self.REMOTE, self.directive_body(),
+                              f"https://{self.REMOTE}", token)[0], 201)
+        # Every protection still applies to the remote address.
+        for origin, used_token in ((f"http://{self.REMOTE}", token), (None, token),
+                                   (f"https://{self.REMOTE}", None), (f"https://{self.REMOTE}", "wrong"),
+                                   ("https://evil.example", token), (f"http://{server.host}", token)):
+            self.assertEqual(call("POST", route, self.REMOTE, self.directive_body(), origin, used_token)[0],
+                             403, (origin, used_token))
+        # Other hosts, including the same name on another port, stay refused.
+        for host in ("desktop-test.tailnet-x.ts.net:443", "100.71.40.30:8444", "evil.example"):
+            self.assertEqual(call("GET", "/api/health", host)[0], 403, host)
+        # The local address keeps its own http origin rule.
+        self.assertEqual(call("POST", route, server.host, self.directive_body(),
+                              f"https://{self.REMOTE}", token)[0], 403)
+        self.assertEqual(call("POST", route, server.host, self.directive_body(),
+                              f"http://{server.host}", token)[0], 201)
+
+    def test_only_exact_tailscale_addresses_are_accepted_as_options(self):
+        from argparse import ArgumentTypeError
+        from server import remote_host
+        self.assertEqual(remote_host("Desktop-Test.tailnet-x.ts.net:8444"), self.REMOTE)
+        for bad in ("desktop-test.tailnet-x.ts.net", "example.com:8444", "100.71.40.30:8444",
+                    "*.ts.net:8444", "evil.ts.net.example.com:8444"):
+            with self.assertRaises(ArgumentTypeError, msg=bad):
+                remote_host(bad)
+
+
 class MycoHubProfileUnchanged(unittest.TestCase):
     """The MycoHub profile (port 8792's build) must serve exactly what it served before Phase 1."""
 

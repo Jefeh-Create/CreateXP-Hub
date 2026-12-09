@@ -75,6 +75,46 @@ At first I edited inside `~\CreateXP-Hub`. The live Hub on port 8810 serves its 
 - The same popstate race still exists in the **MycoHub** profile. I left it alone because that profile must stay unchanged. Fixing it there needs its own approval.
 - The demo server on 8812 is a background process started from this session. Stop it when you're done; it only uses the demo copy.
 
+## Remote director review over Tailscale (directive of 2026-12-09)
+
+**URL (tailnet only):** https://<your-tailnet-host>.ts.net:8444/. Tailscale Serve proxies it to the demo on `127.0.0.1:8812`, which uses the demo **copy** of the data (`~\CreateXP-Hub-Demo\phase1\`).
+
+How the demo runs:
+```
+cd ~\CreateXP-Hub-Phase1
+$env:LOCALAPPDATA='~\CreateXP-Hub-Demo\phase1'
+python -B local\server.py --profile createxp-hub --port 8812 --allow-remote-host <your-tailnet-host>.ts.net:8444 --no-session-launch
+& 'C:\Program Files\Tailscale\tailscale.exe' serve --bg --https=8444 http://127.0.0.1:8812
+```
+To remove remote access: `tailscale serve --https=8444 off`. Then stop the demo process.
+
+Changes:
+- `server.py`: new `--allow-remote-host NAME.ts.net:PORT` option, off by default. The server then also answers that **exact** address. Only `*.ts.net:port` values are accepted, so a bare IP, a public name or a wildcard is refused.
+  - Reads (GET) addressed to the allowed name are served.
+  - Writes (POST) still need the per-start session token **and** an `Origin` that exactly matches `https://<that host>`.
+  - The local address keeps its `http://127.0.0.1:<port>` origin rule, and every other Host gets 403 as before.
+- `server.py`: new `--no-session-launch` option, so a review copy can never open Claude Code windows on the desktop.
+- `server.py`: the listen backlog went from 5 to 64. Tailscale Serve sends a page's ~20 module requests at once, and the small backlog produced 502s.
+- `app.js`: a page served by the Hub itself is never treated as the read-only "hosted copy", which happened before for any non-localhost name.
+- `createxp.css`: the Menu button now appears on phones. The shared `monograph.css` hid it through rule order; this is a pre-existing bug, fixed here for the Hub only.
+- Tests: 3 new remote-access tests (exact host; HTTPS origin plus token; every bypass refused; option validation), for 64 in total.
+
+Verified through the Tailscale URL:
+- Phone emulation (iPhone 13 size): Studio Command, Menu → Board, Activity, Directives and Project Overview all rendered, with no page errors, no failed requests and no horizontal overflow.
+- A real **Approve** click saved to the demo copy, and the queue updated.
+- Remote filter: `agent=copilot` returns 16 of 24 events.
+- A POST without the token, or with a foreign origin, gets 403.
+- Funnel is off. The existing Serve entries on :443 and :8443 were left alone.
+- The live Hub on 8810 is unchanged (same process, build `5b88c64`).
+
+Phone screenshots are `mobile-*.png` in `~\CreateXP-Hub-Demo\screenshots\phase1\`.
+
+Security considerations:
+- Anyone on the tailnet who can reach the URL can read the demo and obtain the session token from `/api/session`. That is the same trust model as anyone on this PC reaching `127.0.0.1`. The demo copy holds TEST data only.
+- Before any similar exposure of the live Hub, the director should decide on per-user authentication, for example Tailscale identity headers.
+- Links to `127.0.0.1` services ("Open MycoHub service", "Open in MycoHub") don't work from the phone, because they point at the desktop's loopback address.
+- The remote access lasts only as long as the background demo process and the Serve entry.
+
 ## Next steps
 
 1. Director: review the screenshots, or run the branch on a spare port as follows:
