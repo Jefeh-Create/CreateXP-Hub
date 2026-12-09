@@ -75,6 +75,23 @@ class Figures(unittest.TestCase):
         self.assertIsNone(run("ops.inlineAction({ kind: 'approve-directive', project: 'p' })"))
 
 
+class TheCentreExplainsItself(unittest.TestCase):
+    def test_label_names_the_count_and_links_the_oldest_and_the_queue(self):
+        block = PLATFORM[PLATFORM.index("function coreLabel(count, oldest) {"):]
+        block = block[:block.index("\n}\n")]
+        self.assertIn("All clear", block)
+        self.assertIn("need${count === 1 ? 's' : ''} you", block)
+        self.assertIn('href="#cxp-inbox">Queue →</a>', block)
+        self.assertIn("Oldest: ${esc(oldest.title)}", block)
+        self.assertIn("const oldest = studio.needsYou[0] || null;", PLATFORM)
+
+    def test_idle_agents_recede_and_pending_leads(self):
+        css = (ROOT / "styles" / "createxp.css").read_text(encoding="utf-8")
+        self.assertIn(".xp-brand .xp-node.is-idle, .xp-brand .xp-node.is-ready, .xp-brand .xp-node.is-offline { opacity: .42;", css)
+        self.assertIn(".xp-brand .xp-node.is-pending .xp-node-halo { opacity: .5; animation: xpPulse 1.6s", css)
+        self.assertIn(".xp-brand .xp-node:hover, .xp-brand .xp-node:focus-visible { opacity: 1; }", css)
+
+
 class InlineActionsAskFirst(unittest.TestCase):
     def test_both_writes_confirm_and_dispatch_needs_a_method(self):
         approve = PLATFORM[PLATFORM.index("async 'cxp-approve'"):PLATFORM.index("async 'cxp-dispatch'")]

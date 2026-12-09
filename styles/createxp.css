@@ -937,4 +937,27 @@ html.createxp-hub {
 @media (prefers-reduced-motion: reduce) {
   .xp-streak, .xp-light-sweep, .xp-sparkle, .xp-flare path, .xp-dust, .cxp-ops-head .xp-core-wrap::before { animation: none !important; }
   .xp-streak, .xp-light-sweep, .xp-dust { display: none; }
+  .xp-brand .xp-node.is-pending .xp-node-halo, .cxp-core-dot { animation: none !important; }
 }
+
+/* v8 (director, 08:18): the centre explains itself, idle agents step back, the tagline breathes */
+.cxp-core-col { position: relative; z-index: 1; display: grid; gap: 6px; justify-items: center; width: 100%; max-width: 300px; }
+.cxp-core-label { display: grid; grid-template-columns: auto auto; gap: 2px 14px; align-items: center; justify-content: center; margin: 0; font-size: 13px; color: var(--cxp-muted); }
+.cxp-core-label a { text-decoration: none !important; min-height: 32px; display: inline-flex; align-items: center; gap: 8px; }
+.cxp-core-count { color: var(--cxp-text) !important; }
+.cxp-core-count b { color: #ffb08a; font-size: 14px; }
+.cxp-core-count:hover b, .cxp-core-count:focus-visible b { text-decoration: underline; }
+.cxp-core-what { grid-column: 1 / -1; color: var(--cxp-muted) !important; font-size: 12px; max-width: 290px; min-height: 24px !important; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block !important; text-align: center; }
+.cxp-core-label.is-clear { display: flex; gap: 8px; }
+.cxp-core-label.is-clear b { color: #9ff0bf; }
+.cxp-core-queue { color: var(--cxp-info) !important; font-weight: 600; }
+.cxp-core-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff7a3d; box-shadow: 0 0 10px #ff7a3d; animation: xpLiveDot 2.4s ease-in-out infinite; flex: none; }
+.cxp-core-label.is-clear .cxp-core-dot { background: #6ee7a0; box-shadow: 0 0 8px #6ee7a0; animation: none; }
+@media (pointer: coarse) { .cxp-core-label a { min-height: 44px; } .cxp-core-what { line-height: 44px; } }
+.xp-brand .xp-word-sub { font: 400 13.5px/1 var(--sans); letter-spacing: .06em; fill: #dbe6f7; text-transform: none; }
+/* idle agents recede; working shows, pending (awaiting acknowledgement) and blocked lead; hover/focus highlights */
+.xp-brand .xp-node.is-idle, .xp-brand .xp-node.is-ready, .xp-brand .xp-node.is-offline { opacity: .42; transition: opacity .25s; }
+.xp-brand .xp-node.is-working { opacity: .8; }
+.xp-brand .xp-node.is-pending .xp-node-halo { opacity: .5; animation: xpPulse 1.6s ease-out infinite; }
+.xp-brand .xp-node.is-pending .xp-node-ring { stroke-width: 2.4; }
+.xp-brand .xp-node:hover, .xp-brand .xp-node:focus-visible { opacity: 1; }

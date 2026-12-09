@@ -251,7 +251,20 @@ function xpCore() {
       const [state, text] = nodeState(member);
       return { agent: member.agent, name: member.name, state, text, href: officeHref(member.agent) };
     });
-  return `<div class="xp-core-wrap">${logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox' })}${logo.breakdownCaption()}</div>`;
+  const oldest = studio.needsYou[0] || null;
+  return `<div class="cxp-core-col"><div class="xp-core-wrap">${logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox', oldest })}${logo.breakdownCaption()}</div>
+    ${coreLabel(count, oldest)}</div>`;
+}
+
+/** The line under the mark that says what the core counts, linking the oldest item and the queue. */
+function coreLabel(count, oldest) {
+  if (!count) return '<p class="cxp-core-label is-clear"><span class="cxp-core-dot" aria-hidden="true"></span><b>All clear</b><span>nothing needs you</span></p>';
+  const href = esc(oldest?.href || '#cxp-inbox');
+  return `<div class="cxp-core-label">
+    <a class="cxp-core-count" href="${href}"><span class="cxp-core-dot" aria-hidden="true"></span><b>${count} need${count === 1 ? 's' : ''} you</b></a>
+    <a class="cxp-core-queue" href="#cxp-inbox">Queue →</a>
+    ${oldest ? `<a class="cxp-core-what" href="${href}" title="${esc(oldest.title)}">Oldest: ${esc(oldest.title)}</a>` : ''}
+  </div>`;
 }
 
 /** Called by the shell after each render: starts the dashboard's background field. */

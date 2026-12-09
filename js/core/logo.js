@@ -25,12 +25,15 @@ export const ROLE = { claude: 'claudius', copilot: 'copilot', codex: 'codex', ge
 // The monogram is drawn once in these coordinates; every variant scales it with its viewBox.
 const W = 22;                                  // ribbon width
 const LETTERS = {
-  // C ring: centre (96,118), r 50, open to the right (−50° … +50°).
-  c: 'M128.1 79.7 A50 50 0 1 0 128.1 156.3',
-  xBack: 'M138 50 L226 186',                   // "\" runs behind
-  xFront: 'M138 186 L226 50',                  // "/" runs in front
-  p: 'M250 186 V52 H268 A33 33 0 0 1 268 118 H250'
-};
+  // Traced from the reference animation (frame at 6 s), scaled so its X matches ours:
+  // C: a compact ring, centre (113,118), r 35, open toward the X; its tips are cut on radial angles.
+  c: 'M140.3 96.4 A35 35 0 1 0 137.7 143.6',
+  xBack: 'M138 50 L226 186',                   // "\": violet top-left arm, orange lower-right arm (the P's stem)
+  xFront: 'M138 186 L226 50',                  // "/": violet bottom-left arm, cyan top-right arm
+  // P: an open hook. Its upper stroke starts at the top of the X's "/" arm, wraps round the bowl and
+  // ends tucked into the X; the X's lower-right arm is its stem. No closed bowl, no separate stem.
+  p: 'M221 59 H250 A41 41 0 0 1 250 141 H206'
+}
 
 
 // ---------------------------------------------------------------- shared definitions
@@ -49,8 +52,8 @@ function defs(p) {
     <linearGradient id="${p}-xf" gradientUnits="userSpaceOnUse" x1="138" y1="186" x2="226" y2="50">
       ${stops([[0, '#7b48ff'], [.5, '#9b5cff'], [.82, '#5aa8ff'], [1, '#36e6ff']])}</linearGradient>
     <linearGradient id="${p}-xb" gradientUnits="userSpaceOnUse" x1="138" y1="50" x2="226" y2="186">
-      ${stops([[0, '#b98aff'], [.5, '#9b5cff'], [.85, '#c252d8'], [1, '#ff4d8d']])}</linearGradient>
-    <linearGradient id="${p}-p" gradientUnits="userSpaceOnUse" x1="236" y1="40" x2="306" y2="192">
+      ${stops([[0, '#b98aff'], [.42, '#9b5cff'], [.62, '#d4569e'], [.8, '#ff6a3d'], [1, '#ff8a4d']])}</linearGradient>
+    <linearGradient id="${p}-p" gradientUnits="userSpaceOnUse" x1="214" y1="50" x2="300" y2="150">
       ${stops([[0, '#ffb070'], [.35, '#ff7a3d'], [.8, '#ff5a6e'], [1, '#ff4d8d']])}</linearGradient>
     <linearGradient id="${p}-trail" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="330" y2="0">
       ${stops([[0, '#2ee6f0'], [.5, '#8a5cff'], [1, '#ff6a3d']])}</linearGradient>
@@ -86,7 +89,7 @@ function letters(p, opts = {}) {
   return `<g class="xp-letter" data-letter="c"><title>C · Creation</title>${ribbon(p, LETTERS.c, 'c', { ...opts, streak: 0 })}</g>
     <g class="xp-letter" data-letter="x"><title>X · Interactive connection</title>
       <g clip-path="url(#${p}-xcut)">${ribbon(p, X_LONG.back, 'xb', { ...opts, streak: 40 })}${gap(X_LONG.front)}${ribbon(p, X_LONG.front, 'xf', { ...opts, streak: 90 })}</g></g>
-    <g class="xp-letter" data-letter="p"><title>P · Experience and performance</title>${gap('M250 180 V58')}${ribbon(p, LETTERS.p, 'p', { ...opts, streak: 20 })}</g>`;
+    <g class="xp-letter" data-letter="p"><title>P · Experience and performance</title>${gap(LETTERS.p)}${ribbon(p, LETTERS.p, 'p', { ...opts, streak: 20 })}</g>`;
 }
 
 // ---------------------------------------------------------------- the brand core (hero, v6)
@@ -124,9 +127,9 @@ function lightSweep(prefix) {
 function ringDetails() {
   const dots = [[200, 2.4], [228, 1.8], [150, 1.8], [130, 2.4]].map(([deg, r]) => {
     const a = deg * Math.PI / 180;
-    return `<circle class="xp-ring-dot" cx="${(96 + 50 * Math.cos(a)).toFixed(1)}" cy="${(118 + 50 * Math.sin(a)).toFixed(1)}" r="${r}"/>`;
+    return `<circle class="xp-ring-dot" cx="${(113 + 35 * Math.cos(a)).toFixed(1)}" cy="${(118 + 35 * Math.sin(a)).toFixed(1)}" r="${r}"/>`;
   }).join('');
-  return `<g class="xp-ring-details" aria-hidden="true">${dots}<path class="xp-crosshair" d="M90 112h12M96 106v12"/><path class="xp-sparkle" d="M140 30h10M145 25v10M300 160h8M304 156v8M318 52h6M321 49v6M58 196h6M61 193v6"/></g>`;
+  return `<g class="xp-ring-details" aria-hidden="true">${dots}<path class="xp-crosshair" d="M107 112h12M113 106v12"/><path class="xp-sparkle" d="M140 30h10M145 25v10M300 160h8M304 156v8M318 52h6M321 49v6M58 196h6M61 193v6"/></g>`;
 }
 
 /** Dust: tiny particles that swirl round the mark and burst from it with each glow pulse. */
@@ -152,7 +155,7 @@ function lightTrail(p, part) {
  * @param {boolean} [o.surge] the count just grew
  * @param {string} [o.queueHref]
  */
-export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#cxp-inbox' } = {}) {
+export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#cxp-inbox', oldest = null } = {}) {
   const p = 'xph';
   const n = Number(count) || 0;
   const summary = nodes.map((node) => `${node.name} ${node.text}`).join('; ');
@@ -196,8 +199,9 @@ export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#c
       <path class="xp-cross" d="M60 86h10M65 81v10M300 166h10M305 161v10M150 30h8M154 26v8"/>
       <g class="xp-trail-back">${lightTrail(p, 'back')}</g>
     </g>
-    <a class="xp-layer xp-front xp-core-link" data-role="core" href="${esc(queueHref)}" aria-label="CreateXP core. Open the Needs you queue (${n})">
-      <title>CreateXP · ${n} need${n === 1 ? 's' : ''} you · open the queue</title>
+    <a class="xp-layer xp-front xp-core-link" data-role="core" href="${esc(n && oldest?.href ? oldest.href : queueHref)}"
+      aria-label="${n && oldest ? `CreateXP core: ${n} need${n === 1 ? 's' : ''} you. Open the oldest: ${esc(oldest.title)}` : `CreateXP core. Open the Needs you queue (${n})`}">
+      <title>${n && oldest ? `${n} need${n === 1 ? 's' : ''} you · open the oldest: ${esc(oldest.title)}` : `CreateXP · ${n} need${n === 1 ? 's' : ''} you · open the queue`}</title>
       <g class="xp-monogram">${letters(p)}${lightSweep(p)}${ringDetails()}</g>
       <g class="xp-trail-front" aria-hidden="true">${lightTrail(p, 'front')}</g>
       <g class="xp-sparks" aria-hidden="true">${sparks}${dust()}</g>
@@ -214,9 +218,8 @@ export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#c
     : `<circle class="xp-core-energy" r="6.5" fill="url(#${p}-energy)"/>`}
       </g>
       <g class="xp-wordmark" data-role="wordmark">
-        <text class="xp-word" x="173" y="250" text-anchor="middle"><tspan fill="url(#${p}-word)">CREAT</tspan><tspan class="xp-word-e" fill="url(#${p}-word)">e</tspan><tspan class="xp-word-xp" fill="url(#${p}-xp)">XP</tspan></text>
-        <text class="xp-word-sub" x="173" y="274" text-anchor="middle">INTERACTIVE WEB EXPERIENCES</text>
-        <text class="xp-word-tag" x="173" y="292" text-anchor="middle">EXPERIENCE DESIGN LAB · FUTURE TECH</text>
+        <text class="xp-word" x="173" y="246" text-anchor="middle"><tspan fill="url(#${p}-word)">CREAT</tspan><tspan class="xp-word-e" fill="url(#${p}-word)">e</tspan><tspan class="xp-word-xp" fill="url(#${p}-xp)">XP</tspan></text>
+        <text class="xp-word-sub" x="173" y="280" text-anchor="middle">Make technology an experience.</text>
       </g>
     </a>
     <g class="xp-layer xp-mid">${nodeMarkup}</g>

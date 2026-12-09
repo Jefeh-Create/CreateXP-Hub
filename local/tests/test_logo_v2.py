@@ -62,6 +62,23 @@ class LogoRolesAndRouting(unittest.TestCase):
         self.assertIn("xp-core-energy", quiet)
         self.assertIn(">99+</text>", self.hero(count=250))
 
+    def test_core_opens_the_oldest_item_when_something_waits(self):
+        oldest = {"href": "?project=mycoquest-undergrowth&directive=4#hub-directives", "title": "Research spore dispersal"}
+        args = json.dumps({"nodes": nodes(), "count": 1, "queueHref": "#cxp-inbox", "oldest": oldest})
+        svg = render(f"logo.heroCore({args})")
+        self.assertIn(f'data-role="core" href="{oldest["href"].replace("&", "&amp;")}"', svg)
+        self.assertIn("CreateXP core: 1 needs you. Open the oldest: Research spore dispersal", svg)
+        quiet = render(f"logo.heroCore({json.dumps({'count': 0, 'oldest': oldest})})")
+        self.assertIn('data-role="core" href="#cxp-inbox"', quiet)
+
+    def test_the_mark_follows_the_reference_silhouette(self):
+        """Director, 08:18: an open P hook tucked round the X (no closed bowl, no stem) and a compact C."""
+        svg = self.hero()
+        p_path = re.search(r'<path class="xp-outer" d="(M221[^"]*)"', svg).group(1)
+        self.assertEqual(p_path, "M221 59 H250 A41 41 0 0 1 250 141 H206")
+        self.assertNotIn("V52", svg)  # the old tall P stem
+        self.assertIn('d="M140.3 96.4 A35 35 0 1 0 137.7 143.6"', svg)
+
     def test_surge_marks_the_core(self):
         self.assertIn('class="xp-core xp-brand has-needs surge"', self.hero(count=2, surge=True))
 
@@ -137,7 +154,10 @@ class LogoRolesAndRouting(unittest.TestCase):
                      'class="xp-dust"', 'class="xp-ring-details"'):
             self.assertIn(part, hero)
         self.assertRegex(hero, r"<tspan[^>]*>CREAT</tspan><tspan[^>]*>e</tspan><tspan[^>]*>XP</tspan>")
-        self.assertIn("INTERACTIVE WEB EXPERIENCES", hero)
+        # Director, 08:18: the Hub uses Create XP's own line, and only that line.
+        self.assertIn(">Make technology an experience.</text>", hero)
+        for old in ("INTERACTIVE WEB EXPERIENCES", "EXPERIENCE DESIGN LAB", "FUTURE TECH"):
+            self.assertNotIn(old, hero)
         # The stacked block emblem, the blueprint sheet and the in-logo telemetry are retired.
         for retired in ("xp-glyph-face", "xp-sheet", "OVERALL WIDTH", "xp-telemetry", "xp-now-building", "xp-commits"):
             self.assertNotIn(retired, hero)
