@@ -6,6 +6,9 @@ import re
 import sqlite3
 import uuid
 
+import operations
+from operations import OperationsMixin
+
 
 class Conflict(ValueError):
     pass
@@ -24,7 +27,7 @@ MANIFEST_FIELDS = ("manifestVersion", "owner", "colour", "allowedAgents", "backu
 OPEN_DIRECTIVE_STATES = ("draft", "needs-approval", "approved-awaiting-dispatch", "dispatch-failed")
 
 
-class Store:
+class Store(OperationsMixin):
     def __init__(self, path, configs, assignments_on_dispatch=False):
         self.path = path
         # Create XP Hub opens a cross-project assignment when a directive is dispatched.
@@ -192,6 +195,8 @@ class Store:
                 db.execute("""CREATE TABLE IF NOT EXISTS request_receipts (
                     key TEXT PRIMARY KEY, route TEXT NOT NULL, response TEXT NOT NULL,
                     recorded TEXT NOT NULL)""")
+                # Agent availability events, role routing and acknowledgement starts (operations.py).
+                operations.create_tables(db)
             db.execute("PRAGMA user_version = 5")
             for config in configs:
                 # Create XP Hub's project registry files are authoritative for project settings
@@ -314,11 +319,17 @@ class Store:
                     status = "draft"
                 legacy_dispatches = [item for item in correspondence
                     if item["kind"] == "dispatch" and item["parent"] == directive["id"]]
-                data["directiveWorkflows"].append({
+                workflow = {
                     "id": directive["id"], "agent": current["agent"], "status": status,
                     "currentRevision": current["revision"], "revisions": revisions,
                     "events": events, "legacyDispatches": legacy_dispatches,
-                })
+                }
+                if self.assignments_on_dispatch:
+                    workflow["routes"] = [dict(row) for row in db.execute("""SELECT * FROM directive_routes
+                        WHERE workspace=? AND directive_id=? ORDER BY id""", (workspace, directive["id"]))]
+                    recipient, route = self._recipient(db, workspace, directive["id"], current["revision"], current["agent"])
+                    workflow["recipient"], workflow["routing"] = recipient, route
+                data["directiveWorkflows"].append(workflow)
             data["githubSync"] = self._github_sync_view(db, workspace, data)
             data["teamCapacity"] = self._team_capacity_view(db)
             data["projectStatuses"] = self._project_status_view(db, workspace)
@@ -396,9 +407,16 @@ class Store:
                     continue
                 revision = workflow["revisions"][-1]
                 events = [event for event in workflow["events"] if event["revision"] == revision["revision"]]
+                routing = workflow.get("routing")
+                recipient = workflow.get("recipient", revision["agent"])
                 if workflow["status"] == "approved-awaiting-dispatch":
                     kind, action = "dispatch-directive", "Send it and record the dispatch"
                     since = next(event["recorded"] for event in events if event["kind"] == "approved")
+                    if routing and routing["kind"] in ("auto", "director") and recipient != revision["agent"]:
+                        action = f"Ready to send to {AGENTS.get(recipient, recipient)}"
+                    elif routing and routing["kind"] == "none":
+                        kind = "no-one-available"
+                        action = f"No one available for {routing['role'].replace('-', ' ')}"
                 elif workflow["status"] == "dispatch-failed":
                     kind, action = "dispatch-failed", "Dispatch failed: decide how to resend"
                     since = next(event["recorded"] for event in events if event["kind"] == "dispatch-failed")
@@ -406,10 +424,14 @@ class Store:
                     kind, action = "approve-directive", ("Approve revision" if workflow["status"] == "draft"
                                                          else "Approve the new revision")
                     since = revision["recorded"]
+                detail = f"Directive #{workflow['id']}, revision {revision['revision']} for {AGENTS.get(recipient, recipient)}"
+                if routing and routing["kind"] in ("auto", "none") and workflow["status"] == "approved-awaiting-dispatch":
+                    detail += f" · {routing['reason']}"
                 items.append({
-                    "kind": kind, "project": project, "projectName": name, "agent": revision["agent"],
+                    "kind": kind, "project": project, "projectName": name, "agent": recipient,
+                    "addressedTo": revision["agent"], "routing": routing if workflow["status"] == "approved-awaiting-dispatch" else None,
                     "title": revision["title"], "action": action,
-                    "detail": f"Directive #{workflow['id']}, revision {revision['revision']} for {AGENTS.get(revision['agent'], revision['agent'])}",
+                    "detail": detail,
                     "since": since, "href": self._href(project, "hub-directives", directive=workflow["id"]),
                     # For inline actions on the Operations Dashboard (approve / record dispatch).
                     "directive": workflow["id"], "revision": revision["revision"],
@@ -461,16 +483,22 @@ class Store:
             status = max((entry for entry in statuses if entry["agent"] == agent),
                          key=lambda entry: (entry["observed_at"], entry["recorded_at"]), default=None)
             current = owned[0] if owned else None
+            now = self.availability(agent) if self.assignments_on_dispatch else None
+            legacy = {"available": "available", "busy": "busy", "limit": "unavailable", "offline": "unavailable"}
             crew.append({
                 "agent": agent, "name": name, "connected": agent in AGENTS,
-                "availability": status["availability"] if status else "unknown",
-                "availabilitySource": status["source"] if status else None,
-                "availabilityObserved": status["observed_at"] if status else None,
-                "availabilityStale": status["stale"] if status else None,
+                "availability": legacy.get(now["state"], "unknown") if now else (status["availability"] if status else "unknown"),
+                "availabilitySource": now["note"] if now else (status["source"] if status else None),
+                "availabilityObserved": now["at"] if now else (status["observed_at"] if status else None),
+                "availabilityStale": now["stale"] if now else (status["stale"] if status else None),
+                "availabilityNow": now,
                 "currentAssignment": {
                     "project": current["project"], "projectName": current["projectName"],
                     "id": current["id"], "title": current["title"], "status": current["status"],
                     "awaitingAcknowledgement": bool(current["dispatch"] and not current["acknowledgement"]),
+                    "acknowledgedAt": (current["acknowledgement"] or {}).get("recorded"),
+                    "start": (current["acknowledgement"] or {}).get("start"),
+                    "branch": current["branch"], "revision": current["revision"],
                     "href": self._href(current["project"], "hub-tasks", work=current["id"]),
                 } if current else None,
                 "assignmentCount": len(owned),
@@ -527,6 +555,13 @@ class Store:
                         f"Directive #{did} {'filed' if revision['revision'] == 1 else 'revised'}: {revision['title']}",
                         f"Revision {revision['revision']} for {AGENTS.get(revision['agent'], revision['agent'])}",
                         [revision["agent"]], revision["actor"], href)
+                for route in workflow.get("routes", []):
+                    title = {"auto": f"Directive #{did} routed automatically to {AGENTS.get(route['to_agent'], route['to_agent'])}",
+                             "director": f"Directive #{did} assigned to {AGENTS.get(route['to_agent'], route['to_agent'])}",
+                             "undo": f"Directive #{did} routing undone",
+                             "none": f"Directive #{did}: no one available"}[route["kind"]]
+                    add(data, f"route:{route['id']}", "dispatch", route["recorded"], title, route["reason"],
+                        [route["from_agent"], route["to_agent"]], route["actor"] if route["actor"] != "hub" else "hub", href)
                 for event in workflow["events"]:
                     recipient = by_revision.get(event["revision"], {}).get("agent")
                     category, title = {
@@ -635,6 +670,10 @@ class Store:
                 (item["source_workspace"], item["source_directive_id"],
                  item["source_revision"])).fetchone() if item["source_directive_id"] else None
             item["acknowledgement"] = dict(acknowledgement) if acknowledgement else None
+            if acknowledgement and db.execute("""SELECT name FROM sqlite_master
+                    WHERE type='table' AND name='acknowledgement_starts'""").fetchone():
+                item["acknowledgement"]["start"] = OperationsMixin._start(None, db, item["source_workspace"],
+                    item["source_directive_id"], item["source_revision"])
             item["transfers"] = [dict(transfer) for transfer in db.execute("""SELECT *
                 FROM checkpoint_transfers WHERE workspace=? AND task_id=? ORDER BY id""",
                 (workspace, item["id"]))]
@@ -961,9 +1000,16 @@ class Store:
                 raise Conflict("Only the current directive revision can be approved")
             self._append_directive_event(db, workspace, directive_id, revision, "approved",
                 "director", "Director approved this exact directive revision.")
-            return dict(db.execute("""SELECT * FROM directive_events WHERE workspace=?
+            result = dict(db.execute("""SELECT * FROM directive_events WHERE workspace=?
                 AND directive_id=? AND revision=? AND kind='approved'""",
                 (workspace, directive_id, revision)).fetchone())
+            if self.assignments_on_dispatch:
+                addressed = db.execute("""SELECT agent FROM directive_revisions WHERE workspace=?
+                    AND directive_id=? AND revision=?""", (workspace, directive_id, revision)).fetchone()["agent"]
+                route = self._route_on_approval(db, workspace, directive_id, revision, addressed)
+                if route:
+                    result["routing"] = route
+            return result
 
     def record_manual_dispatch(self, workspace, directive_id, request):
         revision = request.get("revision") if isinstance(request, dict) else None
@@ -1003,10 +1049,15 @@ class Store:
                     dispatch_id=dispatch_id)
             directive = db.execute("""SELECT * FROM directive_revisions WHERE workspace=?
                 AND directive_id=? AND revision=?""", (workspace, directive_id, revision)).fetchone()
-            agent = directive["agent"]
+            agent, route = self._recipient(db, workspace, directive_id, revision, directive["agent"])
+            if route and route["kind"] == "none" and agent == directive["agent"] \
+                    and not self._availability(db, agent)["available"] and not request.get("anyway"):
+                raise Conflict(f"No one available for this role: {route['reason']}. Set availability or assign an agent first.")
+            routed = f" (routed from {AGENTS.get(directive['agent'], directive['agent'])}: {route['reason']})" \
+                if agent != directive["agent"] and route else ""
             event = self._append_directive_event(db, workspace, directive_id, revision,
                 "manual-dispatch", "director",
-                f"Manually sent to {AGENTS[agent]} via: {method}. Acknowledgement is pending.",
+                f"Manually sent to {AGENTS.get(agent, agent)} via: {method}{routed}. Acknowledgement is pending.",
                 dispatch_id=dispatch_id)
             # Opening the assignment is automatic: the dispatched revision becomes a tracked
             # work item owned by its recipient, with an owner authorization citing the dispatch.
@@ -1022,6 +1073,7 @@ class Store:
                 (workspace, task_id, agent,
                  f"Directive #{directive_id}, revision {revision}: approved and dispatched ({dispatch_id})",
                  event["recorded"]))
+            event["recipient"] = agent
             backup = self._project_backup(db, workspace)
             if backup and backup["agent"] != agent:
                 db.execute("""INSERT INTO task_authorizations
@@ -1047,6 +1099,10 @@ class Store:
             raise ValueError("Expected a JSON object")
         revision, agent = request.get("revision"), request.get("agent")
         recorded_by, note = request.get("recordedBy", "director"), request.get("note") or ""
+        start_branch = (request.get("startBranch") or "").strip() if isinstance(request.get("startBranch"), str) else None
+        start_revision = (request.get("startRevision") or "").strip() if isinstance(request.get("startRevision"), str) else None
+        if (start_branch and len(start_branch) > 200) or (start_revision and len(start_revision) > 160):
+            raise ValueError("Branch must be 200 and revision 160 characters or fewer")
         if type(revision) is not int or revision < 1:
             raise ValueError("Expected a directive revision")
         if not isinstance(agent, str) or agent not in AGENTS:
@@ -1073,15 +1129,25 @@ class Store:
                     AND revision=? AND kind='manual-dispatch'""",
                     (workspace, directive_id, revision)).fetchone():
                 raise Conflict("Record the dispatch before its acknowledgement")
-            if agent != directive["agent"]:
-                raise Conflict(f"Only the recipient ({AGENTS[directive['agent']]}) can acknowledge this directive")
+            recipient, _route = self._recipient(db, workspace, directive_id, revision, directive["agent"])
+            if agent != recipient:
+                raise Conflict(f"Only the recipient ({AGENTS.get(recipient, recipient)}) can acknowledge this directive")
             who = "the director" if recorded_by == "director" else AGENTS[agent]
             detail = f"{AGENTS[agent]} confirmed it received revision {revision}. Entered by {who}."
+            if start_branch or start_revision:
+                detail += f" Starting from {start_branch or '?'} @ {start_revision or '?'}."
             if note.strip():
                 detail += f" Note: {note.strip()}"
             event = self._append_directive_event(db, workspace, directive_id, revision,
                                                  "acknowledged", agent, detail)
-            return dict(event, created=True, recordedBy=recorded_by)
+            if start_branch or start_revision:
+                self._save_start(db, workspace, directive_id, revision, start_branch or None, start_revision or None)
+                # The assignment's recorded branch / revision follow what the agent says it starts from.
+                db.execute("""UPDATE hub_work_items SET branch=COALESCE(?, branch), revision=COALESCE(?, revision)
+                    WHERE source_workspace=? AND source_directive_id=? AND source_revision=?""",
+                    (start_branch or None, start_revision or None, workspace, directive_id, revision))
+            return dict(event, created=True, recordedBy=recorded_by,
+                        start={"branch": start_branch or None, "revision": start_revision or None})
 
     def receipt(self, key):
         """The stored response of an earlier write made with this Idempotency-Key, if any."""
@@ -1113,6 +1179,7 @@ class Store:
                         "status": item["status"], "role": "owner" if item["owner"] == agent else "previous owner",
                         "branch": item["branch"], "revision": item["revision"],
                         "acknowledgedAt": (item["acknowledgement"] or {}).get("recorded"),
+                        "start": (item["acknowledgement"] or {}).get("start"),
                         "awaitingAcknowledgement": bool(item["dispatch"] and not item["acknowledgement"]),
                         "dispatchedAt": (item["dispatch"] or {}).get("recorded"),
                         "latestCheckpoint": latest["recorded_at"] if latest else None,
@@ -1147,12 +1214,16 @@ class Store:
         availability.sort(key=lambda row: (row["observed_at"], row["id"]), reverse=True)
         checkpoints.sort(key=lambda row: row["recorded_at"], reverse=True)
         current = availability[0] if availability else None
+        now = self.availability(agent) if self.assignments_on_dispatch and agent in names else None
+        legacy = {"available": "available", "busy": "busy", "limit": "unavailable", "offline": "unavailable"}
         return {
             "agent": agent, "name": names.get(agent, AGENTS.get(agent)),
             "connected": agent in AGENTS,
-            "availability": current["availability"] if current else "unknown",
-            "availabilityObserved": current["observed_at"] if current else None,
-            "availabilityStale": current["stale"] if current else None,
+            "availability": legacy.get(now["state"], "unknown") if now else (current["availability"] if current else "unknown"),
+            "availabilityObserved": now["at"] if now else (current["observed_at"] if current else None),
+            "availabilityStale": now["stale"] if now else (current["stale"] if current else None),
+            "availabilityNow": now,
+            "availabilityEvents": self.availability_history(agent) if now is not None else [],
             "assignments": assignments, "checkpoints": checkpoints,
             "availabilityHistory": availability[:50], "directives": directives,
             "history": self.activity(agent=agent, limit=100) if agent in AGENTS else [],

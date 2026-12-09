@@ -33,8 +33,10 @@ ROUTE = re.compile(r"/api/workspaces/([a-z0-9-]+)(?:/tasks/([a-z0-9-]+)/records)
 CORRESPONDENCE = re.compile(r"/api/workspaces/([a-z0-9-]+)/correspondence")
 CANDIDATES = re.compile(r"/api/workspaces/([a-z0-9-]+)/candidates")
 DIRECTIVE_ACTION = re.compile(
-    r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch|acknowledge)")
+    r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch|acknowledge|routing)")
 AGENT_OFFICE = re.compile(r"/api/agents/([a-z0-9-]{1,40})")
+AGENT_AVAILABILITY = re.compile(r"/api/agents/([a-z0-9-]{1,40})/availability")
+ROLE_ROUTE = re.compile(r"/api/roles/([a-z0-9-]{1,40})")
 IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_-]{8,80}")
 GITHUB_SYNC = re.compile(
     r"/api/workspaces/([a-z0-9-]+)/github-sync/(branches|preview|apply|cancel)")
@@ -132,6 +134,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(400, {"error": str(exc)})
             except KeyError:
                 return self.json(404, {"error": "Project not found"})
+        if path == "/api/roles" and self.server.profile_name == "createxp-hub":
+            return self.json(200, self.server.store.roles())
         office = AGENT_OFFICE.fullmatch(path)
         if office and self.server.profile_name == "createxp-hub":
             try:
@@ -245,9 +249,13 @@ class Handler(BaseHTTPRequestHandler):
         backup_handoff = (BACKUP_HANDOFF.fullmatch(path)
                           if self.server.profile_name == "createxp-hub" else None)
         capacity = path == "/api/capacity"
+        hub = self.server.profile_name == "createxp-hub"
+        availability = AGENT_AVAILABILITY.fullmatch(path) if hub else None
+        role_route = ROLE_ROUTE.fullmatch(path) if hub else None
         if (not correspondence and not candidates and not directive_action and not github_sync
                 and not project_status and not authorizations and not checkpoint_action
-                and not capacity and not backup_handoff and (not match or not match[2])):
+                and not capacity and not backup_handoff and not availability and not role_route
+                and (not match or not match[2])):
             return reply(404, {"error": "Route not found"})
         if github_sync and github_sync[2] not in ("apply", "cancel"):
             return reply(405, {"error": "This GitHub sync route is read-only"})
@@ -256,7 +264,11 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 160000 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Expected a bounded JSON request")
             request = json.loads(self.rfile.read(size))
-            if correspondence:
+            if availability:
+                result = self.server.store.set_availability(availability[1], request)
+            elif role_route:
+                result = self.server.store.update_role(role_route[1], request)
+            elif correspondence:
                 result = self.server.store.correspond(correspondence[1], request)
             elif candidates:
                 result = self.server.store.register_candidate(candidates[1], request)
@@ -305,6 +317,10 @@ class Handler(BaseHTTPRequestHandler):
                     if self.server.profile_name != "createxp-hub":
                         return reply(404, {"error": "Route not found"})
                     result = self.server.store.acknowledge_directive(workspace, directive_id, request)
+                elif action == "routing":
+                    if self.server.profile_name != "createxp-hub":
+                        return reply(404, {"error": "Route not found"})
+                    result = self.server.store.route_directive(workspace, directive_id, request)
                 else:
                     result = self.server.store.record_manual_dispatch(workspace, directive_id, request)
             else:
