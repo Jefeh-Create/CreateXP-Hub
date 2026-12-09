@@ -123,3 +123,122 @@ Security considerations:
 3. Once approved, merge `createxp-platform-phase1` into `create-xp-hub-standalone`. Then restart the live Hub on 8810 (its launcher refuses a port serving a different build), and check `/api/health` shows the new build.
 4. Phase 2 (per the proposal): live agent and session state, enforcing `allowedAgents`, and an Inbox with inline actions.
 5. Phase 3: Builds and the Work Graph tab.
+
+## Stabilization (2026-12-09, before the director's mobile acceptance test)
+
+- **Engineer:** Claudius (implementation). Codex: independent QA. Dot: product review and acceptance. Phase 2 stays paused.
+- **Code commit:** `28b9a94` on `createxp-platform-phase1` (on top of `4094dfb`). Not pushed, not merged.
+- **Demo:** https://<your-tailnet-host>.ts.net:8444/ (tailnet only), served by port 8812 from this worktree against the demo **copy** of the data.
+
+### Mobile errors: what I found and fixed
+
+I reproduced the errors on phone profiles (iPhone 13 and Pixel 7, portrait and landscape) through the Tailscale URL, with console and network captured.
+
+| # | What the phone showed | Cause | Fix |
+|---|---|---|---|
+| 1 | A red banner: "Create XP Hub could not load its records. Failed to execute 'json' on 'Response': Unexpected end of JSON input". On iPhone Safari the same failure reads "The string did not match the expected pattern." It never recovered by itself. | While the demo restarts, Tailscale Serve answers every request with an empty **502**. The page parsed that as JSON. | `js/core/net.js`: a reply that is not the Hub's own JSON (no answer, 502/503/504, an HTML page) raises `HubOffline`. The page keeps the last good records, shows a **"Reconnecting to Create XP Hub…"** strip with a **Try now** button, retries with backoff (2 s, growing to 15 s), and says "Reconnected" when the Hub is back. If nothing has loaded yet, it shows a friendly "Connecting…" panel instead of an error. |
+| 2 | Reloading during a restart showed the browser's own 502 error page. | The page itself could not load. | `js/sw.js`, served at `/sw.js` (Hub profile only): a service worker that handles **page loads only** and **caches nothing**, so it can never serve stale code. If a page load gets no answer or a 502/503/504, it shows a "CreateXP Hub is restarting" page that checks `/api/health` and reloads by itself. `js/boot-guard.js` covers a module that fails to download (a blank page before). |
+| 3 | After a restart, every save failed with "Local session required" until a manual reload. | The session token changes on each start; the page kept the old one. | Writes that get that 403 fetch the new token once and try again. |
+| 4 | Flaky mobile saves could fail silently or be recorded twice if retried. | No retry, and no protection against a repeated POST. | Every Hub write carries an `Idempotency-Key`. It is retried while the Hub is unreachable, and the same key returns the first result (`"replayed": true`) instead of recording twice. A failure is shown **inside the form** ("Not saved yet… your entry is still here… it will not be recorded twice"), and pressing the button again reuses the same key. |
+| 5 | A 256 px empty gap below the directive buttons on phones. | Existing `workspace.css` turns that row into a column under 420 px but keeps the note's `flex: 1 1 16rem`, which becomes a height. | `createxp.css`, Hub only. |
+| 6 | With "Reduce motion" turned on, every XP Core node was drawn in the top-left corner. | Existing reduced-motion rule set `transform: none` on the node groups, which overrides their SVG position. | Positions are left alone; only transitions are switched off. |
+| 7 | Small touch targets in the rail, tabs, filters and buttons. | Desktop sizing. | At least 44 px on touch screens (`pointer: coarse`). |
+
+After the fixes, all rail pages, the logo, the agent offices, the inbox, the board, settings, directives and assignments render on the four phone profiles with no page errors, no failed requests and no sideways scrolling. The only console error left is the intended 404 when someone opens an office for an agent that does not exist.
+
+Restart drill, from the phone profile: loaded the page, stopped the demo server, navigated, reloaded, restarted the server.
+- Navigation while down: the "Reconnecting" strip, with the last records still shown.
+- Reload while down: the "CreateXP Hub is restarting" page.
+- About 15 s after the server returned, the page reloaded itself onto the page that was open.
+- Dispatched a TEST directive from the phone, restarted the server, then recorded the acknowledgement. The first POST got 403 (stale token), the retry got 201, and no error was shown.
+
+### Build revision reporting
+
+- `GET /api/health` in the Hub profile adds `buildInfo`: `commit`, `short`, `branch`, `startedAt`, `dirtyAtStart`, `state`, `message`, and `current` (HEAD and dirty state now). The `build` field and the MycoHub profile's health response are unchanged.
+- `state` can be:
+  - `clean`: serving exactly this commit.
+  - `dirty`: started with uncommitted changes to tracked files.
+  - `stale`: HEAD moved, or tracked files changed, after start.
+- Why "stale" matters: the Python code is loaded once, but pages and scripts are read from disk on every request, so a changed checkout serves a mix.
+- Untracked files are ignored. Git is checked at most every 5 s.
+- Shown in the footer on every page ("Build 28b9a94 · branch · Clean") and in Project Space → Settings → **Hub build**.
+
+### Reliable directive delivery: the acknowledgement step
+
+- New `POST /api/workspaces/<project>/directives/<id>/acknowledge` with `{revision, agent, note?, recordedBy?}`. It is Hub only, and the MycoHub profile returns 404.
+- Rules:
+  - The current revision must already be dispatched.
+  - Only the recipient can acknowledge it.
+  - `recordedBy` is `director` (the default) or the agent itself, for when an agent calls the API.
+  - The note is optional, up to 500 characters.
+- It is stored once per revision: a unique index, append-only like every other directive event. Recording it again returns the first record.
+- The detail reads, for example, "Codex confirmed it received revision 1. Entered by the director. Note: …". Its time is the record's time.
+- UI:
+  - A dispatched directive shows **"Sent, not yet delivered"** with an **"Acknowledged by <agent>"** form.
+  - After the acknowledgement, its history says **"Delivered · acknowledged by …"**.
+  - Assignments show an **Awaiting acknowledgement** badge on the board, the crew cards, the agent office and the XP Core node (dashed ring, no flow) until then.
+- Nothing shows "delivered" without an acknowledgement.
+- The acknowledgement does **not** enter Needs you, so that queue keeps its meaning.
+- Filing, approving, dispatching and acknowledging are all idempotent on retry: approve and dispatch already returned the existing record, and filing now does too via the `Idempotency-Key`.
+
+### Logo and agent offices
+
+- The original Create XP mark from `0c18876` (rounded square, volt edge, `>_` prompt) is back in the top bar and favicon, with a clear **CreateXP** wordmark ("Create" in white, "XP" in volt).
+- The same mark, drawn from its own 40-unit coordinates, sits at the centre of the XP Core with the CreateXP wordmark beneath it.
+- Kept: nodes lit by live state, the Needs-you badge and pulse, the surge, the pointer and touch tilt, and the core tap opening the Inbox. All of it respects reduced motion.
+- **Agent offices** at `#agents/<agent>` (claude, copilot, codex, gemini, hydrogen; gpt also works):
+  - Reached from every XP Core node, from each crew card (the whole card is the link) and from a crew switcher at the top of each office.
+  - Each office shows availability (with stale flag), assignments across projects (including ones it handed off, as "previous owner"), directives addressed to the agent with their sent and acknowledged times, checkpoints, the availability history, and the agent's activity history.
+  - Backed by the read-only `GET /api/agents/<agent>` (Hub only; 404 for unknown agents and in the MycoHub profile). An unknown agent shows a plain message.
+  - Hydrogen's office says it has no records yet.
+- The existing per-project correspondence offices (`#office-<id>`) are unchanged and linked from the office.
+
+### Files changed (code commit `28b9a94`)
+
+- New:
+  - `js/core/net.js`: network layer.
+  - `js/core/routes.js`: office address parser, free of the DOM so it can be tested in Node.
+  - `js/sw.js`, `js/boot-guard.js`
+  - `local/tests/test_stabilization.py`: 26 tests.
+- Changed:
+  - `js/app.js`: brand, routing for `#agents/<id>`, the reconnect strip and retry loop, the footer build line, boot when offline.
+  - `js/views/platform.js`: core logo, office view, build panel, acknowledgement badges.
+  - `js/views/workspace.js`: Hub-only network layer, the acknowledgement form, error messages inside forms.
+  - `local/server.py`: `buildInfo`, `/sw.js`, the boot guard injected into the Hub page, `/api/agents/<id>`, idempotent writes, the acknowledge route.
+  - `local/store.py`: `acknowledge_directive`, receipts, `agent_office`, acknowledgement on work items. The schema additions (a unique index and the `request_receipts` table) are created **only** for the Hub profile.
+  - `styles/createxp.css`
+
+### Tests
+
+- `$env:PYTHONPATH='local;local/tests'; python -B -m unittest discover -s local/tests -v` gives **90 run, 90 passed, 0 skipped**. That is the 64 previous tests, unchanged, plus 26 new ones:
+  - Build reporting: clean, files changed after start, new commit after start, dirty at start, untracked files ignored, `buildInfo` in the Hub's health response only.
+  - Acknowledgement: needs a dispatch and the recipient, input validation, who and when recorded once, the agent entering its own, nothing shown as delivered before it, stays out of Needs you, no MycoHub route or schema.
+  - Safe retries: one key records once, and approve, dispatch and acknowledge too; errors are not stored, so a corrected retry works; a key cannot be reused on another route and is validated; unchanged behaviour without a key; a stale token is refused; MycoHub ignores keys.
+  - Agent offices: contents, Hydrogen, previous owner, HTTP 200/404 and Hub only, `#agents/<id>` parsing run in Node, nodes and crew cards link to offices.
+  - Graceful restart: the Hub page loads the boot guard and `/sw.js`, which caches nothing; MycoHub has neither.
+- `node --check` passes for every file under `js/`.
+- `MycoHubProfileUnchanged` still passes: the MycoHub `/` is byte-identical, and its project fields and health keys are unchanged.
+
+### Screenshots
+
+These are in `~\CreateXP-Hub-Demo\screenshots\phase1\`; the stabilization ones start with `stab-`.
+- Desktop at 1440×1000, 2×: `stab-01-studio-desktop`, `stab-02-agent-office-desktop`, `stab-03-settings-build-desktop`.
+- Phone: `stab-04-iphone-studio`, `stab-05-iphone-agent-office`, `stab-06-android-landscape-studio`, `stab-07-iphone-reduced-motion-core`, `stab-08-android-awaiting-ack`, `stab-09-android-delivered`, `stab-10-iphone-reconnecting`, `stab-11-iphone-restarting-page`.
+
+### Not verified / known limits
+
+- **Real iPhone Safari (WebKit) was not tested.** Only Chrome's phone emulation was available here, and no WebKit build is installed. The Safari error text above is the known Safari wording for the same JSON failure. The director's own phone is the real check.
+- The service worker only takes over after the page has been loaded once over HTTPS. The very first visit during a restart still shows the browser's error page.
+- If the Hub stops between saving a write and saving its receipt (a very narrow window), a retry could record it twice.
+- The acknowledgement is entered by the director (or the agent through the API). Agents do not acknowledge automatically: no agent processes run in Phase 1.
+- Opening an office for an unknown agent logs one 404 in the console, which is intended.
+
+### Next steps
+
+1. Director: mobile acceptance test on the URL above. Suggested path:
+   - Studio → tap a core node (office) → crew switcher.
+   - Inbox → a directive → dispatch → "Acknowledged by …".
+   - Settings → Hub build.
+   - Optional: ask me to restart the demo while the page is open to see the reconnect.
+2. Codex: QA with the packet in `docs/handoffs/phase1-stabilization-qa-packet.md`.
+3. Dot: product review of the logo interpretation (the original mark plus the "CreateXP" wordmark at the core and in the top bar) and of the acknowledgement wording.
