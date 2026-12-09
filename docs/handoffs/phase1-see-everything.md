@@ -242,3 +242,61 @@ These are in `~\CreateXP-Hub-Demo\screenshots\phase1\`; the stabilization ones s
    - Optional: ask me to restart the demo while the page is open to see the reconnect.
 2. Codex: QA with the packet in `docs/handoffs/phase1-stabilization-qa-packet.md`.
 3. Dot: product review of the logo interpretation (the original mark plus the "CreateXP" wordmark at the core and in the top bar) and of the acknowledgement wording.
+
+---
+
+## Logo v2: neon glass CXP mark, tactile texture and the navy accent system (2026-12-09)
+
+**Objective (director, 2026-12-09 06:00 UTC):** layer the "style and animation" of the reference video (neon glass CXP monogram, CREATeXP wordmark, blueprint HUD, glow pulse, light sweep, particle bursts) with the tactile texture of the reference image (inflated vinyl letters, fabric/check textures, a chrome wire weaving through), keep every interaction of the XP Core, and adopt the video palette as the Hub's accent and agent colours if it makes a better, more unique experience. Phase 2 stays paused. No push, no merge.
+
+**Commits:** `f9a5a0a` (logo system, palette, field, tests), `f307519` (caption placement, no underline on SVG text, softer sweep), then the docs commit with this section. Branch `createxp-platform-phase1`, worktree `~\CreateXP-Hub-Phase1`.
+
+**Reference files.** The 20 s mp4 named in the request was not on this PC under that name. Two screen recordings of the same reference were: `Screen Recording 2026-12-08 233908.mp4` (50.6 s) and `...233658.mp4` (16.4 s) in `Videos\Screen Recordings`. They are copied, with two extracted frames, to `~\CreateXP-Hub-Demo\logo-import\`. **The PNG (tactile letter set) was not found on this PC**; I worked from the coordinator's description of it.
+
+### What was built
+
+| Part | Where | What it does |
+|---|---|---|
+| Logo system | `js/core/logo.js` (new, no DOM access) | Builds every variant as hand-written SVG: `heroCore()`, `topbarMark()`, `appIcon()` / `appIconDataUri()` (favicon), `pillBadge()`, `breakdownCaption()`. One drawing (360 × 300 units) is reused at every size. |
+| The mark | same | C ring, X (back "\" and front "/") and P drawn as glass ribbons. Each ribbon is six layers: a bloom (wide, faint), the gradient body, a dark glass interior, a woven check micro-texture (an SVG `<pattern>`, the nod to the fabric and checkerboard letters), a top-lit vinyl gloss and a thin glint. Dark "gap" strokes make the ribbons interlock. A chrome lemniscate wire runs through the X crossing; half of each loop passes behind the letters and half in front, so it weaves. |
+| Roles | same | Groups carry `data-role`: `claudius`, `copilot`, `codex`, `gemini`, `hydrogen` (the agent nodes), `core` (the link around the monogram and the count) and `wordmark`. The letters carry `data-letter` and a `<title>` (C · Creation, X · Interactive connection, P · Experience and performance). |
+| Interactivity | `js/views/platform.js` | Nodes sit on the C ring and the wire (Claudius at the far side of the C, Copilot where the wire crosses the top of the C, Codex / Gemini / Hydrogen on the right loop). State from `/api/studio` (`nodeState`) becomes a class: working (pulsing halo, spinning orbit), ready, idle, pending (dashed), blocked (red orbit and crosshair, the agent's colour stays), offline (dashed, dim). Each node links to `#agents/<id>`. The core at the X crossing shows the Needs-you count (99+ cap), sends shock rings while anything waits, flashes and bursts when the count grows, and links to `#cxp-inbox`. Tilt: three parallax layers follow the pointer or finger. |
+| Ambient motion | `styles/createxp.css` | Glow pulse on the bloom (5.5 s), a light band sweeping across the glass only (an SVG mask of the ribbons, every 7 s), a 16-spark particle burst from the core, a slowly turning reticle and sweep arc. Only `opacity` and `transform` are animated. |
+| Icon breakdown | same + platform.js | A small caption ("C Creation · X Interactive connection · P Experience / performance") on hover, on keyboard focus of the core, or on a 0.55 s long-press on touch (shown for 3.5 s). |
+| Studio background | `js/core/field.js` (new) + CSS | Blueprint grid (CSS, two scales, fading from the core) and a canvas particle field of dots drifting in waves, coloured cyan → violet → orange across the hero. About 30 fps, device pixel ratio capped at 1.5, paused when the tab is hidden, when the hero is scrolled off screen (IntersectionObserver), and stopped when another view replaces it. Reduced motion draws one still frame. Studio Command only. |
+| Variants | `js/app.js` | Top bar: compact monogram + "CREATeXP Hub" with the gradient XP. Favicon: the rounded-square app icon. `theme-color` #070b18. Pill badge "CXP CREATeXP" at the top of the Studio hero. All inside the existing `if (CXP)` block. |
+
+### Palette (replaces graphite and volt)
+
+Background `#070b18`, panels `#0d1428` / `#121b34`, lines `#1d2945` / `#2d3c62`. Accent system: cyan `#2ee6f0` (focus, active, primary, links-to-action), violet `#8a5cff` (text `#a98bff`), orange `#ff6a3d` (text `#ff7a4d`, the Needs-you core), white highlight `#f4f7ff`, gradient `cyan → violet → orange` for the rail marker, panel-head bars, tabs, the hero's bottom edge and the pill. Agent colours from the letter set, tuned for navy: Claudius coral `#ff7f5c`, Copilot green `#9bd25a`, Codex sky blue `#5cb6ff`, Gemini yellow `#ffd24a`, Hydrogen teal `#2fd3b0`.
+
+Measured contrast on `#0d1428`: text 15.7, muted 8.8, faint 6.0, cyan 11.9, violet text 6.8, orange text 7.1, agents 7.4–12.7, dark ink on cyan 12.2 (all ≥ 4.5; the test checks both panel colours).
+
+Why: the video palette gives the Hub an identity no generic dashboard has, and the gradient ties the logo, rail, tabs and stats together. Agent colours keep five clearly different hues (coral, green, blue, yellow, teal) so a dot alone still says who it is, and none of them is the cyan accent.
+
+### Tests and checks
+
+- `python -B -m unittest discover -s local/tests`: **106 passed** (90 before + 16 in `test_logo_v2.py`).
+- `test_logo_v2.py` renders the module in Node: every role group exists once; each node links to its office; the core links to the queue and shows the count / 99+ / the quiet diamond; surge class; state classes; record text is escaped (no HTML injection); unknown agents get no node; node hit areas r ≥ 26 and never overlap; no raster images in any variant; no duplicate ids when the hero, top-bar mark and pill share a page; palette contrast; volt/graphite gone; every ambient animation listed in the reduced-motion block; the field's pause rules; the logo code is Hub-only.
+- One older source assertion in `test_stabilization.py` (`test_core_nodes_and_crew_cards_link_to_offices`) now looks for the office link in the new node data instead of the old inline SVG.
+- `MycoHubProfileUnchanged` passes: MycoHub's `/` is byte-identical. `node --check` passes for every file under `js/`.
+- In the browser on 8812 (Chromium): no console or page errors on Studio, office, Activity and Board; tilt sets `--px/--py`; keyboard Tab reaches a node and Enter opens `#agents/codex`; clicking the core opens `#cxp-inbox`; clicking the Gemini node opens `#agents/gemini`; long-press shows the caption; the field runs on Studio, stops when the tab is hidden and when leaving Studio; with reduced motion no animation runs and the field is still. Node and core hit areas: 46.8 px on a 390 px iPhone viewport, 52 px on Android landscape. No sideways scrolling (scrollWidth = viewport) in portrait and landscape.
+- 8812 restarted on `f307519`: `/api/health` reports `clean`, "Serving exactly this commit", demo database copy. The tailnet URL answered 200.
+
+### Screenshots
+
+`~\CreateXP-Hub-Demo\screenshots\phase1\logo-v2-*`: 01 Studio desktop, 02 core with breakdown caption, 03 node keyboard focus, 04 agent office, 05 Activity, 06 Board, 07 variant sheet (app icon 128/32/16, top-bar mark, pill), 08 desktop reduced motion, 09 iPhone portrait, 10 iPhone long-press caption, 11 iPhone reduced motion, 12 Android landscape.
+
+### Not verified / known limits
+
+- **The reference PNG was not available locally**; the tactile layer follows the description. Worth a side-by-side look by the director.
+- **Real iPhone Safari (WebKit) not tested**, only Chrome emulation. SVG masks, `:has()` and CSS transforms on SVG `<a>` are supported by current Safari, but the light sweep and tilt should be checked on the phone.
+- Frame rate on a real phone was not measured; the design keeps to opacity/transform animation and a capped 30 fps canvas.
+- At 16 px the favicon is legible as "CXP" but the gradient detail is lost (expected).
+- The wordmark uses the page font (Plus Jakarta Sans 800) rather than a custom-drawn geometric face.
+
+### Next steps
+
+1. Director: look at Studio on the phone (https://<your-tailnet-host>.ts.net:8444/), portrait and landscape; long-press the mark; tap a node and the core.
+2. Codex: QA with `docs/handoffs/logo-v2-qa-note.md`.
+3. If accepted: merge with the rest of Phase 1 under the existing plan (not done; no push, no merge).
