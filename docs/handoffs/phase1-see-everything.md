@@ -375,3 +375,18 @@ Why: the video palette gives the Hub an identity no generic dashboard has, and t
 - **Browser checks (8812, demo copy):** no errors; `#operations` opens the dashboard; KPIs read `Needs you 1`, `Active assignments 5`, `Crew working 3 / 4 connected`, `Open directives 1`, `Experiences online 1 / 2`, `Hub build d499894 clean`; Record dispatch with an empty field warns; with a method it asks for confirmation, and dismissing it sent **no** request (nothing was written to the demo data); the Dispatch chip filters the feed; nodes, core and the corner logo route correctly; reduced motion runs no animations.
 - **Screenshots:** `~\CreateXP-Hub-Demo\screenshots\phase1\dash-v6-01` … `09` (desktop, full page, corner logo close-up, inline dispatch, reduced motion, iPhone portrait and full, iPhone reduced motion, Android landscape).
 - **Not verified:** an inline approve or dispatch end to end in the browser (deliberately not written to the demo data; the store tests cover the writes); real iPhone Safari.
+
+### Logo v7: crystal neon glass, like the reference video (director, 2026-12-09 07:21)
+
+> "okay thats better but make the styling of the letter and animation just like the video without the textured filled in metallic style it has now it makes it look cheap this should look futuristic and unique and awesome not like cheap AI slop"
+
+**Commits:** `85c8e3e` (glass letters and motion), then a small favicon highlight fix and this docs commit. The dashboard is unchanged.
+
+- **Letters:** the C, X and P are hollow crystal tubes: a bright outer contour, a thinner inner contour, a translucent interior tinted in the letter's colour with a soft inner glow, faint etched micro-traces and a white-hot centre line, over one static blurred bloom. Colours from the video: C cyan → blue, X violet with the front arm shifting to cyan and the back arm to magenta, P orange → coral/magenta. The X arms are clipped flat at the cap height, so their ends are cut like prisms. **No metal, grain, bevel plates or holographic film remain in the logo** (a test checks this).
+- **Motion, as in the video:** light streaks travelling along each letter (offset per letter), a light sweep across the glass, a breathing glow behind the mark (an HTML layer, cheap to animate), a lens-flare star at the X crossing behind the Needs-you core, drifting sparkle crosses and node dots on the C ring, a periodic dust burst, plus the existing particle field behind the head. Reduced motion: a still glowing render.
+- **Wordmark:** white with a soft glow, XP in the cyan → violet → orange gradient, light tracked tagline.
+- **Corner mark, favicon, pill:** the same glass (simplified for small sizes); the corner mark keeps its back-glow and light sweep; the favicon is a glass tile.
+- **Unchanged:** agent nodes and their office links, the core and the queue link, tilt, the dashboard.
+- **Checks:** 120 tests pass; no page errors; desktop node → `#agents/gemini`, core → `#cxp-inbox`; iPhone tap on Claudius → `#agents/claude`; 45 px targets at 390 px wide; no sideways scroll; zero running animations with reduced motion.
+- **Screenshots:** `~\CreateXP-Hub-Demo\screenshots\phase1\logo-v7-01` … `07`, including **`logo-v7-04-side-by-side-with-video.png`** (a frame of the reference video next to the Hub render), the corner close-up, the icon and badge sheet, reduced motion and iPhone portrait.
+- **Known differences from the video:** the video's letters are a rendered 3D image with real facets and depth; the Hub's are drawn live in SVG (so they stay interactive and light on phones). Faceted interiors are suggested with contours and traces rather than modelled. Real iPhone Safari not tested.

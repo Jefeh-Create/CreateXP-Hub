@@ -238,7 +238,7 @@ export function appIcon(prefix = 'xpi') {
       <radialGradient id="${prefix}-glow" cx=".5" cy=".5" r=".55"><stop offset="0" stop-color="#8a5cff" stop-opacity=".45"/><stop offset="1" stop-color="#8a5cff" stop-opacity="0"/></radialGradient></defs>
     <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#${prefix}-bg)" stroke="url(#${prefix}-rim)" stroke-width="1.6"/>
     <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#${prefix}-glow)"/>
-    <path d="M10 6 H54 Q58 6 58 10" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1"/>
+    <path d="M16 5.5 H48" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1" stroke-linecap="round"/>
     <svg x="5" y="13" width="54" height="38" viewBox="26 34 294 170">${defs(prefix)}${letters(prefix, { detail: false })}</svg>
   </svg>`;
 }
