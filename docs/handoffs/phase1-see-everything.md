@@ -390,3 +390,26 @@ Why: the video palette gives the Hub an identity no generic dashboard has, and t
 - **Checks:** 120 tests pass; no page errors; desktop node → `#agents/gemini`, core → `#cxp-inbox`; iPhone tap on Claudius → `#agents/claude`; 45 px targets at 390 px wide; no sideways scroll; zero running animations with reduced motion.
 - **Screenshots:** `~\CreateXP-Hub-Demo\screenshots\phase1\logo-v7-01` … `07`, including **`logo-v7-04-side-by-side-with-video.png`** (a frame of the reference video next to the Hub render), the corner close-up, the icon and badge sheet, reduced motion and iPhone portrait.
 - **Known differences from the video:** the video's letters are a rendered 3D image with real facets and depth; the Hub's are drawn live in SVG (so they stay interactive and light on phones). Faceted interiors are suggested with contours and traces rather than modelled. Real iPhone Safari not tested.
+
+### Logo v8: the reference silhouette, a self-explaining centre and Create XP's own line (director, 2026-12-09 08:18)
+
+**Commit:** `578c27f` (code; was `4fcd154` before the history clean-up below), then this docs commit.
+
+- **Silhouette (traced, not more glow):** from a frame of the reference animation (6 s), scaled so its X matches ours, then checked with an overlay (`logo-v8-overlay.png`: the frame at 50 % opacity over the live SVG). The C is a compact ring (centre 113,118, r 35) whose tips are cut on radial angles and point into the X. The P is an open hook (`M221 59 H250 A41 41 0 0 1 250 141 H206`): its upper stroke starts at the top of the X's "/" arm, wraps round the bowl and tucks back into the X; the X's lower-right arm (now orange at its end) is its stem. No closed bowl, no tall stem. The X keeps its prism cuts.
+- **The centre explains itself:** a line under the mark reads "1 needs you" (plural for more; "All clear: nothing needs you" at 0), links the oldest item, shows its title, and has a "Queue →" link. Tapping the core opens the **oldest** pending item directly (its record page); at 0 it opens the queue.
+- **Agents:** idle, ready and offline nodes recede (opacity .42); working nodes show; a node awaiting acknowledgement pulses brightest; hover or keyboard focus brings any node to full. Every office stays tappable.
+- **Tagline:** "Make technology an experience." replaces "Interactive Web Experiences"; the "Experience Design Lab · Future Tech" line is removed (earlier sections of this document describe the older taglines as history).
+- **Checks:** 124 tests pass; the core opens `?project=mycoquest-undergrowth&directive=4#hub-directives` (the oldest item); the zero state (studio reply edited in the test browser only) reads "All clear" and the core opens the queue; reduced motion runs no animations; iPhone: 45 px nodes and core, a 44 px label link, Claudius opens his office, no sideways scroll.
+- **Screenshots:** `logo-v8-overlay.png`, `logo-v8-01` … `06` (desktop, mark and label, corner logo, zero-pending, reduced motion, iPhone).
+
+#### Git: the director remote-access note removed from local history (08:18)
+
+`docs/director-remote-access-2026-12-08.md` had been committed by mistake in the v7 tidy commit and untracked again in the next one. The local, never-pushed branch `createxp-platform-phase1` was rewritten so no commit contains it:
+
+- backup first: `backup/phase1-before-scrub-20261209` → `4fcd154` (the old head, still containing the note);
+- `git filter-branch --index-filter 'git rm --cached --ignore-unmatch docs/director-remote-access-2026-12-08.md' --prune-empty -- 85c8e3e..createxp-platform-phase1`;
+- old → new: `3af1c34` → `090f93a`; `fb10834` → dropped (it became empty); `4fcd154` → `578c27f`. Commits up to `85c8e3e` are unchanged. The new head's tree is identical to the old head's;
+- the note stays on disk, untracked, and is listed in the repository's `info/exclude` so it is not committed again;
+- `git log --all -- docs/director-remote-access-2026-12-08.md` now lists only the two old commits, reachable only from the backup branch; filter-branch's own `refs/original` backup was deleted (it duplicated the backup branch);
+- `createxp-platform-phase2` (head `4d1a46b`, based on `4094dfb`) never contained the note and is unaffected;
+- 124 tests pass on the rewritten branch. **The backup branch is kept until the director confirms it can be deleted**; until then, do not push with `--all` or `--mirror`.
