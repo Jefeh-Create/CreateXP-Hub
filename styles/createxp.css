@@ -891,3 +891,50 @@ html.createxp-hub {
   .cxp-ops .cxp-tick a, .cxp-ops .cxp-more, .cxp-mission .cxp-agent-name, .cxp-mission-title,
   .cxp-ops .cxp-event-body > a, .cxp-ops .cxp-tile h3 a { min-height: 44px; display: inline-flex; align-items: center; }
 }
+
+/* =========================================================================
+   v7: the mark as crystal neon tubes, like the reference animation (director, 2026-12-09 07:21).
+   No metal, no texture: bright double contours, dark translucent interiors, bloom, streaks.
+   ========================================================================= */
+.xp-bloom { opacity: .85; }
+.xp-streak { stroke: #fff; opacity: .95; animation: xpStreak 6.5s cubic-bezier(.45, 0, .25, 1) infinite; animation-delay: calc(var(--s, 0) * -.05s); }
+.xp-light-sweep { animation: xpHoloSweep 7s cubic-bezier(.45, 0, .2, 1) infinite 1.2s; }
+.xp-ring-dot { fill: #e9fdff; filter: drop-shadow(0 0 2px #7ff6ff); }
+.xp-crosshair, .xp-sparkle { fill: none; stroke: rgba(220, 245, 255, .75); stroke-width: 1; stroke-linecap: round; }
+.xp-sparkle { animation: xpSparkle 6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.xp-flare-ray { fill: #fff; opacity: .85; filter: drop-shadow(0 0 4px #b9a2ff) drop-shadow(0 0 10px #7ff6ff); }
+.xp-flare-diag { opacity: .5; }
+.xp-flare { transform-box: fill-box; }
+.xp-flare path { transform-box: fill-box; transform-origin: center; animation: xpFlareTwinkle 5s ease-in-out infinite; }
+.xp-brand .xp-core-socket { fill: rgba(5, 8, 22, .82); stroke: rgba(233, 253, 255, .7); stroke-width: 1.2; }
+.xp-brand .xp-core-ring { stroke: #7ff6ff; filter: drop-shadow(0 0 3px #7ff6ff); }
+.xp-brand.has-needs .xp-core-ring { stroke: #ff9a6b; filter: drop-shadow(0 0 4px #ff7a3d); }
+.xp-brand .xp-core-count { fill: #fff; font: 700 14px/1 var(--sans); }
+.xp-dust { fill: #dff8ff; opacity: 0; animation: xpBurst 7s ease-out infinite; animation-delay: var(--d); }
+.xp-dust:nth-child(3n) { fill: #b9a2ff; } .xp-dust:nth-child(4n) { fill: #ffb08a; }
+/* agent nodes: small glowing dots on the orbit, tappable */
+.xp-brand .xp-node-socket { fill: rgba(5, 8, 22, .45); stroke: rgba(233, 253, 255, .2); stroke-width: .8; }
+.xp-brand .xp-node-halo { opacity: .18; }
+.xp-brand .xp-node-ring { stroke-width: 1.6; filter: drop-shadow(0 0 4px var(--agent)); }
+.xp-brand .xp-node-dot { filter: drop-shadow(0 0 3px var(--agent)); }
+.xp-brand .xp-trail { stroke-width: 1; opacity: .7; }
+.xp-brand .xp-trail-glow { stroke-width: 4; opacity: .12; }
+.xp-brand .xp-reticle { stroke: rgba(159, 210, 255, .22); stroke-dasharray: none; }
+/* the wordmark: white with a soft glow, X and P in the violet → orange gradient */
+.xp-brand .xp-word { stroke: none; paint-order: normal; filter: drop-shadow(0 0 6px rgba(160, 200, 255, .35)); letter-spacing: .02em; }
+.xp-brand .xp-word-sub { font: 300 11.5px/1 var(--sans); letter-spacing: .24em; fill: #d6e2f5; }
+.xp-brand .xp-word-tag { font: 400 7.6px/1 var(--sans); letter-spacing: .2em; fill: #a9b8d6; }
+/* the breathing glow behind the mark (HTML, so it composites cheaply) */
+.cxp-ops-head .xp-core-wrap::before { content: ""; position: absolute; inset: 4% 8% 22%; border-radius: 50%; pointer-events: none; z-index: -1;
+  background: radial-gradient(closest-side at 30% 50%, rgba(54, 230, 255, .32), transparent), radial-gradient(closest-side at 55% 48%, rgba(155, 92, 255, .34), transparent),
+    radial-gradient(closest-side at 78% 52%, rgba(255, 122, 61, .3), transparent);
+  filter: blur(18px); animation: xpBreatheGlow 6s ease-in-out infinite; }
+.cxp-ops-head .xp-core-wrap { isolation: isolate; }
+@keyframes xpStreak { from { stroke-dashoffset: 276; } to { stroke-dashoffset: 0; } }
+@keyframes xpSparkle { 0%, 100% { opacity: .4; transform: translate(0, 0); } 50% { opacity: 1; transform: translate(1.5px, -2px); } }
+@keyframes xpFlareTwinkle { 0%, 100% { transform: scale(.85) rotate(0deg); opacity: .7; } 50% { transform: scale(1.12) rotate(8deg); opacity: 1; } }
+@keyframes xpBreatheGlow { 0%, 100% { opacity: .65; transform: scale(.96); } 50% { opacity: 1; transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) {
+  .xp-streak, .xp-light-sweep, .xp-sparkle, .xp-flare path, .xp-dust, .cxp-ops-head .xp-core-wrap::before { animation: none !important; }
+  .xp-streak, .xp-light-sweep, .xp-dust { display: none; }
+}

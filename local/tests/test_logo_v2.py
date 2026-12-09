@@ -108,30 +108,33 @@ class LogoRolesAndRouting(unittest.TestCase):
         for meaning in ["Creation", "Interactive connection", "Experience / performance"]:
             self.assertIn(meaning, variants["cap"])
 
-    def test_compact_marks_are_machined_metal_with_light_inlays(self):
-        """Director, 2026-12-09: no 3D textile (06:20), a metallic, technological look (06:30)."""
-        markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark() + logo.appIcon() + logo.pillBadge()")
-        # The holographic film (xp-holo-film) is back by the director's choice (06:52 and 07:10);
-        # the textile layers and the older glass layers stay retired.
-        for retired in ("weave", "gloss", "vinyl", "xp-wire", "xp-scan\"", "xp-body", "xp-glass"):
+    def test_the_mark_is_crystal_neon_glass_with_no_metal_or_texture(self):
+        """Director, 07:21: letters and animation like the video, no textured or filled metal."""
+        markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })"
+                        " + logo.appIcon() + logo.pillBadge()")
+        for retired in ("weave", "gloss", "vinyl", "xp-wire", "xp-holo", "xp-glass", "xp-chamfer", "xp-face", "xp-grain",
+                        "xp-groove", "xp-inlay", "xp-outline", "-steel", "-hatch"):
             self.assertNotIn(retired, markup)
         top = render("logo.topbarMark()")
-        for layer in ('class="xp-outline"', 'class="xp-chamfer"', 'class="xp-face"', 'class="xp-groove"', 'class="xp-inlay"'):
+        for layer in ('class="xp-outer"', 'class="xp-gapline"', 'class="xp-inner"', 'class="xp-core-dark"', 'class="xp-tint"', 'class="xp-hot"'):
             self.assertIn(layer, top)
         # The favicon carries its own styling: every ribbon path has its stroke in attributes.
         icon = render("logo.appIcon()")
         self.assertNotIn("<style", icon)
-        for path in re.findall(r'<path class="xp-[a-z]+"[^>]*>', icon):
+        for path in re.findall(r'<path class="xp-[a-z-]+"[^>]*>', icon):
             self.assertIn('stroke="', path)
             self.assertIn('fill="none"', path)
+        # The X arms are cut flat like prisms (clipped to the cap height).
+        self.assertIn('clip-path="url(#xph-xcut)"', render("logo.heroCore({ nodes: [], count: 0 })"))
 
     def test_hero_is_the_cxp_brand_core_from_the_reference(self):
         """Director, 07:10: the reference animation's CXP mark and CREATeXP wordmark, in the Hub's style."""
         hero = self.hero(count=2)
         for letter in ("c", "x", "p"):
             self.assertIn(f'data-letter="{letter}"', hero)
-        for part in ('class="xp-monogram"', 'class="xp-holo-film"', 'class="xp-holo-sweep"', 'class="xp-trail-front"',
-                     'class="xp-trail-back"', 'class="xp-outline"', 'class="xp-chamfer"', 'class="xp-inlay"'):
+        for part in ('class="xp-monogram"', 'class="xp-light-sweep"', 'class="xp-trail-front"', 'class="xp-trail-back"',
+                     'class="xp-outer"', 'class="xp-inner"', 'class="xp-bloom"', 'class="xp-streak"', 'class="xp-flare"',
+                     'class="xp-dust"', 'class="xp-ring-details"'):
             self.assertIn(part, hero)
         self.assertRegex(hero, r"<tspan[^>]*>CREAT</tspan><tspan[^>]*>e</tspan><tspan[^>]*>XP</tspan>")
         self.assertIn("INTERACTIVE WEB EXPERIENCES", hero)
@@ -141,9 +144,9 @@ class LogoRolesAndRouting(unittest.TestCase):
 
     def test_top_bar_mark_is_holographic_with_a_back_glow(self):
         top = render("logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })")
-        for part in ('class="xp-mark-compact is-holo"', 'class="xp-holo-film"', 'class="xp-holo-sweep"', 'width="66"'):
+        for part in ('class="xp-mark-compact is-holo"', 'class="xp-light-sweep"', 'width="66"'):
             self.assertIn(part, top)
-        self.assertNotIn("xp-holo-film", render("logo.topbarMark()"))
+        self.assertNotIn("xp-light-sweep", render("logo.topbarMark()"))
         app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
         self.assertIn('<span class="xp-backglow" aria-hidden="true"></span>', app)
         for rule in (".xp-backglow {", "@keyframes xpBackglow", ".createxp-hub .brand:hover .xp-backglow"):
@@ -215,7 +218,8 @@ class Motion(unittest.TestCase):
                     ".xp-spark", ".xp-shock", ".xp-node-halo", ".xp-node-orbit", ".xp-core-ring", ".xp-core-energy"):
             self.assertIn(cls, block)
         self.assertIn(".xp-sheen, .xp-trail-pulse { display: none; }", block)
-        sheet = CSS[CSS.rindex("@media (prefers-reduced-motion: reduce)"):]
+        sheet = CSS[CSS.index("/* the top-bar mark: bigger, holographic"):]
+        sheet = sheet[sheet.index("@media (prefers-reduced-motion: reduce)"):]
         sheet = sheet[:sheet.index("\n}\n")]
         for cls in (".xp-hud-spin", ".xp-hud-sweep", ".xp-code-glyph", ".xp-live", ".xp-commit", ".xp-sheen-band",
                     ".xp-backglow", ".xp-holo-sweep", ".cxp-ticker-track", ".cxp-live-dot"):
@@ -224,6 +228,11 @@ class Motion(unittest.TestCase):
         drafting = drafting[drafting.index("@media (prefers-reduced-motion: reduce)"):]
         for cls in (".xp-rib-pulse", ".xp-ring"):
             self.assertIn(cls, drafting[:drafting.index("\n}\n")])
+        glass = CSS[CSS.rindex("@media (prefers-reduced-motion: reduce)"):]
+        glass = glass[:glass.index("\n}\n")]
+        for cls in (".xp-streak", ".xp-light-sweep", ".xp-sparkle", ".xp-flare path", ".xp-dust",
+                    ".cxp-ops-head .xp-core-wrap::before"):
+            self.assertIn(cls, glass)
 
     def test_background_field_pauses_and_respects_reduced_motion(self):
         field = (ROOT / "js" / "core" / "field.js").read_text(encoding="utf-8")
