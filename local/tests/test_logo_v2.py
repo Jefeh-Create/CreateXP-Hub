@@ -54,12 +54,12 @@ class LogoRolesAndRouting(unittest.TestCase):
         svg = self.hero(count=3)
         self.assertRegex(svg, r'<a class="xp-layer xp-front xp-core-link" data-role="core" href="#cxp-inbox"')
         self.assertIn('class="xp-core has-needs"', svg)
-        self.assertIn('<text class="xp-core-count" y="6" text-anchor="middle">3</text>', svg)
+        self.assertIn('<text class="xp-core-count" y="5" text-anchor="middle">3</text>', svg)
         self.assertIn("Open the Needs you queue (3)", svg)
         quiet = self.hero(count=0)
         self.assertNotIn("has-needs", quiet)
         self.assertNotIn("xp-core-count", quiet)
-        self.assertIn("xp-core-diamond", quiet)
+        self.assertIn("xp-core-energy", quiet)
         self.assertIn(">99+</text>", self.hero(count=250))
 
     def test_surge_marks_the_core(self):
@@ -108,15 +108,27 @@ class LogoRolesAndRouting(unittest.TestCase):
         for meaning in ["Creation", "Interactive connection", "Experience / performance"]:
             self.assertIn(meaning, variants["cap"])
 
-    def test_the_mark_is_holographic_without_tactile_texture(self):
-        """Director, 2026-12-09 06:20: no 3D textile on the logo; holographic and futuristic instead."""
+    def test_the_mark_is_machined_metal_with_light_inlays(self):
+        """Director, 2026-12-09: no 3D textile (06:20), then a metallic, technological look (06:30)."""
         markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark() + logo.appIcon() + logo.pillBadge()")
-        for tactile in ("weave", "gloss", "chrome", "vinyl", "xp-wire"):
-            self.assertNotIn(tactile, markup)
+        for retired in ("weave", "gloss", "vinyl", "xp-wire", "xp-holo", "xp-scan", "xp-body", "xp-glass"):
+            self.assertNotIn(retired, markup)
         hero = render("logo.heroCore({ nodes: [], count: 1 })")
-        for holo in ('class="xp-holo"', 'class="xp-spec"', 'class="xp-scan"', 'class="xp-sheen-band"',
-                     'class="xp-trail"', 'class="xp-trail-pulse"', 'class="xp-spark"', 'class="xp-bloom"'):
-            self.assertIn(holo, hero)
+        for layer in ('class="xp-outline"', 'class="xp-chamfer"', 'class="xp-face"', 'class="xp-grain"', 'class="xp-groove"',
+                      'class="xp-inlay"', 'class="xp-ticks"', 'class="xp-hud-ticks"', 'class="xp-sheen-band"',
+                      'class="xp-trail"', 'class="xp-trail-pulse"', 'class="xp-core-socket"'):
+            self.assertIn(layer, hero)
+        # The favicon carries its own styling: every ribbon path has its stroke in attributes.
+        icon = render("logo.appIcon()")
+        self.assertNotIn("<style", icon)
+        for path in re.findall(r'<path class="xp-[a-z]+"[^>]*>', icon):
+            self.assertIn('stroke="', path)
+            self.assertIn('fill="none"', path)
+
+    def test_nodes_are_sockets_with_led_rings(self):
+        svg = self.hero()
+        self.assertEqual(svg.count('class="xp-node-socket"'), 5)
+        self.assertEqual(svg.count('class="xp-node-ring"'), 5)
 
     def test_gradient_ids_do_not_collide_between_variants_on_one_page(self):
         markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark() + logo.pillBadge()")
@@ -149,22 +161,25 @@ class Palette(unittest.TestCase):
         for panel in ("cxp-panel", "cxp-panel-2"):
             background = self.token(panel)
             for name in ("cxp-text", "cxp-muted", "cxp-faint", "cxp-accent", "cxp-violet-text", "cxp-orange-text",
-                         "cxp-info", "agent-claude", "agent-copilot", "agent-codex", "agent-gemini", "agent-hydrogen"):
+                         "cxp-info"):
                 self.assertGreaterEqual(contrast(self.token(name), background), 4.5, f"{name} on {panel}")
+            for agent in CREW:
+                self.assertGreaterEqual(contrast(self.token(f"agent-{agent}"), background), 7, f"{agent} on {panel}")
 
     def test_agent_colours_are_distinct(self):
         colours = [self.token(f"agent-{agent}") for agent in CREW]
         self.assertEqual(len(set(c.lower() for c in colours)), 5)
-        self.assertEqual(self.token("agent-claude").lower(), "#ff7f5c")   # coral C = Claudius
+        self.assertEqual(self.token("agent-claude").lower(), "#f2a37c")   # copper = Claudius
+        for agent in CREW:   # white initials on each anodized plate stay readable
+            self.assertGreaterEqual(contrast("#ffffff", self.token(f"agent-{agent}-metal")), 7, agent)
 
 
 class Motion(unittest.TestCase):
     def test_every_ambient_animation_stops_for_reduced_motion(self):
         block = CSS[CSS.index("@media (prefers-reduced-motion: reduce)"):]
         block = block[:block.index("\n}\n")]
-        for cls in (".xp-aura", ".xp-reticle", ".xp-sweep", ".xp-bloom", ".xp-sheen-band", ".xp-scan", ".xp-trail-pulse",
-                    ".xp-spark", ".xp-shock",
-                    ".xp-node-halo", ".xp-node-orbit", ".xp-core-badge"):
+        for cls in (".xp-reticle", ".xp-sweep", ".xp-underglow", ".xp-sheen-band", ".xp-trail-pulse",
+                    ".xp-spark", ".xp-shock", ".xp-node-halo", ".xp-node-orbit", ".xp-core-ring", ".xp-core-energy"):
             self.assertIn(cls, block)
         self.assertIn(".xp-sheen, .xp-trail-pulse { display: none; }", block)
 

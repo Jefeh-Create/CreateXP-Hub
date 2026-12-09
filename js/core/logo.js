@@ -1,6 +1,6 @@
-// Create XP logo system v2: the neon glass "CXP" monogram and the CREATeXP wordmark, layered with
-// a holographic finish (bright rims, an iridescent film, specular lines, moving scanlines and a
-// light sweep) and an infinity light trail that runs through the letters and carries the agent nodes.
+// Create XP logo system v3: the "CXP" monogram and the CREATeXP wordmark, given
+// a machined-metal finish (chamfered graphite ribbons, brushed grain, engraved channels with thin
+// inlaid light, HUD ticks) and an infinity light trail through the letters that carries the agent nodes.
 //
 // Every variant is built here as an SVG string, by hand, with no raster images:
 //   heroCore()      the living XP Core on Studio Command (nodes, core count, motion layers)
@@ -47,49 +47,78 @@ export const NODE_POSITIONS = {
 export const CORE_POSITION = CORE;
 
 // ---------------------------------------------------------------- shared definitions
-function defs(p, { scan = true } = {}) {
+// Machined metal: banded silver-to-graphite gradients (no filters, so it stays cheap on phones).
+const METAL_FACE = [[0, '#2a3346'], [.16, '#717e98'], [.3, '#1c2333'], [.5, '#9aa6bd'], [.66, '#2a3245'], [.84, '#5e6a84'], [1, '#161d2c']];
+const METAL_EDGE = [[0, '#9aa6bf'], [.2, '#f1f4fa'], [.42, '#5c6886'], [.56, '#f7f9fd'], [.78, '#6f7b9b'], [1, '#d0d8e8']];
+const stops = (list) => list.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('');
+
+function defs(p, { grain = true } = {}) {
   return `<defs>
     <linearGradient id="${p}-c" gradientUnits="userSpaceOnUse" x1="40" y1="60" x2="140" y2="180">
-      <stop offset="0" stop-color="#2ee6f0"/><stop offset=".55" stop-color="#4f9bff"/><stop offset="1" stop-color="#8a5cff"/></linearGradient>
+      <stop offset="0" stop-color="#5ff0f6"/><stop offset="1" stop-color="#8f7dff"/></linearGradient>
     <linearGradient id="${p}-xf" gradientUnits="userSpaceOnUse" x1="138" y1="186" x2="226" y2="50">
-      <stop offset="0" stop-color="#8a5cff"/><stop offset=".5" stop-color="#6d7dff"/><stop offset="1" stop-color="#2ee6f0"/></linearGradient>
+      <stop offset="0" stop-color="#9b86ff"/><stop offset="1" stop-color="#5ff0f6"/></linearGradient>
     <linearGradient id="${p}-xb" gradientUnits="userSpaceOnUse" x1="138" y1="50" x2="226" y2="186">
-      <stop offset="0" stop-color="#a06bff"/><stop offset=".55" stop-color="#d65fb0"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient>
+      <stop offset="0" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
     <linearGradient id="${p}-p" gradientUnits="userSpaceOnUse" x1="240" y1="40" x2="300" y2="190">
-      <stop offset="0" stop-color="#ff8f5a"/><stop offset=".55" stop-color="#ff6a3d"/><stop offset="1" stop-color="#ff4f7d"/></linearGradient>
-    <linearGradient id="${p}-holo" gradientUnits="userSpaceOnUse" x1="30" y1="40" x2="320" y2="200">
-      <stop offset="0" stop-color="#b8fbff"/><stop offset=".2" stop-color="#ff8af0"/><stop offset=".38" stop-color="#8ffff4"/>
-      <stop offset=".56" stop-color="#c6a8ff"/><stop offset=".74" stop-color="#fff3a8"/><stop offset="1" stop-color="#9ef6ff"/></linearGradient>
+      <stop offset="0" stop-color="#ffa06e"/><stop offset="1" stop-color="#ff7a4d"/></linearGradient>
+    <linearGradient id="${p}-face" gradientUnits="userSpaceOnUse" x1="0" y1="34" x2="60" y2="204">${stops(METAL_FACE)}</linearGradient>
+    <linearGradient id="${p}-edge" gradientUnits="userSpaceOnUse" x1="0" y1="34" x2="60" y2="204">${stops(METAL_EDGE)}</linearGradient>
     <linearGradient id="${p}-trail" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="330" y2="0">
-      <stop offset="0" stop-color="#2ee6f0"/><stop offset=".5" stop-color="#8a5cff"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient>
-    ${scan ? `<pattern id="${p}-scan" width="4" height="3" patternUnits="userSpaceOnUse">
-      <rect width="4" height="1" fill="#e9fdff" fill-opacity=".22"/></pattern>` : ''}
+      <stop offset="0" stop-color="#5ff0f6"/><stop offset=".5" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
+    ${grain ? `<pattern id="${p}-grain" width="7" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(-24)">
+      <rect width="5" height=".5" fill="#fff" fill-opacity=".07"/><rect x="2" y="1" width="4" height=".4" fill="#000" fill-opacity=".14"/></pattern>` : ''}
   </defs>`;
 }
 
-/** One holographic glass ribbon: bloom, gradient body, translucent core (leaves bright rims),
- *  an iridescent holo film and a specular line. No texture: the mark is light, not material. */
-function ribbon(p, d, grad, { holo = true, bloom = true } = {}) {
+/** One machined-metal ribbon: a dark outline, a bright chamfer, a brushed graphite face, an
+ *  engraved channel down the middle and a thin line of light (the letter's colour) inlaid in it.
+ *  Colour is light here, not paint. Styling is in attributes so the favicon renders it too. */
+function ribbon(p, d, grad, { detail = true } = {}) {
+  const path = (cls, stroke, width, extra = '') => `<path class="${cls}" d="${d}" fill="none" stroke="${stroke}" stroke-width="${width}"${extra}/>`;
   return `<g class="xp-ribbon">
-      ${bloom ? `<path class="xp-bloom" d="${d}" stroke="url(#${p}-${grad})" stroke-width="${W + 16}"/>` : ''}
-      <path class="xp-body" d="${d}" stroke="url(#${p}-${grad})" stroke-width="${W}"/>
-      <path class="xp-glass" d="${d}" stroke-width="${W - 7}"/>
-      ${holo ? `<path class="xp-holo" d="${d}" stroke="url(#${p}-holo)" stroke-width="${W - 7}"/>` : ''}
-      <path class="xp-spec" d="${d}" stroke-width="${holo ? 1.6 : 2.4}"/>
+      ${detail ? path('xp-underglow', `url(#${p}-${grad})`, W + 12, ' stroke-opacity=".1"') : ''}
+      ${path('xp-outline', '#03060d', W + 1.5)}
+      ${path('xp-chamfer', `url(#${p}-edge)`, W - 1)}
+      ${path('xp-face', `url(#${p}-face)`, W - 6.5)}
+      ${detail ? path('xp-grain', `url(#${p}-grain)`, W - 6.5) : ''}
+      ${path('xp-groove', '#04070f', detail ? 4.2 : 5, ' stroke-opacity=".75"')}
+      ${path('xp-inlay', `url(#${p}-${grad})`, detail ? 1.7 : 2.6)}
     </g>`;
 }
 
-/** The C, X and P ribbons, interlocked. A dark "gap" stroke separates crossing ribbons. */
+/** The C, X and P ribbons, interlocked. A dark gap separates crossing ribbons. */
 function letters(p, opts = {}) {
-  const gap = (d) => `<path class="xp-gap" d="${d}" stroke-width="${W + 5}"/>`;
+  const gap = (d) => `<path class="xp-gap" d="${d}" fill="none" stroke="#060a15" stroke-width="${W + 4}"/>`;
   return `<g class="xp-letter" data-letter="c"><title>C · Creation</title>${ribbon(p, LETTERS.c, 'c', opts)}</g>
     <g class="xp-letter" data-letter="x"><title>X · Interactive connection</title>
       ${ribbon(p, LETTERS.xBack, 'xb', opts)}${gap(LETTERS.xFront)}${ribbon(p, LETTERS.xFront, 'xf', opts)}</g>
     <g class="xp-letter" data-letter="p"><title>P · Experience and performance</title>${gap('M250 180 V58')}${ribbon(p, LETTERS.p, 'p', opts)}</g>`;
 }
 
+/** Precision details: micro-ticks round the C ring, vias on its circuit trace. */
+function machining() {
+  const ticks = [];
+  for (let deg = 60; deg <= 300; deg += 6) {
+    const a = deg * Math.PI / 180, r1 = 64, r2 = deg % 30 === 0 ? 70 : 67;
+    ticks.push(`M${(96 + r1 * Math.cos(a)).toFixed(1)} ${(118 + r1 * Math.sin(a)).toFixed(1)}L${(96 + r2 * Math.cos(a)).toFixed(1)} ${(118 + r2 * Math.sin(a)).toFixed(1)}`);
+  }
+  const vias = [150, 200, 250].map((deg) => { const a = deg * Math.PI / 180; return `<circle class="xp-via" cx="${(96 + 50 * Math.cos(a)).toFixed(1)}" cy="${(118 + 50 * Math.sin(a)).toFixed(1)}" r="2.2"/>`; }).join('');
+  return `<path class="xp-ticks" d="${ticks.join('')}"/>${vias}`;
+}
+
+/** HUD measurement ring: ticks every 6°, longer every 30°. */
+function hudRing(cx, cy, r) {
+  const marks = [];
+  for (let deg = 0; deg < 360; deg += 6) {
+    const a = deg * Math.PI / 180, r2 = r + (deg % 30 === 0 ? 8 : 4);
+    marks.push(`M${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}L${(cx + r2 * Math.cos(a)).toFixed(1)} ${(cy + r2 * Math.sin(a)).toFixed(1)}`);
+  }
+  return `<path class="xp-hud-ticks" d="${marks.join('')}"/>`;
+}
+
 function trail(p, part, pulse = true) {
-  // A holographic light trail: a soft glow, a bright line and a pulse of light running along it.
+  // A thin light trail through the letters; sparse data pulses run along it toward the agents.
   return WIRE[part].map((d, i) => `<path class="xp-trail-glow" d="${d}" stroke="url(#${p}-trail)"/><path class="xp-trail" d="${d}" stroke="url(#${p}-trail)"/>`
     + (pulse ? `<path class="xp-trail-pulse" d="${d}" style="--t:${i}"/>` : '')).join('');
 }
@@ -111,35 +140,37 @@ export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#c
     const at = NODE_POSITIONS[node.agent];
     if (!at) return '';
     const role = ROLE[node.agent] || node.agent;
-    const ly = at.label === 'above' ? -24 : 32;
+    const ly = at.label === 'above' ? -22 : 30;
     return `<a class="xp-node agent-${esc(node.agent)} is-${esc(node.state)}" data-role="${esc(role)}" href="${esc(node.href)}" style="--i:${index}"
         aria-label="${esc(node.name)}: ${esc(node.text)}. Open office">
       <title>${esc(node.name)} · ${esc(node.text)}</title>
       <g class="xp-node-body" transform="translate(${at.x} ${at.y})">
         <circle class="xp-node-hit" r="26"/>
-        <circle class="xp-node-halo" r="19"/>
-        <circle class="xp-node-orbit" r="15"/>
-        <circle class="xp-node-ring" r="10"/>
-        <circle class="xp-node-dot" r="4.6"/>
-        <path class="xp-node-cross" d="M-21 0h-5M21 0h5M0 -21v-5M0 21v5"/>
-        <text class="xp-node-label" y="${ly}" text-anchor="middle">${esc(node.name.split(' ')[0])}</text>
+        <circle class="xp-node-halo" r="17"/>
+        <circle class="xp-node-socket" r="12.5"/>
+        <circle class="xp-node-orbit" r="15.5"/>
+        <circle class="xp-node-ring" r="8"/>
+        <circle class="xp-node-dot" r="3.6"/>
+        <path class="xp-node-cross" d="M-19 0h-4M19 0h4M0 -19v-4M0 19v4"/>
+        <text class="xp-node-label" y="${ly}" text-anchor="middle">${esc(node.name.split(' ')[0].toUpperCase())}</text>
       </g></a>`;
   }).join('');
-  // Particle burst around the core: 16 sparks on a ring of directions.
-  const sparks = Array.from({ length: 16 }, (_, i) => {
-    const a = (i / 16) * Math.PI * 2 + (i % 2 ? .2 : 0);
-    const r = 70 + (i % 4) * 22;
-    return `<circle class="xp-spark" r="${(1.2 + (i % 3) * .5).toFixed(1)}" cx="${CORE.x}" cy="${CORE.y}"
-      style="--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r * .7).toFixed(1)}px;--d:${(i * .11).toFixed(2)}s"/>`;
+  // A short, sparse burst of light from the core, used only when the Needs-you count grows.
+  const sparks = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2 + .39;
+    const r = 58 + (i % 2) * 18;
+    return `<circle class="xp-spark" r="1.1" cx="${CORE.x}" cy="${CORE.y}"
+      style="--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r * .7).toFixed(1)}px;--d:${(i * .05).toFixed(2)}s"/>`;
   }).join('');
   return `<svg class="xp-core${n ? ' has-needs' : ''}${surge ? ' surge' : ''}" viewBox="-7 0 360 300" role="group"
       aria-label="Create XP core: ${n} item${n === 1 ? '' : 's'} need you${summary ? `; ${esc(summary)}` : ''}">
     ${defs(p)}
     <defs>
-      <radialGradient id="${p}-aura"><stop offset="0" stop-color="#6d7dff" stop-opacity=".34"/><stop offset=".55" stop-color="#2ee6f0" stop-opacity=".08"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
-      <linearGradient id="${p}-band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-      <linearGradient id="${p}-word" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="280" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#dfe6f5"/><stop offset="1" stop-color="#c9d3e8"/></linearGradient>
-      <linearGradient id="${p}-xp" gradientUnits="userSpaceOnUse" x1="222" y1="0" x2="282" y2="0"><stop offset="0" stop-color="#2ee6f0"/><stop offset=".5" stop-color="#8a5cff"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient>
+      <radialGradient id="${p}-aura"><stop offset="0" stop-color="#5a6cff" stop-opacity=".2"/><stop offset=".6" stop-color="#2ee6f0" stop-opacity=".04"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
+      <linearGradient id="${p}-band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="${p}-word" gradientUnits="userSpaceOnUse" x1="0" y1="214" x2="0" y2="252">${stops([[0, '#ffffff'], [.45, '#dde3ee'], [.55, '#8f9bb5'], [.8, '#c9d2e3'], [1, '#f2f5fb']])}</linearGradient>
+      <linearGradient id="${p}-xp" gradientUnits="userSpaceOnUse" x1="222" y1="0" x2="282" y2="0"><stop offset="0" stop-color="#5ff0f6"/><stop offset=".5" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
+      <radialGradient id="${p}-energy"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#9ff8fc"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
       <mask id="${p}-glassmask" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="220">
         ${[LETTERS.c, LETTERS.xBack, LETTERS.xFront, LETTERS.p].map((d) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${W}"/>`).join('')}
       </mask>
@@ -148,26 +179,31 @@ export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#c
       <circle class="xp-aura" cx="${CORE.x}" cy="${CORE.y}" r="160" fill="url(#${p}-aura)"/>
       <circle class="xp-reticle" cx="${CORE.x}" cy="${CORE.y}" r="146"/>
       <circle class="xp-reticle xp-reticle-in" cx="${CORE.x}" cy="${CORE.y}" r="112"/>
+      ${hudRing(CORE.x, CORE.y, 146)}
       <path class="xp-reticle-tick" d="M${CORE.x} -30v16M${CORE.x} 250v16M${CORE.x - 160} ${CORE.y}h16M${CORE.x + 144} ${CORE.y}h16"/>
+      <text class="xp-spec-label" x="6" y="16">CXP // CORE · REV 3</text>
+      <text class="xp-spec-label" x="352" y="16" text-anchor="end">NODES 05 · LINK ∞</text>
+      <text class="xp-spec-label" x="6" y="212">Ø 100 · 22 MM</text>
       <path class="xp-sweep" d="M${CORE.x} -28 A146 146 0 0 1 ${CORE.x + 126.4} ${CORE.y - 73}"/>
       <path class="xp-cross" d="M60 86h10M65 81v10M300 166h10M305 161v10M150 30h8M154 26v8"/>
       <g class="xp-trail-back">${trail(p, 'back')}</g>
     </g>
     <a class="xp-layer xp-front xp-core-link" data-role="core" href="${esc(queueHref)}" aria-label="CreateXP core. Open the Needs you queue (${n})">
       <title>CreateXP · ${n} need${n === 1 ? 's' : ''} you · open the queue</title>
-      <g class="xp-monogram">${letters(p)}</g>
-      <g class="xp-scanlines" mask="url(#${p}-glassmask)" aria-hidden="true"><rect class="xp-scan" x="0" y="-12" width="360" height="232" fill="url(#${p}-scan)"/></g>
-      <g class="xp-sheen" mask="url(#${p}-glassmask)" aria-hidden="true"><rect class="xp-sheen-band" x="-80" y="20" width="56" height="190" fill="url(#${p}-band)"/></g>
+      <g class="xp-monogram">${letters(p)}<g class="xp-machining" aria-hidden="true">${machining()}</g></g>
+      <g class="xp-sheen" mask="url(#${p}-glassmask)" aria-hidden="true"><rect class="xp-sheen-band" x="-80" y="20" width="26" height="190" fill="url(#${p}-band)"/></g>
       <g class="xp-trail-front" aria-hidden="true">${trail(p, 'front')}</g>
       <g class="xp-sparks" aria-hidden="true">${sparks}</g>
       <circle class="xp-shock" cx="${CORE.x}" cy="${CORE.y}" r="30"/>
       <g class="xp-core-gem" transform="translate(${CORE.x} ${CORE.y})">
         <circle class="xp-core-hit" r="26"/>
-        ${n ? `<circle class="xp-core-badge" r="17"/><text class="xp-core-count" y="6" text-anchor="middle">${n > 99 ? '99+' : n}</text>`
-    : '<path class="xp-core-diamond" d="M0 -9 L9 0 L0 9 L-9 0 Z"/>'}
+        <circle class="xp-core-socket" r="17"/>
+        <circle class="xp-core-ring" r="13"/>
+        ${n ? `<text class="xp-core-count" y="5" text-anchor="middle">${n > 99 ? '99+' : n}</text>`
+    : `<circle class="xp-core-energy" r="7" fill="url(#${p}-energy)"/>`}
       </g>
       <g class="xp-wordmark" data-role="wordmark">
-        <text class="xp-word" x="173" y="250" text-anchor="middle"><tspan fill="url(#${p}-word)">CREAT</tspan><tspan class="xp-word-e" fill="url(#${p}-word)">e</tspan><tspan fill="url(#${p}-xp)">XP</tspan></text>
+        <text class="xp-word" x="173" y="250" text-anchor="middle"><tspan fill="url(#${p}-word)">CREAT</tspan><tspan class="xp-word-e" fill="url(#${p}-word)">e</tspan><tspan class="xp-word-xp" fill="url(#${p}-word)" stroke="url(#${p}-xp)">XP</tspan></text>
         <text class="xp-word-sub" x="173" y="274" text-anchor="middle">INTERACTIVE WEB EXPERIENCES</text>
         <text class="xp-word-tag" x="173" y="292" text-anchor="middle">EXPERIENCE DESIGN LAB · FUTURE TECH</text>
       </g>
@@ -176,21 +212,21 @@ export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#c
   </svg>`;
 }
 
-/** The compact monogram for the top bar and the pill (no trail, no holo film: it is too small). */
+/** The compact monogram for the top bar and the pill (no trail, grain or machining: too small). */
 export function topbarMark(prefix = 'xpt', size = { width: 52, height: 30 }) {
   return `<svg class="xp-mark-compact" viewBox="26 34 294 170" width="${size.width}" height="${size.height}" aria-hidden="true" focusable="false">
-    ${defs(prefix, { scan: false })}<g class="xp-monogram">${letters(prefix, { holo: false, bloom: false })}</g></svg>`;
+    ${defs(prefix, { grain: false })}<g class="xp-monogram">${letters(prefix, { detail: false })}</g></svg>`;
 }
 
 /** The rounded-square app icon. Standalone (xmlns, inline styles) so it also works as a favicon. */
 export function appIcon(prefix = 'xpi') {
-  const style = '<style>.xp-gap{fill:none;stroke:#0b1024}.xp-ribbon path{fill:none}.xp-glass{stroke:rgba(8,12,32,.35)}.xp-spec{stroke:#fff;stroke-opacity:.7}</style>';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-    ${style}
-    <defs><linearGradient id="${prefix}-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ee6f0"/><stop offset=".5" stop-color="#8a5cff"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient>
-      <radialGradient id="${prefix}-bg" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#1b2550"/><stop offset="1" stop-color="#0b1024"/></radialGradient></defs>
-    <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#${prefix}-bg)" stroke="url(#${prefix}-edge)" stroke-width="2.2"/>
-    <svg x="5" y="13" width="54" height="38" viewBox="26 34 294 170">${defs(prefix, { scan: false })}${letters(prefix, { holo: false, bloom: false })}</svg>
+    <defs><linearGradient id="${prefix}-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9d2e3"/><stop offset=".5" stop-color="#4a556f"/><stop offset="1" stop-color="#8f9bb5"/></linearGradient>
+      <linearGradient id="${prefix}-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2335"/><stop offset="1" stop-color="#0a0f1d"/></linearGradient>
+      <linearGradient id="${prefix}-light" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5ff0f6"/><stop offset=".5" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient></defs>
+    <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#${prefix}-bg)" stroke="url(#${prefix}-rim)" stroke-width="2"/>
+    <rect x="12" y="57.5" width="40" height="1.6" rx=".8" fill="url(#${prefix}-light)"/>
+    <svg x="5" y="13" width="54" height="38" viewBox="26 34 294 170">${defs(prefix, { grain: false })}${letters(prefix, { detail: false })}</svg>
   </svg>`;
 }
 export const appIconDataUri = () => `data:image/svg+xml,${encodeURIComponent(appIcon().replace(/\s+/g, ' '))}`;
