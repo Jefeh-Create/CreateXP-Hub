@@ -12,6 +12,7 @@ import * as record from './views/record.js';
 import * as tracker from './tracker.js';
 import * as hub from './views/workspace.js';
 import * as platform from './views/platform.js';
+import * as net from './core/net.js';
 
 // Hosted copy (e.g. GitHub Pages): no local server, so hide the controls that need one.
 const HUB = Boolean(document.querySelector('meta[name="mycohub-local"]'));
@@ -28,9 +29,9 @@ if (HUB) {
   const brand = document.querySelector('.brand');
   brand.href = '#hub-home';
   if (CXP) {
-    // Create XP identity: its own mark and favicon, and a global "needs you" badge.
-    // A miniature of the XP Core: the command glyph inside its edge, with the five crew nodes.
-    const mark = '<svg viewBox="0 0 48 48" width="42" height="42" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="#c4f04d" stroke-opacity=".35" stroke-dasharray="1.5 3"/><rect x="12" y="12" width="24" height="24" rx="7" fill="#11141a" stroke="#c4f04d" stroke-width="2.2"/><path d="M18 19l5 5-5 5M24.5 29h6" stroke="#c4f04d" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="3" r="2.6" fill="#f08a5d"/><circle cx="44" cy="17.5" r="2.6" fill="#5aa9ff"/><circle cx="36.3" cy="41" r="2.6" fill="#b39dff"/><circle cx="11.7" cy="41" r="2.6" fill="#3fd0c9"/><circle cx="4" cy="17.5" r="2.6" fill="#ffd166"/></svg>';
+    // Create XP identity: the original Create XP mark (rounded square, volt edge, command prompt)
+    // with the CreateXP wordmark beside it, its favicon, and a global "needs you" badge.
+    const mark = '<svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#14171d" stroke="#c4f04d" stroke-width="2"/><path d="M12 13l7 7-7 7M21 27h8" stroke="#c4f04d" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     brand.querySelector('.brand-mark').innerHTML = mark;
     document.querySelector('link[rel="icon"]').href = `data:image/svg+xml,${encodeURIComponent(mark.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
     document.querySelector('.grow').insertAdjacentHTML('afterend',
@@ -39,7 +40,7 @@ if (HUB) {
   }
   brand.setAttribute('aria-label', `${PRODUCT}, Command Center`);
   brand.querySelector('.brand-txt').innerHTML = CXP
-    ? '<b>Create XP Hub</b><small>Operations platform · Create XP</small>'
+    ? '<b class="cxp-wordmark">Create<span>XP</span> <i>Hub</i></b><small>Operations platform</small>'
     : '<b>Create XP Hub</b><small>MycoHub by CreatEXP</small>';
   document.querySelector('.footer').textContent = CXP
     ? 'Create XP Hub · Operations platform for Create XP projects'
@@ -78,7 +79,15 @@ const CXP_NAV = [['', 'Create XP', platform.NAV], ['', 'Project Space', platform
 const NAV = CXP ? CXP_NAV : HUB ? [...HUB_NAV, ...ARCHIVE_NAV] : ARCHIVE_NAV;
 const TITLES = Object.fromEntries([...(CXP ? HUB_NAV : []), ...NAV].flatMap((g) => g[2].map(([id, label]) => [id, label])));
 if (HUB) TITLES.overview = 'MycoQuest Development Archive';
-if (CXP) Object.assign(TITLES, { 'hub-home': 'Studio Command', 'project-graph': 'Work Graph', 'hub-tasks': 'Assignments & checkpoints' });
+if (CXP) Object.assign(TITLES, { 'hub-home': 'Studio Command', 'project-graph': 'Work Graph', 'hub-tasks': 'Assignments & checkpoints', 'cxp-agent': 'Agent office' });
+
+/** The view for an address. Agent offices are `#agents/<agent>`; everything else is the view id. */
+function resolve(hash) {
+  const agent = CXP ? platform.agentRoute(hash) : null;
+  if (agent) { platform.setAgent(agent); return 'cxp-agent'; }
+  return hash;
+}
+const hashFor = (view) => (view === 'cxp-agent' && platform.currentAgent() ? `agents/${platform.currentAgent()}` : view);
 
 /* ------------------------------------------------------------------ rendering */
 function badges() {
@@ -94,7 +103,7 @@ function badges() {
 
 function renderCxpNav() {
   const count = platform.attention();
-  const current = platform.RECORD_VIEWS.includes(S.view) ? 'project-records' : S.view;
+  const current = platform.RECORD_VIEWS.includes(S.view) ? 'project-records' : S.view === 'cxp-agent' ? 'cxp-agents' : S.view;
   const project = hub.getProject();
   const badge = document.getElementById('cxpAttention');
   if (badge) {
@@ -177,6 +186,7 @@ function render(keepScroll = true) {
   catch (e) { console.error(e); html = `<div class="banner">${icon('warn')}<div>This view failed to render: ${esc(e.message)}. Check the data files for a typo.</div></div>`; }
   main.innerHTML = `<div class="${lastView !== S.view ? 'page-turn' : ''}">${html}</div>`;
   document.title = `${TITLES[S.view] || 'Command center'} · ${HUB ? PRODUCT : 'MycoQuest Playtest Command Center'}`;
+  if (CXP) renderFooter();
   if (lastView !== S.view) { window.scrollTo(0, 0); lastView = S.view; } else if (keepScroll) window.scrollTo(0, y);
   if (S.view === 'tracker' && S.ui.progressMode === 'mycogenesis') {
     const rail = main.querySelector('.myco-milestone-timeline');
@@ -203,8 +213,12 @@ function closeNav() {
 function go(view, focusId) {
   closeNav();
   S.view = view; save();
-  if (location.hash.slice(1) !== view) history.pushState(null, '', `#${view}`);
+  if (location.hash.slice(1) !== hashFor(view)) history.pushState(null, '', `#${hashFor(view)}`);
   render(false);
+  // An office opened from a link: fetch it now rather than waiting for the full reload.
+  if (CXP && view === 'cxp-agent' && !platform.officeLoaded()) {
+    platform.loadOffice().then(() => { if (S.view === 'cxp-agent') render(true); });
+  }
   if (focusId) requestAnimationFrame(() => { const el = document.getElementById(`t-${focusId}`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.style.boxShadow = '0 0 0 2px var(--amber-500)'; setTimeout(() => (el.style.boxShadow = ''), 1600); } });
 }
 let navigation = 0;
@@ -215,9 +229,10 @@ window.addEventListener('popstate', () => {
     // Reloads can finish out of order; only the newest navigation may choose the view,
     // and it uses the address as it is when the data arrives.
     const current = ++navigation;
+    resolve(location.hash.slice(1)); // an office address names the agent to load
     Promise.all([hub.load(), platform.load()]).then(() => {
       if (current !== navigation) return;
-      const latest = location.hash.slice(1);
+      const latest = resolve(location.hash.slice(1));
       if (VIEWS[latest]) S.view = latest;
       render(false);
     });
@@ -229,10 +244,50 @@ window.addEventListener('popstate', () => {
   }
   if (VIEWS[v]) { S.view = v; render(false); }
 });
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (VIEWS[v] && v !== S.view) go(v); });
+window.addEventListener('hashchange', () => { const v = resolve(location.hash.slice(1)); if (VIEWS[v] && (v !== S.view || v === 'cxp-agent')) go(v); });
+
+/* ------------------------------------------------------------------ Create XP Hub: reconnecting and build */
+// When the Hub stops answering (a restart, a dropped phone connection), keep the last good page,
+// show a small "Reconnecting…" strip and retry with backoff. When it answers again, refresh.
+let retryTimer = 0, retryDelay = 2000;
+async function reconnect() {
+  clearTimeout(retryTimer);
+  if (!loaded) { boot(); return; }
+  await Promise.all([hub.load(), platform.load()]);
+  if (net.connection.offline) scheduleRetry();
+  else { render(true); toast('Reconnected to Create XP Hub'); }
+}
+function scheduleRetry() {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(reconnect, retryDelay);
+  retryDelay = Math.min(retryDelay * 1.6, 15000);
+}
+function renderConnection() {
+  let strip = document.getElementById('cxpConn');
+  if (!net.connection.offline) { strip?.remove(); retryDelay = 2000; clearTimeout(retryTimer); return; }
+  if (!strip) {
+    strip = document.createElement('div');
+    strip.id = 'cxpConn';
+    strip.className = 'cxp-conn';
+    strip.setAttribute('role', 'status');
+    document.querySelector('.layout').before(strip);
+  }
+  strip.innerHTML = `<span class="cxp-conn-dot" aria-hidden="true"></span><span><b>Reconnecting to Create XP Hub…</b> It may be restarting. Showing the last loaded records; retrying by itself.</span>
+    <button class="btn sm" type="button" data-act="cxp-retry">Try now</button>`;
+  scheduleRetry();
+}
+if (CXP) {
+  net.onConnection(renderConnection);
+  window.addEventListener('online', () => { if (net.connection.offline) reconnect(); });
+}
+function renderFooter() {
+  const line = platform.buildLine();
+  document.querySelector('.footer').innerHTML = `Create XP Hub · Operations platform for Create XP projects${line ? ` · ${line}` : ''}`;
+}
 
 /* ------------------------------------------------------------------ events */
 const COMMON = {
+  'cxp-retry'(el) { el.disabled = true; reconnect(); },
   'open-build'(el, e) { e.preventDefault(); commit((s) => { s.active = el.dataset.id; }, { render: false }); go('build'); },
   'set-build'(el, e) { e.preventDefault(); commit((s) => { s.active = el.dataset.id; }); toast(`Active build: ${D.buildById[el.dataset.id]?.name}`); },
   'goto-test'(el, e) { e.preventDefault(); go(el.dataset.v, el.dataset.id); },
@@ -422,8 +477,17 @@ async function refreshPublic(quiet) {
   document.querySelectorAll('[data-act="sync-git"]').forEach((b) => { b.disabled = false; });
 }
 
+let loaded = false;
 async function boot() {
   await Promise.all([loadAll(), ...(HUB ? [hub.load()] : []), ...(CXP ? [platform.load()] : [])]);
+  if (CXP && (D.errors.length || (net.connection.offline && platform.attention() == null))) {
+    // The Hub did not answer (restarting): a friendly panel that retries by itself, not an error.
+    document.getElementById('main').innerHTML = net.offlinePanel();
+    window.__cxpBooted = true;
+    net.markOffline();
+    scheduleRetry();
+    return;
+  }
   if (D.errors.length) {
     document.getElementById('main').innerHTML = `<div class="banner">${icon('warn')}<div><b>Some data files could not be loaded.</b><br>${D.errors.map(esc).join('<br>')}<br><br>Open the site with <b>Open Command Center.cmd</b> (it serves the folder locally). Browsers block reading data files from a double-clicked HTML page.</div></div>`;
     return;
@@ -431,8 +495,12 @@ async function boot() {
   if (S.active && !D.buildById[S.active]) S.active = null;
   const hash = location.hash.slice(1);
   const v = HUB ? ({workspace: 'hub-home', tasks: 'hub-tasks', desk: 'hub-desk'}[hash] ||
-    hash || (location.pathname === '/index.html' ? 'overview' : 'hub-home')) : hash;
+    resolve(hash) || (location.pathname === '/index.html' ? 'overview' : 'hub-home')) : hash;
   if (VIEWS[v]) S.view = v;
+  if (CXP && v === 'cxp-agent') await platform.loadOffice(); // the office named in the address
+  window.__cxpBooted = true;
+  if (loaded) { render(false); return; }
+  loaded = true;
   document.getElementById('searchBtn').addEventListener('click', openPalette);
   document.getElementById('palInput').addEventListener('input', (e) => { palSel = 0; drawPalette(e.target.value); });
   document.getElementById('palList').addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) choose(+li.dataset.i); });

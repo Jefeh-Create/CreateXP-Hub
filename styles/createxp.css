@@ -290,23 +290,26 @@ html.createxp-hub {
 .xp-core.has-needs .xp-aura { opacity: .9; }
 
 .xp-core-link { cursor: pointer; outline: none; }
-.xp-core-body { fill: #11141a; }
-.xp-core-edge { fill: none; stroke: url(#xpEdge); stroke-width: 3; }
-.xp-core-link:hover .xp-core-edge, .xp-core-link:focus-visible .xp-core-edge { stroke-width: 5; filter: drop-shadow(0 0 8px rgba(196, 240, 77, .7)); }
-.xp-core-link:focus-visible .xp-core-body { stroke: #fff; stroke-width: 2; }
-.xp-glyph { fill: none; stroke: var(--cxp-accent); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
-.xp-caret { fill: var(--cxp-accent); animation: xpBlink 1.1s steps(1) infinite; }
+/* The original Create XP mark, drawn in its own 40-unit coordinates (see app.js for the top-bar copy). */
+.xp-core-body { fill: #14171d; stroke: var(--cxp-accent); stroke-width: 2; transition: stroke-width .2s, filter .2s; }
+.xp-core-link:hover .xp-core-body, .xp-core-link:focus-visible .xp-core-body { stroke-width: 2.8; filter: drop-shadow(0 0 3px rgba(196, 240, 77, .75)); }
+.xp-core-link:focus-visible .xp-wordmark { fill: var(--cxp-accent); }
+.xp-glyph { fill: none; stroke: var(--cxp-accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.xp-wordmark { font: 800 23px/1 var(--sans); letter-spacing: -.01em; fill: var(--cxp-text); paint-order: stroke; stroke: var(--cxp-panel); stroke-width: 5px; }
+.xp-wordmark-xp { fill: var(--cxp-accent); }
 .xp-badge circle { fill: var(--cxp-accent); stroke: var(--cxp-bg); stroke-width: 4; }
 .xp-badge text { font: 800 17px/1 var(--sans); fill: var(--cxp-accent-ink); }
 .xp-shock { fill: none; stroke: var(--cxp-accent); stroke-width: 2; opacity: 0; transform-origin: 170px 170px; }
 .xp-core.has-needs .xp-shock { animation: xpShock 3.2s ease-out infinite; }
 .xp-core.surge .xp-shock { animation: xpShock 1s ease-out 3, xpShock 3.2s ease-out 3s infinite; }
-.xp-core.surge .xp-core-edge { animation: xpFlash .5s ease-in-out 4; }
+.xp-core.surge .xp-core-body { animation: xpFlash .5s ease-in-out 4; }
 
 .xp-node { cursor: pointer; outline: none; }
 .xp-link { stroke: var(--agent); stroke-width: 2; opacity: .55; stroke-dasharray: 3 6; }
 .xp-node.is-working .xp-link { opacity: 1; stroke-width: 2.6; stroke-dasharray: 7 7; animation: xpFlow 1.2s linear infinite; }
 .xp-node.is-blocked .xp-link { stroke: var(--cxp-bad); opacity: .7; }
+.xp-node.is-pending .xp-link { opacity: .9; stroke-dasharray: 2 5; }
+.xp-node.is-pending .xp-node-ring { stroke-dasharray: 6 4; }
 .xp-node.is-offline .xp-link { opacity: .15; }
 .xp-node-body { transition: transform .3s cubic-bezier(.22, 1, .36, 1); }
 .xp-node-halo { fill: var(--agent); opacity: .12; }
@@ -357,9 +360,79 @@ html.createxp-hub {
 @keyframes xpRise { from { opacity: 0; transform: translateY(8px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .xp-ring-outer, .xp-sweep, .xp-aura, .xp-caret, .xp-shock, .xp-node-halo, .xp-link, .xp-core-edge,
-  .cxp-avail span, .cxp-health span, .cxp-page > * { animation: none !important; }
-  .xp-layer, .xp-node-body, .cxp-crew, .cxp-tile, .cxp-record-card, .cxp-need-link, .cxp-card, .createxp-hub .side a { transition: none !important; transform: none !important; }
+  .xp-ring-outer, .xp-sweep, .xp-aura, .xp-shock, .xp-node-halo, .xp-link, .xp-core-body,
+  .cxp-avail span, .cxp-health span, .cxp-page > *, .cxp-conn-dot { animation: none !important; }
+  .xp-layer, .cxp-crew, .cxp-tile, .cxp-record-card, .cxp-need-link, .cxp-card, .createxp-hub .side a { transition: none !important; transform: none !important; }
+  /* Node positions are SVG transform attributes: a CSS transform here would stack every node at 0,0. */
+  .xp-node-body { transition: none !important; }
   .xp-core.has-needs .xp-shock { opacity: .5; transform: scale(1.25); }
 }
-.createxp-hub .brand-mark { width: 48px; height: 48px; }
+.createxp-hub .brand-mark { width: 38px; height: 38px; }
+
+/* =========================================================================
+   Phase 1 stabilization
+   ========================================================================= */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* the CreateXP wordmark in the top bar */
+.createxp-hub .brand-txt b.cxp-wordmark { font: 800 21px/1 var(--sans); letter-spacing: -.015em; color: var(--cxp-text); }
+.createxp-hub .brand-txt b.cxp-wordmark span { color: var(--cxp-accent); font: inherit; }
+.createxp-hub .brand-txt b.cxp-wordmark i { font-style: normal; font-weight: 600; color: var(--cxp-muted); }
+@media (max-width: 960px) { .createxp-hub .brand-txt { display: grid !important; } .createxp-hub .brand-txt small { display: none; } }
+
+/* reconnecting strip and first-load panel */
+.cxp-conn { position: sticky; top: 0; z-index: 30; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 auto 12px; max-width: 1480px;
+  padding: 10px 16px; background: #2a2412; border: 1px solid #6b5a22; border-radius: 10px; color: #ffe7a8; font-size: 13.5px; }
+.cxp-conn .btn { margin-left: auto; min-height: 36px; }
+.cxp-conn-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cxp-warn); animation: xpBlink 1.2s steps(1) infinite; flex: none; }
+.cxp-offline-panel { display: grid; gap: 10px; justify-items: start; max-width: 520px; margin: 28px auto; padding: 24px; background: var(--cxp-panel, #14171d);
+  border: 1px solid var(--cxp-line, #272c36); border-radius: 14px; color: var(--cxp-text, #e7eaf0); }
+.cxp-offline-panel b { font-size: 17px; }
+.cxp-offline-panel p { color: var(--cxp-muted, #a3abba); margin: 0; }
+
+/* save outcome inside a form, and the acknowledgement step */
+.hub-form-status { margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: rgba(255, 122, 122, .12); border: 1px solid rgba(255, 122, 122, .45); color: #ffd0d0; font-size: 13.5px; }
+.hub-ack-form { border: 1px solid rgba(255, 184, 107, .45); border-radius: 10px; padding: 12px; background: rgba(255, 184, 107, .06); }
+.hub-ack-wait { margin: 0 0 6px; color: #ffd9ad; font-size: 13.5px; }
+
+/* build line in the footer */
+.createxp-hub .footer code { font-size: 11.5px; }
+.cxp-build-clean { color: #9ff0bf; } .cxp-build-dirty { color: var(--cxp-warn); } .cxp-build-stale { color: var(--cxp-bad); font-weight: 700; }
+.cxp-health.warn { color: var(--cxp-warn); } .cxp-health.warn span { background: var(--cxp-warn); }
+
+/* crew links to offices */
+.cxp-crew h3 a.cxp-crew-office { color: var(--cxp-text); }
+.cxp-crew h3 a.cxp-crew-office::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.cxp-crew { position: relative; }
+.cxp-crew a:not(.cxp-crew-office) { position: relative; z-index: 1; }
+.cxp-crew-go { float: right; color: var(--agent) !important; font-weight: 600; }
+.cxp-crew:focus-within { border-color: var(--agent); }
+
+/* agent office */
+.cxp-crew-switch { display: flex; gap: 6px; flex-wrap: wrap; }
+.cxp-crew-switch a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; min-height: 40px; border-radius: 99px; border: 1px solid var(--cxp-line-strong); color: var(--cxp-muted); font-weight: 600; font-size: 13px; }
+.cxp-crew-switch a:hover { color: var(--cxp-text); border-color: var(--agent); text-decoration: none; }
+.cxp-crew-switch a[aria-current="page"] { color: #fff; border-color: var(--agent); background: var(--cxp-panel-2); box-shadow: inset 0 -2px 0 var(--agent); }
+.cxp-office-head { display: flex; gap: 18px; align-items: center; padding: 18px 20px; background: var(--cxp-panel); border: 1px solid var(--cxp-line); border-top: 4px solid var(--agent); border-radius: 14px; }
+.cxp-office-head h1 { margin: 0; }
+.cxp-office-head p { margin: 4px 0 0; }
+.cxp-avatar.big { width: 64px; height: 64px; border-radius: 16px; font-size: 30px; }
+.cxp-office-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cxp-avail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cxp-avail-list li { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--cxp-line); }
+.cxp-avail-list small { color: var(--cxp-faint); }
+.cxp-card a.cxp-agent-name { color: var(--cxp-text); }
+
+/* touch: comfortable targets on phones and tablets */
+@media (pointer: coarse) {
+  .createxp-hub .side a { min-height: 44px; display: flex; align-items: center; }
+  .createxp-hub .btn, .createxp-hub .nav-toggle, .createxp-hub .search-btn, .cxp-attention, .createxp-hub select { min-height: 44px; }
+  .cxp-tabs a { padding: 13px 14px; }
+  .cxp-filters select { min-height: 44px; }
+  .cxp-more { padding: 8px 0; }
+  .xp-node-label { font-size: 14px; }
+}
+
+/* workspace.css turns the directive action row into a column on phones, but keeps the note's
+   `flex: 1 1 16rem`; in a column that basis becomes a 256px-tall empty gap. Hub only. */
+@media (max-width: 420px) { .createxp-hub .hub-directive-actions .tiny { flex: 0 0 auto; } }

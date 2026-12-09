@@ -5,7 +5,8 @@ Run `python local/server.py` for the original MycoHub service, or
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +16,8 @@ import secrets
 import shutil
 import sqlite3
 import subprocess
+import threading
+import time
 import uuid
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlsplit
@@ -30,7 +33,9 @@ ROUTE = re.compile(r"/api/workspaces/([a-z0-9-]+)(?:/tasks/([a-z0-9-]+)/records)
 CORRESPONDENCE = re.compile(r"/api/workspaces/([a-z0-9-]+)/correspondence")
 CANDIDATES = re.compile(r"/api/workspaces/([a-z0-9-]+)/candidates")
 DIRECTIVE_ACTION = re.compile(
-    r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch)")
+    r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch|acknowledge)")
+AGENT_OFFICE = re.compile(r"/api/agents/([a-z0-9-]{1,40})")
+IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_-]{8,80}")
 GITHUB_SYNC = re.compile(
     r"/api/workspaces/([a-z0-9-]+)/github-sync/(branches|preview|apply|cancel)")
 PROJECT_STATUS = re.compile(r"/api/workspaces/([a-z0-9-]+)/project-status")
@@ -85,13 +90,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/session":
             return self.json(200, {"token": self.server.token})
         if path == "/api/health":
-            return self.json(200, {
+            health = {
                 "service": self.server.profile["service"],
                 "profile": self.server.profile_name,
                 "root": self.server.root,
                 "build": self.server.build,
                 "database": str(Path(self.server.store.path).resolve()),
-            })
+            }
+            if self.server.profile_name == "createxp-hub":
+                # The exact revision being served, and whether the checkout has moved since start.
+                health["buildInfo"] = build_report(self.server)
+            return self.json(200, health)
         if path == "/api/projects":
             projects = self.server.store.projects()
             if self.server.profile_name == "createxp-hub":
@@ -120,6 +129,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(400, {"error": str(exc)})
             except KeyError:
                 return self.json(404, {"error": "Project not found"})
+        office = AGENT_OFFICE.fullmatch(path)
+        if office and self.server.profile_name == "createxp-hub":
+            try:
+                return self.json(200, self.server.store.agent_office(office[1]))
+            except KeyError:
+                return self.json(404, {"error": "Agent not found"})
+        if path == "/sw.js" and self.server.profile_name == "createxp-hub":
+            # Root-scoped service worker: shows a friendly "restarting" page instead of a proxy error.
+            return self.respond(200, (ROOT / "js" / "sw.js").read_bytes(), "text/javascript; charset=utf-8")
         match = ROUTE.fullmatch(path)
         if match and match[2] is None:
             try:
@@ -180,7 +198,8 @@ class Handler(BaseHTTPRequestHandler):
             styles = b'<link rel="stylesheet" href="/styles/workspace.css">'
             if self.server.profile_name == "createxp-hub":
                 marker += b'<meta name="createxp-hub" content="1">\n'
-                styles += b'\n<link rel="stylesheet" href="/styles/createxp.css">'
+                styles += (b'\n<link rel="stylesheet" href="/styles/createxp.css">'
+                           b'\n<script src="/js/boot-guard.js"></script>')
             body = body.replace(b"</head>", marker + styles + b"</head>", 1)
         self.respond(200, body, guess_type(file.name)[0] or "application/octet-stream")
 
@@ -189,6 +208,28 @@ class Handler(BaseHTTPRequestHandler):
                 or self.headers.get("X-MycoHub-Session") != self.server.token):
             return self.json(403, {"error": "Local session required"})
         path = urlsplit(self.path).path
+        key = self.headers.get("Idempotency-Key")
+        if key is None or self.server.profile_name != "createxp-hub":
+            return self.write(path)
+        if not IDEMPOTENCY_KEY.fullmatch(key):
+            return self.json(400, {"error": "Invalid Idempotency-Key"})
+        # A retried write (same key) returns the first result instead of recording it twice.
+        # Writes with the same key are serialised, so a retry that overlaps the first waits for it.
+        with self.server.key_lock(key):
+            stored = self.server.store.receipt(key)
+            if stored:
+                route, response = stored
+                if route != path:
+                    return self.json(409, {"error": "This Idempotency-Key was used for another action"})
+                return self.json(201, dict(response, replayed=True))
+            status, response = self.write(path, send=False)
+            if status == 201:
+                self.server.store.save_receipt(key, path, response)
+            return self.json(status, response)
+
+    def write(self, path, send=True):
+        """Perform one write. Returns the response, or (status, body) when send is False."""
+        reply = (lambda status, body: self.json(status, body)) if send else (lambda status, body: (status, body))
         match = ROUTE.fullmatch(path)
         correspondence = CORRESPONDENCE.fullmatch(path)
         candidates = CANDIDATES.fullmatch(path)
@@ -203,9 +244,9 @@ class Handler(BaseHTTPRequestHandler):
         if (not correspondence and not candidates and not directive_action and not github_sync
                 and not project_status and not authorizations and not checkpoint_action
                 and not capacity and not backup_handoff and (not match or not match[2])):
-            return self.json(404, {"error": "Route not found"})
+            return reply(404, {"error": "Route not found"})
         if github_sync and github_sync[2] not in ("apply", "cancel"):
-            return self.json(405, {"error": "This GitHub sync route is read-only"})
+            return reply(405, {"error": "This GitHub sync route is read-only"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 160000 or self.headers.get_content_type() != "application/json":
@@ -256,21 +297,25 @@ class Handler(BaseHTTPRequestHandler):
                     result = self.server.store.edit_directive(workspace, directive_id, request)
                 elif action == "approve":
                     result = self.server.store.approve_directive(workspace, directive_id, request)
+                elif action == "acknowledge":
+                    if self.server.profile_name != "createxp-hub":
+                        return reply(404, {"error": "Route not found"})
+                    result = self.server.store.acknowledge_directive(workspace, directive_id, request)
                 else:
                     result = self.server.store.record_manual_dispatch(workspace, directive_id, request)
             else:
                 result = self.server.store.record(match[1], match[2], request)
         except Conflict as exc:
-            return self.json(409, {"error": str(exc)})
+            return reply(409, {"error": str(exc)})
         except (json.JSONDecodeError, UnicodeError):
-            return self.json(400, {"error": "Invalid JSON"})
+            return reply(400, {"error": "Invalid JSON"})
         except ValueError as exc:
-            return self.json(400, {"error": str(exc)})
+            return reply(400, {"error": str(exc)})
         except KeyError as exc:
-            return self.json(404, {"error": str(exc).strip("'") or "Record not found"})
+            return reply(404, {"error": str(exc).strip("'") or "Record not found"})
         except sqlite3.Error:
-            return self.json(503, {"error": "Database write failed. The record was not saved."})
-        return self.json(201, {"saved": True, "result": result})
+            return reply(503, {"error": "Database write failed. The record was not saved."})
+        return reply(201, {"saved": True, "result": result})
 
 
 def _git(path, *args):
@@ -279,6 +324,53 @@ def _git(path, *args):
                               timeout=3, check=True).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def build_identity(root):
+    """The checkout's HEAD, branch and a fingerprint of uncommitted changes to tracked files."""
+    head = _git(root, "rev-parse", "HEAD")
+    branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    status = _git(root, "status", "--porcelain", "--untracked-files=no")
+    diff = None
+    if status:
+        try:
+            diff = subprocess.run(["git", "-C", root, "diff", "HEAD", "--no-ext-diff", "--binary"],
+                                  capture_output=True, timeout=5, check=True).stdout
+        except (OSError, subprocess.SubprocessError):
+            diff = status.encode()
+    return {"commit": head, "branch": branch, "dirty": bool(status),
+            "changes": hashlib.sha256(diff).hexdigest() if diff is not None else None}
+
+
+def build_report(server):
+    """What /api/health reports about the served build. The Python code is loaded once at start,
+    but pages and scripts are read from the checkout on every request, so a checkout that moved
+    after start serves a mix: that is reported as stale."""
+    started = server.build_identity
+    now = time.monotonic()
+    cached = getattr(server, "_build_now", None)
+    if not cached or now - cached[0] > 5:
+        cached = (now, build_identity(server.root))
+        server._build_now = cached
+    current = cached[1]
+    if started["commit"] is None:
+        state, message = "unknown", "Git could not report the served revision."
+    elif current["commit"] != started["commit"]:
+        state = "stale"
+        message = (f"The checkout moved to {(current['commit'] or '?')[:7]} after start. "
+                   "Restart the service to serve it as one build.")
+    elif current["changes"] != started["changes"]:
+        state, message = "stale", "Files changed after start. Restart the service to serve one exact build."
+    elif started["dirty"]:
+        state, message = "dirty", "Started with uncommitted changes, so no commit matches it exactly."
+    else:
+        state, message = "clean", "Serving exactly this commit."
+    return {
+        "commit": started["commit"], "short": (started["commit"] or "unknown")[:7],
+        "branch": started["branch"], "dirtyAtStart": started["dirty"],
+        "startedAt": server.started_at, "state": state, "message": message,
+        "current": {"commit": current["commit"], "branch": current["branch"], "dirty": current["dirty"]},
+    }
 
 
 def workspace_status(link):
@@ -408,12 +500,17 @@ def make_server(port, store, profile_name="mycohub", remote_hosts=()):
     server.profile_name = profile_name
     server.profile = PROFILES[profile_name]
     server.root = str(ROOT.resolve())
-    try:
-        server.build = subprocess.run(
-            ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=3, check=True).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        server.build = "unknown"
+    server.build_identity = build_identity(server.root)
+    server.build = server.build_identity["commit"] or "unknown"
+    server.started_at = datetime.now(timezone.utc).isoformat()
+    locks, guard = {}, threading.Lock()
+
+    def key_lock(key):
+        with guard:
+            if len(locks) > 2000:
+                locks.clear()
+            return locks.setdefault(key, threading.Lock())
+    server.key_lock = key_lock
     return server
 
 

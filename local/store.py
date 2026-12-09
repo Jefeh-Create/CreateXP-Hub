@@ -183,6 +183,15 @@ class Store:
                      evidence,actor,recorded) VALUES (?,?,1,?,?,?,?,?,NULL,'[]','director',?)""",
                     (row["workspace"], row["id"], row["agent"], row["title"], row["body"],
                      row["body"], row["source"], row["recorded"]))
+            if self.assignments_on_dispatch:
+                # Create XP Hub only (the MycoHub profile's schema is unchanged):
+                # one acknowledgement per dispatched revision, and replay receipts that make a
+                # retried write (same Idempotency-Key) return its first result instead of a copy.
+                db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS directive_acknowledged_once
+                    ON directive_events(workspace, directive_id, revision) WHERE kind='acknowledged'""")
+                db.execute("""CREATE TABLE IF NOT EXISTS request_receipts (
+                    key TEXT PRIMARY KEY, route TEXT NOT NULL, response TEXT NOT NULL,
+                    recorded TEXT NOT NULL)""")
             db.execute("PRAGMA user_version = 5")
             for config in configs:
                 # Create XP Hub's project registry files are authoritative for project settings
@@ -459,6 +468,7 @@ class Store:
                 "currentAssignment": {
                     "project": current["project"], "projectName": current["projectName"],
                     "id": current["id"], "title": current["title"], "status": current["status"],
+                    "awaitingAcknowledgement": bool(current["dispatch"] and not current["acknowledgement"]),
                     "href": self._href(current["project"], "hub-tasks", work=current["id"]),
                 } if current else None,
                 "assignmentCount": len(owned),
@@ -477,6 +487,7 @@ class Store:
                 "board": {status: [{"id": item["id"], "title": item["title"], "owner": item["owner"],
                                     "branch": item["branch"], "revision": item["revision"],
                                     "handoffReady": item["handoffReady"],
+                                    "awaitingAcknowledgement": bool(item["dispatch"] and not item["acknowledgement"]),
                                     "latestCheckpoint": (item["latestCheckpoint"] or {}).get("recorded_at"),
                                     "href": self._href(data["id"], "hub-tasks", work=item["id"])}
                                    for item in items if item["status"] == status]
@@ -616,6 +627,12 @@ class Store:
                 (item["source_workspace"], item["source_directive_id"],
                  item["source_revision"])).fetchone() if item["source_directive_id"] else None
             item["dispatch"] = dict(dispatch) if dispatch else None
+            # A dispatch only means the packet was sent; delivery needs the recipient's acknowledgement.
+            acknowledgement = db.execute("""SELECT * FROM directive_events WHERE workspace=?
+                AND directive_id=? AND revision=? AND kind='acknowledged'""",
+                (item["source_workspace"], item["source_directive_id"],
+                 item["source_revision"])).fetchone() if item["source_directive_id"] else None
+            item["acknowledgement"] = dict(acknowledgement) if acknowledgement else None
             item["transfers"] = [dict(transfer) for transfer in db.execute("""SELECT *
                 FROM checkpoint_transfers WHERE workspace=? AND task_id=? ORDER BY id""",
                 (workspace, item["id"]))]
@@ -1014,6 +1031,130 @@ class Store:
                 event["backup"] = backup["agent"]
             event["assignment"] = task_id
             return event
+
+    def acknowledge_directive(self, workspace, directive_id, request):
+        """Record that the recipient confirmed it received a dispatched directive revision.
+
+        A dispatch only says the packet was sent. Delivery is shown only once this exists:
+        who acknowledged (the recipient), who entered it (the director, or the agent itself
+        through the API), when, and an optional note. Recording it twice returns the first record.
+        """
+        if not self.assignments_on_dispatch:
+            raise KeyError("Route not found")
+        if not isinstance(request, dict):
+            raise ValueError("Expected a JSON object")
+        revision, agent = request.get("revision"), request.get("agent")
+        recorded_by, note = request.get("recordedBy", "director"), request.get("note") or ""
+        if type(revision) is not int or revision < 1:
+            raise ValueError("Expected a directive revision")
+        if not isinstance(agent, str) or agent not in AGENTS:
+            raise ValueError("Choose the agent who acknowledged the directive")
+        if recorded_by != "director" and recorded_by != agent:
+            raise ValueError("An acknowledgement is entered by the director or by the agent itself")
+        if not isinstance(note, str) or len(note) > 500:
+            raise ValueError("The acknowledgement note must be 500 characters or fewer")
+        with self.transaction() as db:
+            existing = db.execute("""SELECT * FROM directive_events WHERE workspace=?
+                AND directive_id=? AND revision=? AND kind='acknowledged'""",
+                (workspace, directive_id, revision)).fetchone()
+            if existing:
+                return dict(existing, created=False)
+            directive = db.execute("""SELECT * FROM directive_revisions WHERE workspace=?
+                AND directive_id=? AND revision=?""", (workspace, directive_id, revision)).fetchone()
+            if not directive:
+                raise KeyError("Directive revision not found")
+            current = db.execute("""SELECT MAX(revision) AS revision FROM directive_revisions
+                WHERE workspace=? AND directive_id=?""", (workspace, directive_id)).fetchone()["revision"]
+            if current != revision:
+                raise Conflict("Only the current directive revision can be acknowledged")
+            if not db.execute("""SELECT 1 FROM directive_events WHERE workspace=? AND directive_id=?
+                    AND revision=? AND kind='manual-dispatch'""",
+                    (workspace, directive_id, revision)).fetchone():
+                raise Conflict("Record the dispatch before its acknowledgement")
+            if agent != directive["agent"]:
+                raise Conflict(f"Only the recipient ({AGENTS[directive['agent']]}) can acknowledge this directive")
+            who = "the director" if recorded_by == "director" else AGENTS[agent]
+            detail = f"{AGENTS[agent]} confirmed it received revision {revision}. Entered by {who}."
+            if note.strip():
+                detail += f" Note: {note.strip()}"
+            event = self._append_directive_event(db, workspace, directive_id, revision,
+                                                 "acknowledged", agent, detail)
+            return dict(event, created=True, recordedBy=recorded_by)
+
+    def receipt(self, key):
+        """The stored response of an earlier write made with this Idempotency-Key, if any."""
+        with self.transaction() as db:
+            row = db.execute("SELECT route,response FROM request_receipts WHERE key=?", (key,)).fetchone()
+        return (row["route"], json.loads(row["response"])) if row else None
+
+    def save_receipt(self, key, route, response):
+        with self.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO request_receipts VALUES (?,?,?,?)",
+                       (key, route, json.dumps(response), datetime.now(timezone.utc).isoformat()))
+
+    def agent_office(self, agent):
+        """One agent's office across every project: what it owns, its checkpoints,
+        its availability over time, the directives addressed to it, and its history."""
+        names = dict(CREW)
+        if agent not in names and agent not in AGENTS:
+            raise KeyError("Agent not found")
+        workspaces = self._all_workspaces()
+        assignments, checkpoints, availability, directives = [], [], [], []
+        for data in workspaces:
+            pid, pname = data["id"], data.get("name", data["id"])
+            for item in data["hubWorkItems"]:
+                owners = {item["owner"]} | {t["previous_owner"] for t in item["transfers"]}
+                if agent in owners:
+                    latest = item["latestCheckpoint"]
+                    assignments.append({
+                        "project": pid, "projectName": pname, "id": item["id"], "title": item["title"],
+                        "status": item["status"], "role": "owner" if item["owner"] == agent else "previous owner",
+                        "branch": item["branch"], "revision": item["revision"],
+                        "acknowledgedAt": (item["acknowledgement"] or {}).get("recorded"),
+                        "awaitingAcknowledgement": bool(item["dispatch"] and not item["acknowledgement"]),
+                        "dispatchedAt": (item["dispatch"] or {}).get("recorded"),
+                        "latestCheckpoint": latest["recorded_at"] if latest else None,
+                        "handoffReady": item["handoffReady"],
+                        "href": self._href(pid, "hub-tasks", work=item["id"]),
+                    })
+                for checkpoint in item["checkpoints"]:
+                    if checkpoint["owner"] == agent:
+                        checkpoints.append(dict(checkpoint, project=pid, projectName=pname,
+                                                title=item["title"],
+                                                href=self._href(pid, "hub-tasks", work=item["id"])))
+            with self.transaction() as db:
+                for row in db.execute("""SELECT * FROM agent_project_status WHERE workspace=? AND agent=?
+                        ORDER BY observed_at DESC,id DESC""", (pid, agent)):
+                    availability.append(dict(row, project=pid, projectName=pname,
+                                             stale=self._is_stale(row["observed_at"])))
+            for workflow in data["directiveWorkflows"]:
+                revision = workflow["revisions"][-1]
+                if revision["agent"] != agent:
+                    continue
+                events = [e for e in workflow["events"] if e["revision"] == revision["revision"]]
+                acknowledged = next((e for e in events if e["kind"] == "acknowledged"), None)
+                dispatched = next((e for e in events if e["kind"] == "manual-dispatch"), None)
+                directives.append({
+                    "project": pid, "projectName": pname, "id": workflow["id"],
+                    "revision": revision["revision"], "title": revision["title"],
+                    "status": workflow["status"],
+                    "dispatchedAt": dispatched["recorded"] if dispatched else None,
+                    "acknowledgedAt": acknowledged["recorded"] if acknowledged else None,
+                    "href": self._href(pid, "hub-directives", directive=workflow["id"]),
+                })
+        availability.sort(key=lambda row: (row["observed_at"], row["id"]), reverse=True)
+        checkpoints.sort(key=lambda row: row["recorded_at"], reverse=True)
+        current = availability[0] if availability else None
+        return {
+            "agent": agent, "name": names.get(agent, AGENTS.get(agent)),
+            "connected": agent in AGENTS,
+            "availability": current["availability"] if current else "unknown",
+            "availabilityObserved": current["observed_at"] if current else None,
+            "availabilityStale": current["stale"] if current else None,
+            "assignments": assignments, "checkpoints": checkpoints,
+            "availabilityHistory": availability[:50], "directives": directives,
+            "history": self.activity(agent=agent, limit=100) if agent in AGENTS else [],
+        }
 
     def register_candidate(self, workspace, request):
         if not isinstance(request, dict):

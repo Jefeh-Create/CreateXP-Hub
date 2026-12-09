@@ -1,5 +1,6 @@
 import { copyText, day, esc, localDay, stamp, toast, webSvg } from '../core/util.js';
 import { D } from '../core/data.js';
+import * as net from '../core/net.js';
 
 export const offices = [
   ['claude', 'Claude Code', 'Implementation', 'Build slices, benchmarks and handoffs.'],
@@ -157,6 +158,18 @@ function directiveDispatchForm(id, revision) {
   </form>`;
 }
 
+function directiveAcknowledgeForm(id, revision) {
+  return `<form data-hub-form="acknowledge-directive" class="hub-form hub-ack-form">
+    <input type="hidden" name="directiveId" value="${id}">
+    <input type="hidden" name="revision" value="${revision.revision}">
+    <input type="hidden" name="agent" value="${esc(revision.agent)}">
+    <p class="hub-ack-wait"><strong>Sent, not yet delivered.</strong> Waiting for ${esc(agentName(revision.agent))} to confirm it received this revision.</p>
+    <label>How did it confirm? (optional)<input name="note" maxlength="500"
+      placeholder="e.g. Replied in its session: “Received, starting now”"></label>
+    <button class="btn pri" type="submit">Acknowledged by ${esc(agentName(revision.agent))}</button>
+  </form>`;
+}
+
 function directiveEditForm(entry, revision) {
   return `<details class="hub-revision-editor"><summary>Create a new directive revision</summary>
     <p class="dim">The current revision and its approval remain in history. This revision needs fresh approval.</p>
@@ -195,7 +208,9 @@ function directiveHistory(entry, workflow, revision) {
     else if (event.kind === 'manual-dispatch') text = CXP
       ? `Manually dispatched by ${actor} · revision ${event.revision} · ${event.detail} · dispatch ID ${event.dispatch_id}`
       : `Manually dispatched by ${actor} · revision ${event.revision} · dispatch ID ${event.dispatch_id} · awaiting Claudius acknowledgement`;
-    else if (event.kind === 'acknowledged') text = `Acknowledged by ${actor} · revision ${event.revision}`;
+    else if (event.kind === 'acknowledged') text = CXP
+      ? `Delivered · acknowledged by ${actor} · revision ${event.revision} · ${event.detail}`
+      : `Acknowledged by ${actor} · revision ${event.revision}`;
     else if (event.kind === 'engineering-handoff') {
       const task = workspace.tasks.find((candidate) => candidate.id === event.candidate_id);
       text = `Claudius handoff · ${task?.candidate || event.detail} · awaiting independent QA`;
@@ -232,6 +247,8 @@ function directiveActions(entry, workflow, revision) {
     controls.push(directiveApprovalForm(entry.id, revision.revision));
   } else if (workflow.status === 'approved-awaiting-dispatch') {
     controls.push(directiveDispatchForm(entry.id, revision.revision));
+  } else if (CXP && workflow.status === 'manually-dispatched') {
+    controls.push(directiveAcknowledgeForm(entry.id, revision));
   }
   return `<div class="row hub-directive-actions">${controls.join('')}
     <span class="tiny dim">Copying the packet does not dispatch it. Approval does not accept or authorize a candidate.</span>
@@ -615,6 +632,11 @@ function rememberTaskSelection(id, updateUrl = false) {
 }
 
 async function request(url, options) {
+  if (CXP) {
+    // Create XP Hub: friendly offline errors, idempotent writes with retries (core/net.js).
+    if (options?.method === 'POST') return net.postJson(url, JSON.parse(options.body), { key: options.key });
+    return net.getJson(url);
+  }
   const response = await fetch(url, options);
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Request failed');
@@ -624,6 +646,7 @@ async function request(url, options) {
 export async function load() {
   try {
     ({ token } = await request('/api/session'));
+    if (CXP) net.setToken(token);
     projects = await request('/api/projects');
     if (CXP) assignments = await request('/api/assignments');
     const requestedProject = new URLSearchParams(location.search).get('project') || defaultProject();
@@ -641,8 +664,24 @@ export async function load() {
     if (selectedTaskId) localStorage.setItem(selectedTaskKey(), selectedTaskId);
     loadError = null;
   } catch (error) {
+    // Create XP Hub: while the Hub restarts, keep showing the last good records.
+    if (CXP && error instanceof net.HubOffline && workspace) return;
     loadError = error.message;
   }
+}
+
+/** Show the outcome of a Create XP Hub save inside its form, where a phone user is looking. */
+function formStatus(form, error) {
+  if (!CXP || !form?.isConnected) return;
+  let status = form.querySelector('.hub-form-status');
+  if (!error) { status?.remove(); return; }
+  if (!status) {
+    status = document.createElement('p');
+    status.className = 'hub-form-status';
+    status.setAttribute('role', 'alert');
+    form.append(status);
+  }
+  status.textContent = error.message;
 }
 
 function page(eyebrow, title, description) {
@@ -652,7 +691,7 @@ function page(eyebrow, title, description) {
 
 function screen(render) {
   return () => loadError
-    ? `<div class="banner" role="alert">${CXP ? 'Create XP Hub' : 'MycoHub'} could not load its records. ${esc(loadError)}</div>`
+    ? CXP && net.connection.offline ? net.offlinePanel() : `<div class="banner" role="alert">${CXP ? 'Create XP Hub' : 'MycoHub'} could not load its records. ${esc(loadError)}</div>`
     : workspace ? render() : `<p role="status">Loading ${CXP ? 'Create XP Hub' : 'MycoHub'}…</p>`;
 }
 
@@ -1049,6 +1088,8 @@ export async function submit(form, render) {
   const formView = location.hash;
   const payload = Object.fromEntries(new FormData(form));
   const formType = form.dataset.hubForm;
+  // One key per entry: a retry, or pressing the button again after a failure, cannot record it twice.
+  const key = CXP ? (form.dataset.requestKey ||= net.newKey()) : undefined;
   const hubRecordRoutes = {
     capacity: '/api/capacity',
     'project-status': `${base}/project-status`,
@@ -1069,14 +1110,17 @@ export async function submit(form, render) {
     }
     button.disabled = true;
     try {
-      await request(url, {method: 'POST', headers: {'Content-Type': 'application/json',
+      const reply = await request(url, {method: 'POST', key, headers: {'Content-Type': 'application/json',
         'X-MycoHub-Session': token}, body: JSON.stringify(payload)});
+      delete form.dataset.requestKey;
+      formStatus(form, null);
       workspace = await request(base);
       if (CXP) assignments = await request('/api/assignments');
-      toast(formType === 'transfer' ? 'Director-confirmed transfer recorded'
+      toast(reply?.replayed ? 'Already saved on an earlier attempt' : formType === 'transfer' ? 'Director-confirmed transfer recorded'
         : formType === 'backup-handoff' ? 'Handed off · opening the backup’s Claude session' : 'Hub record saved', 6500);
       render();
     } catch (error) {
+      formStatus(form, error);
       toast(error.message, 6500);
     } finally {
       button.disabled = false;
@@ -1193,6 +1237,16 @@ export async function submit(form, render) {
     if (!confirm(`Approve directive revision ${revision.revision} for ${agentName(revision.agent)}?\nCandidate: ${revision.candidate_sha || 'not linked'}\nScope: ${revision.scope}\nEvidence: ${(revision.evidence || []).join(', ') || 'none'}\n\nThis approves the directive only; it does not dispatch or accept a candidate.`)) return;
     url = `${base}/directives/${directive.id}/approve`;
     payload.revision = Number(payload.revision);
+  } else if (form.dataset.hubForm === 'acknowledge-directive') {
+    const workflow = directiveWorkflow(Number(payload.directiveId));
+    const revision = currentDirectiveRevision(workflow);
+    if (!revision || revision.revision !== Number(payload.revision)) {
+      toast('Directive revision changed. Reload before recording the acknowledgement.', 6500);
+      return;
+    }
+    if (!confirm(`Record that ${agentName(revision.agent)} acknowledged directive revision ${revision.revision}?\n\nOnly record this once the agent has confirmed it received the packet.`)) return;
+    url = `${base}/directives/${workflow.id}/acknowledge`;
+    payload.revision = Number(payload.revision);
   } else if (form.dataset.hubForm === 'dispatch-directive') {
     const directive = workspace.correspondence.find((entry) => entry.id === Number(payload.directiveId));
     const workflow = directiveWorkflow(Number(payload.directiveId));
@@ -1209,8 +1263,10 @@ export async function submit(form, render) {
   }
   button.disabled = true;
   try {
-    await request(url, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token},
+    const reply = await request(url, {method: 'POST', key, headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token},
       body: JSON.stringify(payload)});
+    if (CXP) delete form.dataset.requestKey;
+    formStatus(form, null);
     workspace = await request(base);
     if (form.dataset.hubForm === 'candidate') rememberTaskSelection(payload.id, true);
     if (formView === location.hash && form.isConnected) {
@@ -1218,9 +1274,12 @@ export async function submit(form, render) {
       document.querySelector('#main').focus({preventScroll: true});
     }
     if (CXP) assignments = await request('/api/assignments');
-    toast(CXP ? (form.dataset.hubForm === 'dispatch-directive'
-      ? 'Dispatch recorded · assignment opened automatically' : 'Filed in Create XP Hub') : 'Filed in MycoHub');
+    toast(CXP ? (reply?.replayed ? 'Already saved on an earlier attempt'
+      : form.dataset.hubForm === 'dispatch-directive' ? 'Dispatch recorded · awaiting the agent’s acknowledgement'
+      : form.dataset.hubForm === 'acknowledge-directive' ? 'Acknowledgement recorded · directive delivered'
+      : 'Filed in Create XP Hub') : 'Filed in MycoHub');
   } catch (error) {
+    formStatus(form, error);
     toast(error.message, 6500);
   } finally {
     button.disabled = false;

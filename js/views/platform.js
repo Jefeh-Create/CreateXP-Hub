@@ -3,6 +3,8 @@
 // keeps; every action still happens on the existing record pages (Directives, Assignments, Desk).
 import { ago, day, esc, icon, localDay, stamp, toast } from '../core/util.js';
 import * as hub from './workspace.js';
+import * as net from '../core/net.js';
+import { agentRoute, officeHref } from '../core/routes.js';
 
 export const CREW_ORDER = ['claude', 'copilot', 'codex', 'gemini', 'hydrogen'];
 const CREW_ROLES = {
@@ -29,10 +31,21 @@ const CATEGORY = {
 let studio = null;
 let activity = [];
 let loadError = null;
+let hubHealth = null;
+let agentId = null;
+let office = null;
+let officeError = null;
 const filters = { project: '', agent: '' };
 
+export { agentRoute, officeHref };
+export function setAgent(id) {
+  if (id !== agentId) { office = null; officeError = null; }
+  agentId = id;
+}
+export const currentAgent = () => agentId;
+
 const agentLabel = (id) => (id === 'claude' ? 'Claudius' : id === 'codex' ? 'Codex / Dot'
-  : id === 'copilot' ? 'Copilot' : id === 'director' ? 'Director' : hub.agentName(id));
+  : id === 'copilot' ? 'Copilot' : id === 'director' ? 'Director' : id === 'hydrogen' ? 'Hydrogen' : hub.agentName(id));
 const agentDot = (id) => `<span class="cxp-dot agent-${esc(id)}" aria-hidden="true"></span>`;
 const projects = () => hub.getProjects();
 const projectById = (id) => projects().find((project) => project.id === id);
@@ -41,12 +54,7 @@ const projectTag = (id, name) => `<span class="cxp-project-tag" style="--project
 const waited = (iso) => { const text = ago(iso); return text === 'just now' ? 'just now' : text.replace(' ago', ''); };
 const projectSpaceHref = (id, tab = 'project-overview') => `?project=${encodeURIComponent(id)}#${tab}`;
 
-async function getJson(url) {
-  const response = await fetch(url, { cache: 'no-store' });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Request failed');
-  return data;
-}
+const getJson = (url) => net.getJson(url);
 
 function activityUrl() {
   const query = new URLSearchParams({ limit: '300' });
@@ -57,12 +65,32 @@ function activityUrl() {
 
 export async function load() {
   try {
-    [studio, activity] = await Promise.all([getJson('/api/studio'), getJson(activityUrl())]);
+    [studio, activity, hubHealth] = await Promise.all([getJson('/api/studio'), getJson(activityUrl()),
+      getJson('/api/health')]);
     loadError = null;
   } catch (error) {
-    loadError = error.message;
+    // While the Hub restarts, keep showing the last good data; the shell shows "Reconnecting…".
+    if (!(error instanceof net.HubOffline && studio)) loadError = error.message;
+    return;
+  }
+  // Only while an office is open: leaving it stops fetching it.
+  if (agentId && agentRoute(location.hash)) await loadOffice();
+}
+
+/** Load the open agent office (#agents/<agent>). */
+export async function loadOffice() {
+  const id = agentId;
+  if (!id) return;
+  try {
+    const data = await getJson(`/api/agents/${encodeURIComponent(id)}`);
+    if (id === agentId) { office = data; officeError = null; }
+  } catch (error) {
+    if (id === agentId && !(error instanceof net.HubOffline && office)) { office = null; officeError = error.message; }
   }
 }
+export const officeLoaded = () => Boolean(agentId && ((office && office.agent === agentId) || officeError));
+
+export const buildInfo = () => hubHealth?.buildInfo || null;
 
 export const attention = () => studio?.attention ?? null;
 
@@ -101,20 +129,23 @@ function needsList(items, empty) {
     : `<p class="cxp-empty">${empty}</p>`;
 }
 
+const ackBadge = '<span class="cxp-kind tone-handoff" title="Sent, but the agent has not confirmed it received it">Awaiting acknowledgement</span>';
+
 function crewCard(member) {
   const current = member.currentAssignment;
   const availability = member.connected ? member.availability : 'not connected';
   return `<article class="cxp-crew agent-${esc(member.agent)}" aria-label="${esc(member.name)}">
     <div class="cxp-crew-top"><span class="cxp-avatar" aria-hidden="true">${esc(member.name.slice(0, 1))}</span>
-      <div><h3>${esc(member.name)}</h3><small>${esc(CREW_ROLES[member.agent] || '')}</small></div></div>
+      <div><h3><a class="cxp-crew-office" href="${officeHref(member.agent)}">${esc(member.name)}<span class="visually-hidden">: open office</span></a></h3><small>${esc(CREW_ROLES[member.agent] || '')}</small></div></div>
     <p class="cxp-avail avail-${esc(availability.replace(' ', '-'))}"><span aria-hidden="true"></span>${esc(availability)}
       ${member.availabilityStale ? '<em>stale</em>' : ''}</p>
     ${!member.connected ? '<p class="cxp-crew-line dim">No Hub records yet. Hydrogen joins the records in a later phase.</p>'
       : current ? `<p class="cxp-crew-line"><a href="${esc(current.href)}">${esc(current.title)}</a>
-          <small>${esc(current.projectName)} · ${esc(hub.taskLabel(current.status))}${member.assignmentCount > 1 ? ` · +${member.assignmentCount - 1} more` : ''}</small></p>`
+          <small>${esc(current.projectName)} · ${esc(hub.taskLabel(current.status))}${member.assignmentCount > 1 ? ` · +${member.assignmentCount - 1} more` : ''}</small>
+          ${current.awaitingAcknowledgement ? ackBadge : ''}</p>`
         : '<p class="cxp-crew-line dim">No assignment</p>'}
     <p class="cxp-crew-meta">${member.lastCheckpoint ? `Last checkpoint ${esc(ago(member.lastCheckpoint))}`
-      : member.connected ? 'No checkpoint yet' : '—'}</p>
+      : member.connected ? 'No checkpoint yet' : '—'}<a class="cxp-crew-go" href="${officeHref(member.agent)}" aria-hidden="true" tabindex="-1">Office →</a></p>
   </article>`;
 }
 
@@ -179,6 +210,7 @@ function guard(render) {
   return () => {
     const hubError = !hub.getWorkspace() && !projects().length;
     if (loadError || hubError) {
+      if (net.connection.offline) return net.offlinePanel();
       return `<div class="banner" role="alert">Create XP Hub could not load its records. ${esc(loadError || 'Projects were not loaded.')}</div>`;
     }
     return studio ? render() : '<p role="status">Loading Create XP Hub…</p>';
@@ -196,6 +228,7 @@ const LAST_SEEN = 'cxp.core.lastAttention';
 function nodeState(member) {
   if (!member.connected) return ['offline', 'not connected'];
   if (member.availability === 'unavailable') return ['blocked', 'at limit / unavailable'];
+  if (member.currentAssignment?.awaitingAcknowledgement) return ['pending', `assigned ${member.currentAssignment.title}, awaiting acknowledgement`];
   if (member.currentAssignment) return ['working', `on ${member.currentAssignment.title}`];
   if (member.availability === 'available') return ['ready', 'available'];
   if (member.availability === 'busy') return ['working', 'busy'];
@@ -217,8 +250,8 @@ function xpCore() {
     const ly = CORE.cy + inner * Math.sin(angle);
     const [state, text] = nodeState(member);
     const below = y > CORE.cy + 10;
-    return `<a class="xp-node agent-${esc(member.agent)} is-${state}" href="#cxp-agents" style="--i:${index}"
-        aria-label="${esc(member.name)}: ${esc(text)}">
+    return `<a class="xp-node agent-${esc(member.agent)} is-${state}" href="${officeHref(member.agent)}" style="--i:${index}"
+        aria-label="${esc(member.name)}: ${esc(text)}. Open office">
       <title>${esc(member.name)} · ${esc(text)}</title>
       <line class="xp-link" x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>
       <g class="xp-node-body" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
@@ -242,14 +275,16 @@ function xpCore() {
         <path class="xp-sweep" d="M170 18 A152 152 0 0 1 301.6 94"/>
       </g>
       <g class="xp-layer xp-mid">${nodes}</g>
-      <a class="xp-layer xp-front xp-core-link" href="#cxp-inbox" aria-label="Open the Needs you queue (${count})">
-        <title>${count} need${count === 1 ? 's' : ''} you · open the queue</title>
-        <circle class="xp-shock" cx="170" cy="170" r="52"/>
-        <rect class="xp-core-body" x="118" y="118" width="104" height="104" rx="26"/>
-        <rect class="xp-core-edge" x="118" y="118" width="104" height="104" rx="26"/>
-        <path class="xp-glyph" d="M146 150 l20 20 -20 20"/>
-        <rect class="xp-caret" x="172" y="186" width="24" height="7" rx="2"/>
-        ${count ? `<g class="xp-badge" transform="translate(222 118)"><circle r="17"/><text y="6" text-anchor="middle">${count}</text></g>` : ''}
+      <a class="xp-layer xp-front xp-core-link" href="#cxp-inbox" aria-label="CreateXP. Open the Needs you queue (${count})">
+        <title>CreateXP · ${count} need${count === 1 ? 's' : ''} you · open the queue</title>
+        <circle class="xp-shock" cx="170" cy="164" r="52"/>
+        <!-- The original Create XP mark (rounded square, volt edge, command prompt), scaled from its 40-unit drawing. -->
+        <g class="xp-mark" transform="translate(106 100) scale(3.2)">
+          <rect class="xp-core-body" x="3" y="3" width="34" height="34" rx="9"/>
+          <path class="xp-glyph" d="M12 13l7 7-7 7M21 27h8"/>
+        </g>
+        <text class="xp-wordmark" x="170" y="249" text-anchor="middle">Create<tspan class="xp-wordmark-xp">XP</tspan></text>
+        ${count ? `<g class="xp-badge" transform="translate(222 110)"><circle r="17"/><text y="6" text-anchor="middle">${count}</text></g>` : ''}
       </a>
     </svg></div>`;
 }
@@ -446,9 +481,10 @@ function projectBoard() {
       return `<section class="cxp-column" aria-labelledby="col-${esc(status)}"><h2 id="col-${esc(status)}">${esc(hub.taskLabel(status))} <span>${cards.length}</span></h2>
         ${cards.length ? `<ul>${cards.map((card) => `<li class="cxp-card agent-${esc(card.owner)}">
           <a href="${esc(card.href)}"><strong>${esc(card.title)}</strong></a>
-          <span class="cxp-agent-name">${agentDot(card.owner)}${esc(agentLabel(card.owner))}</span>
+          <a class="cxp-agent-name" href="${officeHref(card.owner)}">${agentDot(card.owner)}${esc(agentLabel(card.owner))}</a>
           <small><code>${esc(card.branch || 'no branch')}</code> @ <code>${esc((card.revision || '—').slice(0, 10))}</code></small>
           <small>${card.latestCheckpoint ? `Checkpoint ${esc(ago(card.latestCheckpoint))}` : 'No checkpoint yet'}</small>
+          ${card.awaitingAcknowledgement ? ackBadge : ''}
           ${card.handoffReady ? '<span class="cxp-kind tone-handoff">Ready to hand off</span>' : ''}
         </li>`).join('')}</ul>` : '<p class="cxp-empty">None</p>'}</section>`;
     }).join('')}</div></div>`;
@@ -476,6 +512,34 @@ function projectGraph() {
       <p>A GitKraken-style graph of this project’s branches, candidates and the agents working on them. It arrives in Phase 3.</p></section></div>`;
 }
 
+const BUILD_STATE = {
+  clean: ['Clean', 'up'], dirty: ['Uncommitted changes', 'warn'], stale: ['Stale: restart needed', 'down'],
+  unknown: ['Unknown', 'none']
+};
+
+/** One line for the footer: the exact git HEAD being served and whether it still matches. */
+export function buildLine() {
+  const build = buildInfo();
+  if (!build) return '';
+  const [label] = BUILD_STATE[build.state] || [build.state];
+  return `Build <code>${esc(build.short)}</code> · ${esc(build.branch || '?')} · <span class="cxp-build-${esc(build.state)}">${esc(label)}</span>`;
+}
+
+function buildPanel() {
+  const build = buildInfo();
+  if (!build) return '';
+  const [label, tone] = BUILD_STATE[build.state] || [build.state, 'none'];
+  return `<section class="cxp-panel" aria-labelledby="build-title"><div class="cxp-panel-head"><h2 id="build-title">Hub build</h2>
+      <span class="dim">The exact revision this Create XP Hub service is serving.</span></div>
+    <dl class="cxp-manifest">
+      <dt>State</dt><dd><span class="cxp-health ${tone}"><span aria-hidden="true"></span>${esc(label)}</span> ${esc(build.message)}</dd>
+      <dt>Commit</dt><dd><code>${esc(build.commit || 'unknown')}</code></dd>
+      <dt>Branch</dt><dd><code>${esc(build.branch || 'unknown')}</code></dd>
+      <dt>Started</dt><dd>${esc(stamp(build.startedAt))}${build.dirtyAtStart ? ' · with uncommitted changes' : ''}</dd>
+      ${build.state === 'stale' ? `<dt>Checkout now</dt><dd><code>${esc(build.current.commit || '?')}</code>${build.current.dirty ? ' · uncommitted changes' : ''}</dd>` : ''}
+    </dl></section>`;
+}
+
 function projectSettings() {
   const project = hub.getProject();
   const manifest = project.manifest;
@@ -493,6 +557,7 @@ function projectSettings() {
     ['Workspace', project.workspaceLink?.path ? `<code>${esc(project.workspaceLink.path)}</code>` : 'None']
   ];
   return `<div class="cxp-page">${projectHeader('project-settings')}
+    ${buildPanel()}
     <section class="cxp-panel"><div class="cxp-panel-head"><h2>Connector manifest</h2><span class="dim">Read-only. Edit <code>local/hub-projects/${esc(project.id)}.json</code> and restart the Hub.</span></div>
       <dl class="cxp-manifest">${rows.map(([key, value]) => `<dt>${key}</dt><dd>${value}</dd>`).join('')}</dl>
       <h3>Work rules</h3>${(manifest?.workRules || []).length ? `<ul class="cxp-rules">${manifest.workRules.map((rule) => `<li>${esc(rule)}</li>`).join('')}</ul>` : '<p class="dim">None recorded.</p>'}
@@ -500,7 +565,87 @@ function projectSettings() {
     </section></div>`;
 }
 
+/* ------------------------------------------------------------------ Agent office (#agents/<agent>) */
+function officeAssignment(item) {
+  return `<li class="cxp-card agent-${esc(office.agent)}">
+    <a href="${esc(item.href)}"><strong>${esc(item.title)}</strong></a>
+    <span class="cxp-need-top">${projectTag(item.project, item.projectName)}<span class="dim">${esc(hub.taskLabel(item.status))}${item.role === 'owner' ? '' : ' · previous owner'}</span></span>
+    <small><code>${esc(item.branch || 'no branch')}</code> @ <code>${esc((item.revision || '—').slice(0, 10))}</code></small>
+    <small>${item.dispatchedAt ? `Dispatched ${esc(ago(item.dispatchedAt))}` : 'Seeded assignment'}${item.acknowledgedAt ? ` · acknowledged ${esc(ago(item.acknowledgedAt))}` : ''}${item.latestCheckpoint ? ` · checkpoint ${esc(ago(item.latestCheckpoint))}` : ''}</small>
+    ${item.awaitingAcknowledgement ? ackBadge : ''}${item.handoffReady ? '<span class="cxp-kind tone-handoff">Ready to hand off</span>' : ''}
+  </li>`;
+}
+
+function officeDirective(item) {
+  return `<li class="cxp-card agent-${esc(office.agent)}">
+    <a href="${esc(item.href)}"><strong>${esc(item.title)}</strong></a>
+    <span class="cxp-need-top">${projectTag(item.project, item.projectName)}<span class="dim">Directive #${item.id}, revision ${item.revision} · ${esc(hub.taskLabel(item.status))}</span></span>
+    <small>${item.acknowledgedAt ? `Delivered: acknowledged ${esc(stamp(item.acknowledgedAt))}`
+      : item.dispatchedAt ? `Sent ${esc(stamp(item.dispatchedAt))} · not yet acknowledged` : 'Not dispatched yet'}</small>
+  </li>`;
+}
+
+function officeCheckpoint(item) {
+  return `<li class="cxp-event cat-checkpoint">
+    <time datetime="${esc(item.recorded_at)}">${esc(ago(item.recorded_at))}</time>
+    <span class="cxp-event-dots">${agentDot(item.owner)}</span>
+    <div class="cxp-event-body"><div class="cxp-event-top">${projectTag(item.project, item.projectName)}<code>${esc(item.branch)} @ ${esc(item.revision.slice(0, 10))}</code></div>
+      <a href="${esc(item.href)}"><strong>${esc(item.title)}</strong></a>
+      <small>Done: ${esc(item.completed)}</small><small>Next: ${esc(item.next_action)}</small></div></li>`;
+}
+
+function crewSwitcher(active) {
+  return `<nav class="cxp-crew-switch" aria-label="Agent offices">${CREW_ORDER.map((id) =>
+    `<a class="agent-${id}" href="${officeHref(id)}"${id === active ? ' aria-current="page"' : ''}>${agentDot(id)}${esc(agentLabel(id))}</a>`).join('')}</nav>`;
+}
+
+function agentOffice() {
+  if (!agentId) return agentsPage();
+  if (officeError) {
+    return `<div class="cxp-page">${crewSwitcher(null)}<div class="banner" role="alert">${esc(officeError === 'Agent not found'
+      ? `There is no agent called “${agentId}”. Choose one of the crew above.` : officeError)}</div></div>`;
+  }
+  if (!office || office.agent !== agentId) return `<div class="cxp-page">${crewSwitcher(agentId)}<p role="status">Opening ${esc(agentLabel(agentId))}’s office…</p></div>`;
+  const availability = office.connected ? office.availability : 'not connected';
+  const awaiting = office.assignments.filter((item) => item.awaitingAcknowledgement).length;
+  const projectOffice = hub.offices.some(([id]) => id === office.agent);
+  return `<div class="cxp-page">
+    ${crewSwitcher(office.agent)}
+    <header class="cxp-office-head agent-${esc(office.agent)}">
+      <span class="cxp-avatar big" aria-hidden="true">${esc(office.name.slice(0, 1))}</span>
+      <div><div class="cxp-eyebrow">Agent office</div><h1>${esc(office.name)}</h1>
+        <p class="dim">${esc(CREW_ROLES[office.agent] || '')}</p>
+        <p class="cxp-avail avail-${esc(availability.replace(' ', '-'))}"><span aria-hidden="true"></span>${esc(availability)}
+          ${office.availabilityStale ? '<em>stale</em>' : ''}${office.availabilityObserved ? ` <small class="dim">as of ${esc(stamp(office.availabilityObserved))}</small>` : ''}</p></div>
+    </header>
+    ${!office.connected ? '<p class="cxp-empty">Hydrogen has no Hub records yet. It joins the records in a later phase, so this office stays empty until then.</p>' : ''}
+    <dl class="cxp-stats wide">
+      <div><dt>Assignments</dt><dd>${office.assignments.length}</dd></div>
+      <div class="${awaiting ? 'hot' : ''}"><dt>Awaiting acknowledgement</dt><dd>${awaiting}</dd></div>
+      <div><dt>Checkpoints</dt><dd>${office.checkpoints.length}</dd></div>
+      <div><dt>Directives</dt><dd>${office.directives.length}</dd></div>
+    </dl>
+    <div class="cxp-grid-home">
+      <section class="cxp-panel" aria-labelledby="office-assignments"><div class="cxp-panel-head"><h2 id="office-assignments">Assignments</h2><span class="dim">Across all projects</span></div>
+        ${office.assignments.length ? `<ul class="cxp-office-cards">${office.assignments.map(officeAssignment).join('')}</ul>` : '<p class="cxp-empty">No assignments.</p>'}</section>
+      <section class="cxp-panel" aria-labelledby="office-directives"><div class="cxp-panel-head"><h2 id="office-directives">Directives addressed here</h2></div>
+        ${office.directives.length ? `<ul class="cxp-office-cards">${office.directives.map(officeDirective).join('')}</ul>` : '<p class="cxp-empty">No directives.</p>'}</section>
+    </div>
+    <section class="cxp-panel" aria-labelledby="office-checkpoints"><div class="cxp-panel-head"><h2 id="office-checkpoints">Checkpoints</h2><span class="dim">Newest first</span></div>
+      ${office.checkpoints.length ? `<ol class="cxp-events">${office.checkpoints.map(officeCheckpoint).join('')}</ol>` : '<p class="cxp-empty">No checkpoints yet.</p>'}</section>
+    <section class="cxp-panel" aria-labelledby="office-availability"><div class="cxp-panel-head"><h2 id="office-availability">Availability</h2><span class="dim">Recorded observations, newest first</span></div>
+      ${office.availabilityHistory.length ? `<ul class="cxp-avail-list">${office.availabilityHistory.map((row) => `<li>
+        <span class="cxp-avail avail-${esc(row.availability)}"><span aria-hidden="true"></span>${esc(row.availability)}${row.stale ? ' <em>stale</em>' : ''}</span>
+        ${projectTag(row.project, row.projectName)}<small>${esc(row.assignment)} · ${esc(row.source)} · ${esc(stamp(row.observed_at))}</small></li>`).join('')}</ul>`
+        : '<p class="cxp-empty">No availability recorded.</p>'}</section>
+    <section class="cxp-panel cxp-activity" aria-labelledby="office-history"><div class="cxp-panel-head"><h2 id="office-history">History</h2>
+      ${projectOffice ? `<a class="cxp-more" href="#office-${esc(office.agent)}">${esc(hub.getWorkspace()?.name || 'Project')} correspondence →</a>` : ''}</div>
+      ${activityStream(office.history, 'Nothing recorded for this agent yet.')}</section>
+  </div>`;
+}
+
 export const views = {
+  'cxp-agent': guard(agentOffice),
   'hub-home': guard(studioCommand),
   'cxp-projects': guard(projectsPage),
   'cxp-agents': guard(agentsPage),

@@ -1,0 +1,389 @@
+"""Phase 1 stabilization: exact build reporting, the agent acknowledgement step, safe retries
+(idempotent writes), agent offices and their routing, and graceful restarts."""
+import http.client
+import json
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+from threading import Thread
+from types import SimpleNamespace
+import unittest
+
+from server import ROOT, build_identity, build_report, load_configs, make_server
+from store import Conflict, Store
+from test_platform_phase1 import PlatformBase
+
+
+def git(folder, *args):
+    subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True,
+                   env={"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+                        "PATH": __import__("os").environ["PATH"],
+                        "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")})
+
+
+class BuildReporting(unittest.TestCase):
+    """/api/health names the exact HEAD being served and flags a checkout that changed after start."""
+
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.repo = Path(temporary.name)
+        git(self.repo, "init", "-q", "-b", "main")
+        (self.repo / "a.js").write_text("one\n", encoding="utf-8")
+        git(self.repo, "add", "a.js")
+        git(self.repo, "commit", "-q", "-m", "first")
+
+    def server(self):
+        root = str(self.repo)
+        return SimpleNamespace(root=root, build_identity=build_identity(root), started_at="2026-12-09T00:00:00+00:00")
+
+    def report(self, server):
+        server._build_now = None  # no cache between steps of a test
+        return build_report(server)
+
+    def test_clean_checkout_reports_its_exact_commit(self):
+        head = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], capture_output=True,
+                              text=True, check=True).stdout.strip()
+        report = self.report(self.server())
+        self.assertEqual((report["commit"], report["short"], report["branch"]), (head, head[:7], "main"))
+        self.assertEqual(report["state"], "clean")
+        self.assertFalse(report["dirtyAtStart"])
+
+    def test_files_changed_after_start_are_stale(self):
+        server = self.server()
+        (self.repo / "a.js").write_text("two\n", encoding="utf-8")
+        report = self.report(server)
+        self.assertEqual(report["state"], "stale")
+        self.assertTrue(report["current"]["dirty"])
+
+    def test_new_commit_after_start_is_stale_and_names_the_new_head(self):
+        server = self.server()
+        (self.repo / "a.js").write_text("two\n", encoding="utf-8")
+        git(self.repo, "commit", "-q", "-am", "second")
+        report = self.report(server)
+        self.assertEqual(report["state"], "stale")
+        self.assertNotEqual(report["current"]["commit"], report["commit"])
+        self.assertIn(report["current"]["commit"][:7], report["message"])
+
+    def test_started_with_uncommitted_changes_is_dirty_until_it_changes_again(self):
+        (self.repo / "a.js").write_text("two\n", encoding="utf-8")
+        server = self.server()
+        self.assertEqual(self.report(server)["state"], "dirty")
+        (self.repo / "a.js").write_text("three\n", encoding="utf-8")
+        self.assertEqual(self.report(server)["state"], "stale")
+
+    def test_untracked_files_do_not_make_the_build_dirty(self):
+        (self.repo / "notes.md").write_text("not ours\n", encoding="utf-8")
+        self.assertEqual(self.report(self.server())["state"], "clean")
+
+    def test_health_reports_build_info_for_the_hub_only(self):
+        with TemporaryDirectory() as folder:
+            for profile, configs in (("createxp-hub", load_configs("createxp-hub")),
+                                     ("mycohub", load_configs("mycohub"))):
+                store = Store(Path(folder) / f"{profile}.sqlite3", configs,
+                              assignments_on_dispatch=profile == "createxp-hub")
+                server = make_server(0, store, profile)
+                Thread(target=server.serve_forever, daemon=True).start()
+                try:
+                    client = http.client.HTTPConnection(server.host, timeout=5)
+                    client.request("GET", "/api/health")
+                    health = json.loads(client.getresponse().read())
+                    client.close()
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                if profile == "mycohub":
+                    self.assertEqual(set(health), {"service", "profile", "root", "build", "database"})
+                else:
+                    info = health["buildInfo"]
+                    self.assertEqual(info["commit"], health["build"])
+                    self.assertIn(info["state"], ("clean", "dirty", "stale"))
+                    self.assertTrue(info["startedAt"])
+
+
+class Acknowledgement(PlatformBase):
+    """A dispatch says the packet was sent; delivery is shown only after the recipient acknowledges."""
+
+    def setup_dispatch(self, agent="copilot"):
+        directive = self.directive("mycohub", agent)
+        self.store.approve_directive("mycohub", directive, {"revision": 1})
+        self.store.record_manual_dispatch("mycohub", directive, {"revision": 1, "method": "Pasted"})
+        return directive
+
+    def status(self, directive):
+        workflow = next(w for w in self.store.workspace("mycohub")["directiveWorkflows"] if w["id"] == directive)
+        return workflow["status"]
+
+    def test_acknowledgement_needs_a_dispatch_and_the_recipient(self):
+        directive = self.directive("mycohub", "copilot")
+        self.store.approve_directive("mycohub", directive, {"revision": 1})
+        with self.assertRaisesRegex(Conflict, "Record the dispatch"):
+            self.store.acknowledge_directive("mycohub", directive, {"revision": 1, "agent": "copilot"})
+        self.store.record_manual_dispatch("mycohub", directive, {"revision": 1, "method": "Pasted"})
+        self.assertEqual(self.status(directive), "manually-dispatched")
+        with self.assertRaisesRegex(Conflict, "Only the recipient"):
+            self.store.acknowledge_directive("mycohub", directive, {"revision": 1, "agent": "codex"})
+        for bad in ({"revision": 0, "agent": "copilot"}, {"revision": 1, "agent": "nobody"},
+                    {"revision": 1, "agent": "copilot", "recordedBy": "codex"},
+                    {"revision": 1, "agent": "copilot", "note": "x" * 501}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.store.acknowledge_directive("mycohub", directive, bad)
+        with self.assertRaises(KeyError):
+            self.store.acknowledge_directive("mycohub", 9999, {"revision": 1, "agent": "copilot"})
+        self.assertEqual(self.status(directive), "manually-dispatched")
+
+    def test_acknowledgement_records_who_and_when_once(self):
+        directive = self.setup_dispatch()
+        first = self.store.acknowledge_directive("mycohub", directive, {
+            "revision": 1, "agent": "copilot", "note": "Replied: received"})
+        self.assertTrue(first["created"])
+        self.assertEqual((first["actor"], first["kind"]), ("copilot", "acknowledged"))
+        self.assertTrue(first["recorded"])
+        self.assertIn("Entered by the director", first["detail"])
+        self.assertIn("Replied: received", first["detail"])
+        again = self.store.acknowledge_directive("mycohub", directive, {"revision": 1, "agent": "copilot"})
+        self.assertEqual((again["id"], again["created"]), (first["id"], False))
+        self.assertEqual(self.status(directive), "acknowledged")
+        events = [e for e in self.store.workspace("mycohub")["directiveWorkflows"][0]["events"]
+                  if e["kind"] == "acknowledged"]
+        self.assertEqual(len(events), 1)
+
+    def test_agent_can_enter_its_own_acknowledgement(self):
+        directive = self.setup_dispatch()
+        event = self.store.acknowledge_directive("mycohub", directive, {
+            "revision": 1, "agent": "copilot", "recordedBy": "copilot"})
+        self.assertIn("Entered by GitHub Copilot", event["detail"])
+
+    def test_nothing_shows_delivered_before_the_acknowledgement(self):
+        directive = self.setup_dispatch()
+        crew = {m["agent"]: m for m in self.store.studio()["crew"]}
+        self.assertTrue(crew["copilot"]["currentAssignment"]["awaitingAcknowledgement"])
+        card = self.store.studio()["portfolio"][0]["board"]["active"][0]
+        self.assertTrue(card["awaitingAcknowledgement"])
+        office = self.store.agent_office("copilot")
+        self.assertTrue(office["assignments"][0]["awaitingAcknowledgement"])
+        self.assertIsNone(office["directives"][0]["acknowledgedAt"])
+        self.store.acknowledge_directive("mycohub", directive, {"revision": 1, "agent": "copilot"})
+        crew = {m["agent"]: m for m in self.store.studio()["crew"]}
+        self.assertFalse(crew["copilot"]["currentAssignment"]["awaitingAcknowledgement"])
+        office = self.store.agent_office("copilot")
+        self.assertFalse(office["assignments"][0]["awaitingAcknowledgement"])
+        self.assertTrue(office["directives"][0]["acknowledgedAt"])
+        titles = [e["title"] for e in self.store.activity(agent="copilot")]
+        self.assertTrue(any(t.startswith("Dispatch acknowledged") for t in titles))
+
+    def test_acknowledgement_does_not_enter_the_needs_you_queue(self):
+        self.setup_dispatch()
+        self.assertEqual(self.store.needs_you(), [])
+
+    def test_mycohub_profile_has_no_acknowledgement_route(self):
+        with TemporaryDirectory() as folder:
+            store = Store(Path(folder) / "m.sqlite3", load_configs("mycohub"))
+            with self.assertRaises(KeyError):
+                store.acknowledge_directive("undergrowth", 1, {"revision": 1, "agent": "claude"})
+            with store.transaction() as db:
+                tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master")}
+            self.assertNotIn("request_receipts", tables)
+            self.assertNotIn("directive_acknowledged_once", tables)
+
+
+class HttpBase(PlatformBase):
+    def client(self, profile="createxp-hub", store=None):
+        server = make_server(0, store or self.store, profile)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        connection = http.client.HTTPConnection(server.host, timeout=5)
+        self.addCleanup(connection.close)
+
+        def call(method, path, body=None, key=None, token=None):
+            headers = {"Origin": f"http://{server.host}", "X-MycoHub-Session": token or server.token}
+            data = None
+            if body is not None:
+                data = json.dumps(body).encode()
+                headers["Content-Type"] = "application/json"
+            if key:
+                headers["Idempotency-Key"] = key
+            connection.request(method, path, body=data, headers=headers)
+            response = connection.getresponse()
+            return response.status, json.loads(response.read() or b"null")
+        return server, call
+
+
+class SafeRetries(HttpBase):
+    """A retried write (same Idempotency-Key) returns the first result instead of recording twice."""
+    ROUTE = "/api/workspaces/mycohub/correspondence"
+    BODY = {"kind": "directive", "agent": "codex", "title": "TEST retry", "scope": "s", "body": "b"}
+
+    def directives(self, store=None):
+        return [e for e in (store or self.store).workspace("mycohub")["correspondence"] if e["kind"] == "directive"]
+
+    def test_filing_twice_with_one_key_records_once(self):
+        _, call = self.client()
+        first = call("POST", self.ROUTE, self.BODY, key="phone-save-0001")
+        second = call("POST", self.ROUTE, self.BODY, key="phone-save-0001")
+        self.assertEqual((first[0], second[0]), (201, 201))
+        self.assertEqual(first[1]["result"], second[1]["result"])
+        self.assertTrue(second[1]["replayed"])
+        self.assertNotIn("replayed", first[1])
+        self.assertEqual(len(self.directives()), 1)
+        self.assertEqual(call("POST", self.ROUTE, self.BODY, key="phone-save-0002")[0], 201)
+        self.assertEqual(len(self.directives()), 2)
+
+    def test_approve_dispatch_and_acknowledge_are_idempotent(self):
+        _, call = self.client()
+        directive = call("POST", self.ROUTE, self.BODY, key="k-file-00001")[1]["result"]
+        base = f"/api/workspaces/mycohub/directives/{directive}"
+        for _ in range(2):
+            self.assertEqual(call("POST", f"{base}/approve", {"revision": 1}, key="k-approve-001")[0], 201)
+        for key in ("k-dispatch-01", "k-dispatch-01", "k-dispatch-02"):
+            status, reply = call("POST", f"{base}/dispatch", {"revision": 1, "method": "Pasted"}, key=key)
+            self.assertEqual(status, 201)
+        for key in ("k-ack-000001", "k-ack-000002"):
+            status, reply = call("POST", f"{base}/acknowledge", {"revision": 1, "agent": "codex"}, key=key)
+            self.assertEqual(status, 201)
+        kinds = [e["kind"] for e in self.store.workspace("mycohub")["directiveWorkflows"][0]["events"]]
+        self.assertEqual(kinds, ["approved", "manual-dispatch", "acknowledged"])
+        self.assertEqual(len(self.store.assignments()), 1)
+
+    def test_errors_are_not_stored_so_a_corrected_retry_succeeds(self):
+        _, call = self.client()
+        status, _ = call("POST", self.ROUTE, dict(self.BODY, title=""), key="k-fix-000001")
+        self.assertEqual(status, 400)
+        self.assertEqual(call("POST", self.ROUTE, self.BODY, key="k-fix-000001")[0], 201)
+        self.assertEqual(len(self.directives()), 1)
+
+    def test_a_key_cannot_be_reused_for_another_action_or_be_malformed(self):
+        _, call = self.client()
+        self.assertEqual(call("POST", self.ROUTE, self.BODY, key="k-reuse-0001")[0], 201)
+        self.assertEqual(call("POST", "/api/workspaces/mycoquest-undergrowth/correspondence", self.BODY,
+                              key="k-reuse-0001")[0], 409)
+        self.assertEqual(call("POST", self.ROUTE, self.BODY, key="bad key!")[0], 400)
+        self.assertEqual(call("POST", self.ROUTE, self.BODY, key="short")[0], 400)
+
+    def test_writes_without_a_key_and_session_rules_are_unchanged(self):
+        _, call = self.client()
+        self.assertEqual(call("POST", self.ROUTE, self.BODY)[0], 201)
+        self.assertEqual(call("POST", self.ROUTE, self.BODY)[0], 201)
+        self.assertEqual(len(self.directives()), 2)
+        # A stale token (e.g. from before a restart) is refused; the client then fetches a new one.
+        self.assertEqual(call("POST", self.ROUTE, self.BODY, key="k-stale-0001", token="old-token")[0], 403)
+        self.assertEqual(len(self.directives()), 2)
+
+    def test_mycohub_profile_ignores_keys_and_has_no_acknowledge_route(self):
+        with TemporaryDirectory() as folder:
+            store = Store(Path(folder) / "m.sqlite3", load_configs("mycohub"))
+            _, call = self.client("mycohub", store)
+            route = "/api/workspaces/undergrowth/correspondence"
+            body = dict(self.BODY, agent="claude")
+            self.assertEqual(call("POST", route, body, key="k-myco-00001")[0], 201)
+            self.assertEqual(call("POST", route, body, key="k-myco-00001")[0], 201)
+            self.assertEqual(sum(1 for e in store.workspace("undergrowth")["correspondence"]
+                                 if e["kind"] == "directive" and e["title"] == "TEST retry"), 2)
+            self.assertEqual(call("POST", "/api/workspaces/undergrowth/directives/1/acknowledge",
+                                  {"revision": 1, "agent": "claude"})[0], 404)
+
+
+class AgentOffices(HttpBase):
+    """Each agent has an office at #agents/<agent>, backed by GET /api/agents/<agent>."""
+
+    def test_office_gathers_assignments_checkpoints_availability_directives_and_history(self):
+        task_id = self.dispatched("mycohub", "copilot")
+        self.checkpoint(task_id, limit=True)
+        office = self.store.agent_office("copilot")
+        self.assertEqual((office["agent"], office["name"], office["connected"]), ("copilot", "Copilot", True))
+        self.assertEqual([a["id"] for a in office["assignments"]], [task_id])
+        self.assertEqual(office["assignments"][0]["href"], f"?project=mycohub&work={task_id}#hub-tasks")
+        self.assertEqual(len(office["checkpoints"]), 1)
+        self.assertEqual(office["availability"], "unavailable")
+        self.assertTrue(office["availabilityHistory"])
+        self.assertEqual(office["directives"][0]["status"], "manually-dispatched")
+        self.assertTrue(office["history"])
+        self.assertTrue(all("copilot" in entry["agents"] for entry in office["history"]))
+        empty = self.store.agent_office("gemini")
+        self.assertEqual((empty["assignments"], empty["checkpoints"], empty["availability"]), ([], [], "unknown"))
+
+    def test_hydrogen_has_an_office_but_no_records(self):
+        office = self.store.agent_office("hydrogen")
+        self.assertFalse(office["connected"])
+        self.assertEqual((office["assignments"], office["history"]), ([], []))
+        with self.assertRaises(KeyError):
+            self.store.agent_office("nobody")
+
+    def test_previous_owner_keeps_the_assignment_in_its_office(self):
+        task_id = self.dispatched("mycohub", "copilot")
+        self.checkpoint(task_id, limit=True)
+        self.store.hand_off_to_backup("mycohub", task_id, {"reason": "Copilot limit"})
+        roles = {a["id"]: a["role"] for a in self.store.agent_office("copilot")["assignments"]}
+        self.assertEqual(roles, {task_id: "previous owner"})
+        self.assertEqual(self.store.agent_office("claude")["assignments"][0]["role"], "owner")
+
+    def test_http_route_is_read_only_and_hub_only(self):
+        self.dispatched()
+        _, call = self.client()
+        status, office = call("GET", "/api/agents/copilot")
+        self.assertEqual(status, 200)
+        self.assertEqual(office["agent"], "copilot")
+        self.assertEqual(call("GET", "/api/agents/hydrogen")[0], 200)
+        self.assertEqual(call("GET", "/api/agents/nobody")[0], 404)
+        self.assertEqual(call("GET", "/api/agents/Bad%20Id")[0], 404)
+        with TemporaryDirectory() as folder:
+            store = Store(Path(folder) / "m.sqlite3", load_configs("mycohub"))
+            _, mycohub = self.client("mycohub", store)
+            self.assertEqual(mycohub("GET", "/api/agents/copilot")[0], 404)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to test the browser route parser")
+    def test_office_addresses_route_to_the_agent(self):
+        module = (ROOT / "js" / "core" / "routes.js").as_uri()
+        script = (f"import {{ agentRoute, officeHref }} from '{module}';"
+                  "const cases = ['#agents/claude', 'agents/codex', '#agents/hydrogen', '#agents/', '#agents/a/b',"
+                  " '#agents/Claude', '#cxp-agents', '', null, '#agents/' + 'x'.repeat(41)];"
+                  "console.log(JSON.stringify({ routes: cases.map(agentRoute), href: officeHref('gemini') }));")
+        out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True,
+                             text=True, timeout=20, check=True).stdout
+        result = json.loads(out)
+        self.assertEqual(result["routes"], ["claude", "codex", "hydrogen", None, None, None, None, None, None, None])
+        self.assertEqual(result["href"], "#agents/gemini")
+
+    def test_core_nodes_and_crew_cards_link_to_offices(self):
+        source = (ROOT / "js" / "views" / "platform.js").read_text(encoding="utf-8")
+        self.assertIn('class="xp-node agent-${esc(member.agent)} is-${state}" href="${officeHref(member.agent)}"', source)
+        self.assertIn('href="${officeHref(member.agent)}">${esc(member.name)}', source)
+        self.assertIn("'cxp-agent': guard(agentOffice)", source)
+        app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("platform.agentRoute(hash)", app)
+
+
+class GracefulRestart(HttpBase):
+    """The Hub serves a restart-tolerant shell: a boot guard and a navigation-only service worker."""
+
+    def get(self, profile, path, store=None):
+        server = make_server(0, store or self.store, profile)
+        Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        client = http.client.HTTPConnection(server.host, timeout=5)
+        self.addCleanup(client.close)
+        client.request("GET", path)
+        response = client.getresponse()
+        return response.status, response.getheader("Content-Type"), response.read()
+
+    def test_hub_page_loads_the_boot_guard_and_serves_the_worker(self):
+        self.assertIn(b'<script src="/js/boot-guard.js"></script>', self.get("createxp-hub", "/")[2])
+        status, kind, body = self.get("createxp-hub", "/sw.js")
+        self.assertEqual(status, 200)
+        self.assertTrue(kind.startswith("text/javascript"))
+        self.assertIn(b"mode !== 'navigate'", body)
+        self.assertNotIn(b"caches.", body)  # it never caches app files, so it cannot serve stale code
+
+    def test_mycohub_profile_has_neither(self):
+        with TemporaryDirectory() as folder:
+            store = Store(Path(folder) / "m.sqlite3", load_configs("mycohub"))
+            self.assertNotIn(b"boot-guard", self.get("mycohub", "/", store)[2])
+            self.assertEqual(self.get("mycohub", "/sw.js", store)[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
