@@ -50,8 +50,17 @@ if ($listener) {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmssfff'
     $stdout = Join-Path $logDirectory "server-$stamp.log"
     $stderr = Join-Path $logDirectory "server-error-$stamp.log"
+    # Optional per-machine settings, kept beside the database (not in Git): launch.json may name the
+    # one private Tailscale address the Hub also answers, e.g. {"allowRemoteHost": "name.ts.net:8445"}.
+    # Delete the file (or the key) to make the Hub local-only again.
+    $arguments = @('-B', 'local\server.py', '--profile', 'createxp-hub', '--port', [string]$Port)
+    $launchConfig = Join-Path $logDirectory 'launch.json'
+    if (Test-Path $launchConfig) {
+        $settings = Get-Content -Raw -Path $launchConfig | ConvertFrom-Json
+        if ($settings.allowRemoteHost) { $arguments += @('--allow-remote-host', [string]$settings.allowRemoteHost) }
+    }
     $process = Start-Process -FilePath $python.Source `
-        -ArgumentList @('-B', 'local\server.py', '--profile', 'createxp-hub', '--port', [string]$Port) `
+        -ArgumentList $arguments `
         -WorkingDirectory $root -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     $health = $null
