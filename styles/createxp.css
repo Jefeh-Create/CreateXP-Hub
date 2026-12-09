@@ -1040,3 +1040,8 @@ html.createxp-hub {
 }
 .cxp-avail-form { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 .cxp-avail-form label, .cxp-avail-form select, .cxp-avail-form input, .cxp-role select { min-width: 0; width: 100%; box-sizing: border-box; }
+
+/* ---- v11: brand image fallback (shown only if the mark cannot load) */
+.createxp-hub .brand-mark .xp-mark-fallback { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 70px; height: 44px;
+  font: 800 18px/1 var(--font-display, system-ui); letter-spacing: .04em;
+  background: linear-gradient(90deg, #2ee6f0, #a35cff 50%, #ff7a3d); -webkit-background-clip: text; background-clip: text; color: transparent; }

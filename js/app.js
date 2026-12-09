@@ -34,6 +34,7 @@ if (HUB) {
     // back-glow, the CREATeXP wordmark beside it, the rounded-square app icon as the favicon, and
     // a global "needs you" badge. The mark links to the Operations Dashboard.
     brand.querySelector('.brand-mark').innerHTML = `<span class="xp-backglow" aria-hidden="true"></span>${logo.topbarMark('xpt', { width: 66, height: 38 }, { holo: true })}`;
+    logo.guardImage(brand.querySelector('.xp-mark-img'));
     document.querySelector('link[rel="icon"]').href = logo.appIconDataUri();
     document.head.insertAdjacentHTML('beforeend', `<link rel="apple-touch-icon" href="${logo.ASSETS.touchIcon}">`);
     document.head.insertAdjacentHTML('beforeend', '<meta name="theme-color" content="#070b18">');

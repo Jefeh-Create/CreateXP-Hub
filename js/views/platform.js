@@ -343,6 +343,9 @@ const FEED_FILTERS = ops.FEED_FILTERS;
 let feedFilter = 'all';
 const { kpis, boardTotals } = ops;
 
+// Short labels for the build tile; the Settings page carries the full explanation.
+const BUILD_KPI = { clean: 'exact build', stale: 'restart to update', dirty: 'uncommitted', unknown: 'unknown' };
+
 function kpiStrip(k) {
   const tile = (label, value, href, { hot = false, small = '', tone = '' } = {}) => `<a class="cxp-kpi${hot ? ' hot' : ''}${tone ? ` tone-${tone}` : ''}" href="${esc(href)}">
       <span class="cxp-kpi-label">${esc(label)}</span><span class="cxp-kpi-value">${value}${small ? `<small>${small}</small>` : ''}</span></a>`;
@@ -353,7 +356,7 @@ function kpiStrip(k) {
     ${tile('Crew working', k.crewWorking, '#cxp-agents', { small: ` / ${k.crewConnected} connected` })}
     ${tile('Open directives', k.openDirectives, '#cxp-inbox')}
     ${tile('Experiences online', k.online, '#cxp-projects', { small: ` / ${k.experiences}` })}
-    ${tile('Hub build', build, '#project-settings', { small: k.build ? ` ${esc(k.build.state)}` : '', tone: k.build?.state === 'clean' ? 'ok' : 'warn' })}
+    ${tile('Hub build', build, '#project-settings', { small: k.build ? ` ${esc(BUILD_KPI[k.build.state] || k.build.state)}` : '', tone: k.build?.state === 'clean' ? 'ok' : 'warn' })}
   </nav>`;
 }
 

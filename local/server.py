@@ -49,6 +49,8 @@ ASSET = re.compile(r"/(?:js|styles|data)/[a-zA-Z0-9_/-]+\.(?:js|css|json)")
 # Create XP brand artwork (the CXP mark, wordmark and app tile). Served by the Hub profile only.
 BRAND_ASSET = re.compile(r"/assets/brand/[a-z0-9-]+\.(?:png|webp)")
 IMAGE_TYPES = {".png": "image/png", ".webp": "image/webp"}
+# The Hub's installable-app manifest (Create XP Hub only). Its service worker is /sw.js (js/sw.js).
+APP_FILES = {"/manifest.webmanifest": "application/manifest+json"}
 LOCAL_SERVICE = re.compile(r"http://127\.0\.0\.1:\d{2,5}/")
 PROFILES = {
     # The original MycoHub service keeps its name, port, data store and workspace seeds.
@@ -194,8 +196,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/":
             path = "/index.html"
-        brand = self.server.profile_name == "createxp-hub" and BRAND_ASSET.fullmatch(path)
-        if path != "/index.html" and not ASSET.fullmatch(path) and not brand:
+        hub = self.server.profile_name == "createxp-hub"
+        brand = hub and BRAND_ASSET.fullmatch(path)
+        app_file = hub and path in APP_FILES
+        if path != "/index.html" and not ASSET.fullmatch(path) and not brand and not app_file:
             return self.json(404, {"error": "Page not found"})
         file = ROOT / path.lstrip("/")
         if file.resolve() != file or not file.is_file():
@@ -207,9 +211,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.profile_name == "createxp-hub":
                 marker += b'<meta name="createxp-hub" content="1">\n'
                 styles += (b'\n<link rel="stylesheet" href="/styles/createxp.css">'
-                           b'\n<script src="/js/boot-guard.js"></script>')
+                           b'\n<script src="/js/boot-guard.js"></script>'
+                           b'\n<link rel="manifest" href="/manifest.webmanifest">')
             body = body.replace(b"</head>", marker + styles + b"</head>", 1)
-        self.respond(200, body, IMAGE_TYPES.get(file.suffix) if brand else (guess_type(file.name)[0] or "application/octet-stream"))
+        kind = (IMAGE_TYPES.get(file.suffix) if brand else APP_FILES[path] if app_file
+                else guess_type(file.name)[0] or "application/octet-stream")
+        self.respond(200, body, kind)
 
     def do_POST(self):
         if (not self.host_ok() or not self.origin_ok()

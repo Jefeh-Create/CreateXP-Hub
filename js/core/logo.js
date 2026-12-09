@@ -123,6 +123,27 @@ export function topbarMark(_prefix = 'xpt', size = { width: 52, height: 30 }) {
   return `<img class="xp-mark-img" src="${markSmall.src}" width="${size.width}" height="${Math.round(size.width * markSmall.height / markSmall.width)}" alt="" aria-hidden="true" decoding="async">`;
 }
 
+/**
+ * Keeps a brand <img> from showing a broken-image icon: if it fails to load (a dropped request
+ * on a phone link, an old cached copy), retry once, then try the PNG, then show a "CXP" text
+ * badge instead. Called by the page; the module itself stays DOM-free.
+ */
+export function guardImage(img) {
+  if (!img) return;
+  const entry = Object.values(ASSETS).find((asset) => asset && asset.src && img.getAttribute('src') === asset.src);
+  const steps = [`${img.getAttribute('src')}?retry=1`, entry?.png].filter(Boolean);
+  img.addEventListener('error', () => {
+    const next = steps.shift();
+    if (next) { img.src = next; return; }
+    const badge = img.ownerDocument.createElement('span');
+    badge.className = 'xp-mark-fallback';
+    badge.textContent = 'CXP';
+    badge.setAttribute('aria-hidden', 'true');
+    img.replaceWith(badge);
+  });
+  if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) img.dispatchEvent(new Event('error'));
+}
+
 /** The app tile (the artwork's glass tile). */
 export function appIcon() {
   const { tile } = ASSETS;
