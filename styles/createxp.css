@@ -318,7 +318,7 @@ html.createxp-hub {
 .xp-reticle { fill: none; stroke: rgba(159, 182, 255, .16); stroke-dasharray: 2 7; transform-origin: 182px 118px; animation: xpSpin 80s linear infinite; }
 .xp-reticle-in { stroke: rgba(46, 230, 240, .14); stroke-dasharray: 1 5; animation-direction: reverse; animation-duration: 120s; }
 .xp-reticle-tick, .xp-cross { stroke: rgba(159, 182, 255, .35); stroke-width: 1.2; fill: none; }
-.xp-sweep { fill: none; stroke: var(--cxp-accent); stroke-width: 1.6; stroke-linecap: round; opacity: .55; transform-origin: 182px 118px; animation: xpSpin 10s linear infinite; }
+.xp-sweep { fill: none; stroke: var(--cxp-accent); stroke-width: 1.6; stroke-linecap: round; opacity: .35; transform-origin: 182px 118px; animation: xpSpin 10s linear infinite; }
 
 /* ambient: glow pulse on the glass, a light sweep across it, a particle burst from the core */
 .xp-monogram .xp-bloom { animation: xpGlow 5.5s ease-in-out infinite; }
@@ -327,6 +327,7 @@ html.createxp-hub {
 .xp-spark:nth-child(3n) { fill: var(--cxp-accent); } .xp-spark:nth-child(3n+1) { fill: #b79cff; } .xp-spark:nth-child(4n) { fill: #ff9a73; }
 
 .xp-core-link { cursor: pointer; outline: none; }
+.xp-core a, .xp-core text { text-decoration: none !important; }
 .xp-core-hit { fill: transparent; }
 .xp-core-diamond { fill: #fff; stroke: var(--cxp-accent); stroke-width: 2; filter: drop-shadow(0 0 4px rgba(46, 230, 240, .9)); }
 .xp-core-badge { fill: var(--cxp-orange); stroke: #070b18; stroke-width: 3.5; filter: drop-shadow(0 0 6px rgba(255, 106, 61, .8)); }
@@ -372,13 +373,13 @@ html.createxp-hub {
 .xp-node:focus-visible .xp-node-label { fill: var(--agent); }
 
 /* icon breakdown caption: hover, keyboard focus or long-press */
-.xp-breakdown { position: absolute; left: 0; top: 4px; display: grid; gap: 3px; padding: 9px 12px; max-width: 220px;
+.xp-breakdown { position: absolute; left: 50%; bottom: 2%; margin-left: -110px; width: 220px; display: grid; gap: 3px; padding: 9px 12px; 
   background: rgba(7, 11, 24, .9); border: 1px solid var(--cxp-line-strong); border-radius: 10px; font-size: 11.5px; color: var(--cxp-muted);
   opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .25s, transform .25s; z-index: 2; }
 .xp-breakdown b { font: 700 10.5px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--cxp-text); }
 .xp-breakdown i { font-style: normal; font-weight: 800; color: var(--cxp-accent); margin-right: 6px; }
-.xp-core-wrap:hover .xp-breakdown, .xp-core-wrap:focus-within .xp-breakdown, .xp-core-wrap.show-breakdown .xp-breakdown { opacity: 1; transform: none; }
-@media (hover: none) { .xp-core-wrap:hover .xp-breakdown, .xp-core-wrap:focus-within .xp-breakdown { opacity: 0; } .xp-core-wrap.show-breakdown .xp-breakdown { opacity: 1; } }
+.xp-core-wrap:hover .xp-breakdown, .xp-core-wrap:has(.xp-core-link:focus-visible) .xp-breakdown, .xp-core-wrap.show-breakdown .xp-breakdown { opacity: 1; transform: none; }
+@media (hover: none) { .xp-core-wrap:hover .xp-breakdown, .xp-core-wrap:has(.xp-core-link:focus-visible) .xp-breakdown { opacity: 0; } .xp-core-wrap.show-breakdown .xp-breakdown { opacity: 1; } }
 
 @keyframes xpSpin { to { transform: rotate(360deg); } }
 @keyframes xpBreathe { 50% { transform: scale(1.06); } }
