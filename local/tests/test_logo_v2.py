@@ -108,6 +108,16 @@ class LogoRolesAndRouting(unittest.TestCase):
         for meaning in ["Creation", "Interactive connection", "Experience / performance"]:
             self.assertIn(meaning, variants["cap"])
 
+    def test_the_mark_is_holographic_without_tactile_texture(self):
+        """Director, 2026-12-09 06:20: no 3D textile on the logo; holographic and futuristic instead."""
+        markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark() + logo.appIcon() + logo.pillBadge()")
+        for tactile in ("weave", "gloss", "chrome", "vinyl", "xp-wire"):
+            self.assertNotIn(tactile, markup)
+        hero = render("logo.heroCore({ nodes: [], count: 1 })")
+        for holo in ('class="xp-holo"', 'class="xp-spec"', 'class="xp-scan"', 'class="xp-sheen-band"',
+                     'class="xp-trail"', 'class="xp-trail-pulse"', 'class="xp-spark"', 'class="xp-bloom"'):
+            self.assertIn(holo, hero)
+
     def test_gradient_ids_do_not_collide_between_variants_on_one_page(self):
         markup = render("logo.heroCore({ nodes: [], count: 1 }) + logo.topbarMark() + logo.pillBadge()")
         ids = re.findall(r'\bid="([^"]+)"', markup)
@@ -152,10 +162,11 @@ class Motion(unittest.TestCase):
     def test_every_ambient_animation_stops_for_reduced_motion(self):
         block = CSS[CSS.index("@media (prefers-reduced-motion: reduce)"):]
         block = block[:block.index("\n}\n")]
-        for cls in (".xp-aura", ".xp-reticle", ".xp-sweep", ".xp-bloom", ".xp-sheen-band", ".xp-spark", ".xp-shock",
+        for cls in (".xp-aura", ".xp-reticle", ".xp-sweep", ".xp-bloom", ".xp-sheen-band", ".xp-scan", ".xp-trail-pulse",
+                    ".xp-spark", ".xp-shock",
                     ".xp-node-halo", ".xp-node-orbit", ".xp-core-badge"):
             self.assertIn(cls, block)
-        self.assertIn(".xp-sheen { display: none; }", block)
+        self.assertIn(".xp-sheen, .xp-trail-pulse { display: none; }", block)
 
     def test_background_field_pauses_and_respects_reduced_motion(self):
         field = (ROOT / "js" / "core" / "field.js").read_text(encoding="utf-8")

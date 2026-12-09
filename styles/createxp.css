@@ -1,7 +1,7 @@
 /* =========================================================================
    Create XP Hub: "operations deck" identity, logo system v2.
    Loaded only by the createxp-hub profile (server.py injects it); MycoHub never sees it.
-   Deep navy blueprint, the neon glass accent system of the CXP mark (cyan → violet → orange,
+   Deep navy blueprint, the holographic neon glass accent system of the CXP mark (cyan → violet → orange,
    white highlight) and one colour per agent, drawn from the tactile letter set (coral, green,
    sky blue, yellow, teal) and tuned for the dark background.
    The base tokens are re-pointed so the existing record pages repaint in this identity.
@@ -300,17 +300,22 @@ html.createxp-hub {
 .xp-front { transform: translate(calc(var(--px) * 5px), calc(var(--py) * 5px)); }
 .xp-mid { transform: translate(calc(var(--px) * 11px), calc(var(--py) * 11px)); }
 
-/* glass ribbons: bloom, body, dark glass interior, woven check texture, vinyl gloss, glint */
-.xp-ribbon path, .xp-gap, .xp-wire, .xp-wire-shade { fill: none; }
+/* holographic glass ribbons: bloom, gradient body, translucent core (bright rims), holo film, specular line */
+.xp-ribbon path, .xp-gap, .xp-trail, .xp-trail-glow, .xp-trail-pulse { fill: none; }
 .xp-gap { stroke: var(--cxp-bg, #070b18); }
 .xp-core .xp-gap { stroke: #0b1226; }
-.xp-bloom { opacity: .16; }
-.xp-glass { stroke: rgba(5, 9, 24, .4); }
-.xp-gloss { opacity: .7; }
-.xp-glint { stroke: rgba(255, 255, 255, .5); stroke-dasharray: 30 14 6 22; }
-.xp-wire-shade { stroke: rgba(3, 6, 16, .7); stroke-width: 6.5; }
-.xp-wire { stroke-width: 3.2; stroke-linecap: round; }
-.xp-mark-compact .xp-gloss { opacity: .5; }
+.xp-bloom { opacity: .24; }
+.xp-body { opacity: .95; }
+.xp-glass { stroke: rgba(8, 12, 32, .26); }
+.xp-holo { opacity: .28; mix-blend-mode: screen; }
+.xp-spec { stroke: #fff; stroke-opacity: .75; stroke-dasharray: 26 10 4 18; }
+.xp-mark-compact .xp-spec { stroke-dasharray: none; stroke-opacity: .45; }
+.xp-scan { opacity: .9; animation: xpScan 3.2s linear infinite; }
+/* the light trail through the letters, with pulses of light running toward the agents */
+.xp-trail-glow { stroke-width: 9; opacity: .2; stroke-linecap: round; }
+.xp-trail { stroke-width: 2; opacity: .9; stroke-linecap: round; }
+.xp-trail-pulse { stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 10 250; opacity: .9;
+  filter: drop-shadow(0 0 3px #9ef6ff); animation: xpTrail 4.8s linear infinite; animation-delay: calc(var(--t) * -2.4s); }
 
 /* backdrop: aura, reticle, crosshair marks, a sweep around the reticle */
 .xp-aura { opacity: .75; transform-origin: 182px 118px; animation: xpBreathe 6s ease-in-out infinite; }
@@ -387,7 +392,9 @@ html.createxp-hub {
 @keyframes xpPulse { 0% { transform: scale(.7); opacity: .45; } 100% { transform: scale(1.9); opacity: 0; } }
 @keyframes xpShock { 0% { transform: scale(1); opacity: .85; } 100% { transform: scale(3.2); opacity: 0; } }
 @keyframes xpFlash { 50% { fill: #fff; } }
-@keyframes xpGlow { 0%, 100% { opacity: .12; } 45% { opacity: .34; } 60% { opacity: .2; } }
+@keyframes xpGlow { 0%, 100% { opacity: .18; } 45% { opacity: .44; } 60% { opacity: .28; } }
+@keyframes xpScan { to { transform: translateY(12px); } }
+@keyframes xpTrail { from { stroke-dashoffset: 260; } to { stroke-dashoffset: 0; } }
 @keyframes xpSheen { 0%, 62% { transform: translateX(0) skewX(-18deg); } 92%, 100% { transform: translateX(460px) skewX(-18deg); } }
 @keyframes xpBurst { 0%, 38% { opacity: 0; transform: translate(0, 0); } 42% { opacity: .95; } 70% { opacity: 0; transform: translate(var(--dx), var(--dy)); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
 
@@ -431,14 +438,14 @@ html.createxp-hub {
 @keyframes xpRise { from { opacity: 0; transform: translateY(8px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .xp-aura, .xp-reticle, .xp-sweep, .xp-bloom, .xp-sheen-band, .xp-spark, .xp-shock, .xp-node-halo, .xp-node-orbit, .xp-core-badge,
+  .xp-aura, .xp-reticle, .xp-sweep, .xp-bloom, .xp-sheen-band, .xp-scan, .xp-trail-pulse, .xp-spark, .xp-shock, .xp-node-halo, .xp-node-orbit, .xp-core-badge,
   .cxp-avail span, .cxp-health span, .cxp-page > *, .cxp-conn-dot { animation: none !important; }
   .xp-layer, .cxp-crew, .cxp-tile, .cxp-record-card, .cxp-need-link, .cxp-card, .createxp-hub .side a, .xp-breakdown { transition: none !important; transform: none !important; }
   /* Node positions are SVG transform attributes: a CSS transform here would stack every node at 0,0. */
   .xp-node-body { transition: none !important; }
   /* Still frame: a steady glow, no sweep band, no sparks; the needs ring stays as a static outline. */
-  .xp-monogram .xp-bloom { opacity: .24; }
-  .xp-sheen { display: none; }
+  .xp-monogram .xp-bloom { opacity: .3; }
+  .xp-sheen, .xp-trail-pulse { display: none; }
   .xp-spark { opacity: 0 !important; }
   .xp-core.has-needs .xp-shock { opacity: .6; transform: scale(1.3); }
   .xp-node.is-working .xp-node-orbit { opacity: .9; }

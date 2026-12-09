@@ -1,6 +1,6 @@
 // Create XP logo system v2: the neon glass "CXP" monogram and the CREATeXP wordmark, layered with
-// a tactile finish (inflated vinyl gloss, a woven check micro-texture inside the strokes) and a
-// chrome infinity wire that weaves through the letters and carries the agent nodes.
+// a holographic finish (bright rims, an iridescent film, specular lines, moving scanlines and a
+// light sweep) and an infinity light trail that runs through the letters and carries the agent nodes.
 //
 // Every variant is built here as an SVG string, by hand, with no raster images:
 //   heroCore()      the living XP Core on Studio Command (nodes, core count, motion layers)
@@ -30,16 +30,16 @@ const LETTERS = {
   xFront: 'M138 186 L226 50',                  // "/" runs in front
   p: 'M250 186 V52 H268 A33 33 0 0 1 268 118 H250'
 };
-// The chrome wire: a lemniscate through the X crossing. Half of each lobe passes in front of the
-// letters and half behind, so it weaves.
+// The light trail: a lemniscate through the X crossing. Half of each loop is drawn behind the
+// letters and half in front, so the trail reads as passing through them.
 const WIRE = {
   back: ['M36 118 C36 176 146 176 182 118', 'M182 118 C218 60 324 60 324 118'],
   front: ['M182 118 C146 60 36 60 36 118', 'M324 118 C324 176 218 176 182 118']
 };
-/** Where each agent sits: on the C ring and on the wire. */
+/** Where each agent sits: on the C ring and on the light trail. */
 export const NODE_POSITIONS = {
   claude: { x: 38, y: 118, label: 'below' },     // C: the far side of the ring
-  copilot: { x: 95, y: 74.5, label: 'above' },   // where the wire crosses the top of the C
+  copilot: { x: 95, y: 74.5, label: 'above' },   // where the trail crosses the top of the C
   codex: { x: 265, y: 74.5, label: 'above' },    // top of the right loop
   gemini: { x: 324, y: 118, label: 'below' },    // the far side of the right loop
   hydrogen: { x: 265, y: 161.5, label: 'below' } // bottom of the right loop
@@ -47,7 +47,7 @@ export const NODE_POSITIONS = {
 export const CORE_POSITION = CORE;
 
 // ---------------------------------------------------------------- shared definitions
-function defs(p, { texture = true } = {}) {
+function defs(p, { scan = true } = {}) {
   return `<defs>
     <linearGradient id="${p}-c" gradientUnits="userSpaceOnUse" x1="40" y1="60" x2="140" y2="180">
       <stop offset="0" stop-color="#2ee6f0"/><stop offset=".55" stop-color="#4f9bff"/><stop offset="1" stop-color="#8a5cff"/></linearGradient>
@@ -57,26 +57,25 @@ function defs(p, { texture = true } = {}) {
       <stop offset="0" stop-color="#a06bff"/><stop offset=".55" stop-color="#d65fb0"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient>
     <linearGradient id="${p}-p" gradientUnits="userSpaceOnUse" x1="240" y1="40" x2="300" y2="190">
       <stop offset="0" stop-color="#ff8f5a"/><stop offset=".55" stop-color="#ff6a3d"/><stop offset="1" stop-color="#ff4f7d"/></linearGradient>
-    <linearGradient id="${p}-gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".42" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <linearGradient id="${p}-chrome" gradientUnits="userSpaceOnUse" x1="30" y1="60" x2="330" y2="176">
-      <stop offset="0" stop-color="#f6f8fc"/><stop offset=".22" stop-color="#8e9ab3"/><stop offset=".4" stop-color="#ffffff"/>
-      <stop offset=".6" stop-color="#76839e"/><stop offset=".8" stop-color="#e9eef7"/><stop offset="1" stop-color="#9aa6bf"/></linearGradient>
-    ${texture ? `<pattern id="${p}-weave" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <rect width="3" height="3" fill="#fff" fill-opacity=".08"/><rect x="3" y="3" width="3" height="3" fill="#fff" fill-opacity=".08"/>
-      <rect x="0" y="2.6" width="6" height=".8" fill="#000" fill-opacity=".12"/></pattern>` : ''}
+    <linearGradient id="${p}-holo" gradientUnits="userSpaceOnUse" x1="30" y1="40" x2="320" y2="200">
+      <stop offset="0" stop-color="#b8fbff"/><stop offset=".2" stop-color="#ff8af0"/><stop offset=".38" stop-color="#8ffff4"/>
+      <stop offset=".56" stop-color="#c6a8ff"/><stop offset=".74" stop-color="#fff3a8"/><stop offset="1" stop-color="#9ef6ff"/></linearGradient>
+    <linearGradient id="${p}-trail" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="330" y2="0">
+      <stop offset="0" stop-color="#2ee6f0"/><stop offset=".5" stop-color="#8a5cff"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient>
+    ${scan ? `<pattern id="${p}-scan" width="4" height="3" patternUnits="userSpaceOnUse">
+      <rect width="4" height="1" fill="#e9fdff" fill-opacity=".22"/></pattern>` : ''}
   </defs>`;
 }
 
-/** One glass ribbon: bloom, body, dark glass interior, woven texture, vinyl gloss, edge glint. */
-function ribbon(p, d, grad, { texture = true, bloom = true, extra = '' } = {}) {
-  return `<g class="xp-ribbon"${extra}>
+/** One holographic glass ribbon: bloom, gradient body, translucent core (leaves bright rims),
+ *  an iridescent holo film and a specular line. No texture: the mark is light, not material. */
+function ribbon(p, d, grad, { holo = true, bloom = true } = {}) {
+  return `<g class="xp-ribbon">
       ${bloom ? `<path class="xp-bloom" d="${d}" stroke="url(#${p}-${grad})" stroke-width="${W + 16}"/>` : ''}
       <path class="xp-body" d="${d}" stroke="url(#${p}-${grad})" stroke-width="${W}"/>
-      ${texture ? `<path class="xp-glass" d="${d}" stroke-width="${W - 9}"/>
-      <path class="xp-weave" d="${d}" stroke="url(#${p}-weave)" stroke-width="${W - 9}"/>` : ''}
-      <path class="xp-gloss" d="${d}" stroke="url(#${p}-gloss)" stroke-width="${texture ? W - 12 : W - 8}"/>
-      ${texture ? `<path class="xp-glint" d="${d}" stroke-width="1.3"/>` : ''}
+      <path class="xp-glass" d="${d}" stroke-width="${W - 7}"/>
+      ${holo ? `<path class="xp-holo" d="${d}" stroke="url(#${p}-holo)" stroke-width="${W - 7}"/>` : ''}
+      <path class="xp-spec" d="${d}" stroke-width="${holo ? 1.6 : 2.4}"/>
     </g>`;
 }
 
@@ -89,8 +88,10 @@ function letters(p, opts = {}) {
     <g class="xp-letter" data-letter="p"><title>P · Experience and performance</title>${gap('M250 180 V58')}${ribbon(p, LETTERS.p, 'p', opts)}</g>`;
 }
 
-function wire(p, part) {
-  return WIRE[part].map((d) => `<path class="xp-wire-shade" d="${d}"/><path class="xp-wire" d="${d}" stroke="url(#${p}-chrome)"/>`).join('');
+function trail(p, part, pulse = true) {
+  // A holographic light trail: a soft glow, a bright line and a pulse of light running along it.
+  return WIRE[part].map((d, i) => `<path class="xp-trail-glow" d="${d}" stroke="url(#${p}-trail)"/><path class="xp-trail" d="${d}" stroke="url(#${p}-trail)"/>`
+    + (pulse ? `<path class="xp-trail-pulse" d="${d}" style="--t:${i}"/>` : '')).join('');
 }
 
 // ---------------------------------------------------------------- variants
@@ -150,13 +151,14 @@ export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#c
       <path class="xp-reticle-tick" d="M${CORE.x} -30v16M${CORE.x} 250v16M${CORE.x - 160} ${CORE.y}h16M${CORE.x + 144} ${CORE.y}h16"/>
       <path class="xp-sweep" d="M${CORE.x} -28 A146 146 0 0 1 ${CORE.x + 126.4} ${CORE.y - 73}"/>
       <path class="xp-cross" d="M60 86h10M65 81v10M300 166h10M305 161v10M150 30h8M154 26v8"/>
-      <g class="xp-wire-back">${wire(p, 'back')}</g>
+      <g class="xp-trail-back">${trail(p, 'back')}</g>
     </g>
     <a class="xp-layer xp-front xp-core-link" data-role="core" href="${esc(queueHref)}" aria-label="CreateXP core. Open the Needs you queue (${n})">
       <title>CreateXP · ${n} need${n === 1 ? 's' : ''} you · open the queue</title>
       <g class="xp-monogram">${letters(p)}</g>
+      <g class="xp-scanlines" mask="url(#${p}-glassmask)" aria-hidden="true"><rect class="xp-scan" x="0" y="-12" width="360" height="232" fill="url(#${p}-scan)"/></g>
       <g class="xp-sheen" mask="url(#${p}-glassmask)" aria-hidden="true"><rect class="xp-sheen-band" x="-80" y="20" width="56" height="190" fill="url(#${p}-band)"/></g>
-      <g class="xp-wire-front" aria-hidden="true">${wire(p, 'front')}</g>
+      <g class="xp-trail-front" aria-hidden="true">${trail(p, 'front')}</g>
       <g class="xp-sparks" aria-hidden="true">${sparks}</g>
       <circle class="xp-shock" cx="${CORE.x}" cy="${CORE.y}" r="30"/>
       <g class="xp-core-gem" transform="translate(${CORE.x} ${CORE.y})">
@@ -174,21 +176,21 @@ export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#c
   </svg>`;
 }
 
-/** The compact monogram for the top bar and the pill (no wire, no texture: it is too small). */
+/** The compact monogram for the top bar and the pill (no trail, no holo film: it is too small). */
 export function topbarMark(prefix = 'xpt', size = { width: 52, height: 30 }) {
   return `<svg class="xp-mark-compact" viewBox="26 34 294 170" width="${size.width}" height="${size.height}" aria-hidden="true" focusable="false">
-    ${defs(prefix, { texture: false })}<g class="xp-monogram">${letters(prefix, { texture: false, bloom: false })}</g></svg>`;
+    ${defs(prefix, { scan: false })}<g class="xp-monogram">${letters(prefix, { holo: false, bloom: false })}</g></svg>`;
 }
 
 /** The rounded-square app icon. Standalone (xmlns, inline styles) so it also works as a favicon. */
 export function appIcon(prefix = 'xpi') {
-  const style = '<style>.xp-gap{fill:none;stroke:#0b1024}.xp-body,.xp-gloss{fill:none}.xp-gloss{opacity:.55}</style>';
+  const style = '<style>.xp-gap{fill:none;stroke:#0b1024}.xp-ribbon path{fill:none}.xp-glass{stroke:rgba(8,12,32,.35)}.xp-spec{stroke:#fff;stroke-opacity:.7}</style>';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
     ${style}
     <defs><linearGradient id="${prefix}-edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ee6f0"/><stop offset=".5" stop-color="#8a5cff"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient>
       <radialGradient id="${prefix}-bg" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#1b2550"/><stop offset="1" stop-color="#0b1024"/></radialGradient></defs>
     <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#${prefix}-bg)" stroke="url(#${prefix}-edge)" stroke-width="2.2"/>
-    <svg x="5" y="13" width="54" height="38" viewBox="26 34 294 170">${defs(prefix, { texture: false })}${letters(prefix, { texture: false, bloom: false })}</svg>
+    <svg x="5" y="13" width="54" height="38" viewBox="26 34 294 170">${defs(prefix, { scan: false })}${letters(prefix, { holo: false, bloom: false })}</svg>
   </svg>`;
 }
 export const appIconDataUri = () => `data:image/svg+xml,${encodeURIComponent(appIcon().replace(/\s+/g, ' '))}`;
