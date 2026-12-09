@@ -41,7 +41,7 @@ class CreateXPHub(unittest.TestCase):
 
     def test_managed_projects_are_registered_with_their_workspaces(self):
         projects = self.store.projects()
-        self.assertEqual([project["id"] for project in projects], ["mycohub", "mycoquest-undergrowth"])
+        self.assertEqual([project["id"] for project in projects], ["mycoquest-undergrowth", "mycohub"])  # MycoQuest first (9 Dec)
         for project in projects:
             self.assertTrue(project["workspaceLink"]["path"])
             self.assertTrue(project["repository"].startswith("https://github.com/Jefeh-Create/"))
@@ -76,7 +76,7 @@ class CreateXPHub(unittest.TestCase):
 
         reopened = Store(self.path, hub_configs(), assignments_on_dispatch=True)
         [assignment] = reopened.assignments()
-        self.assertEqual(assignment["projectName"], "MycoHub")
+        self.assertEqual(assignment["projectName"], "Create XP Hub")  # renamed 9 Dec
         self.assertEqual(assignment["latestCheckpoint"]["next_action"], "Resume from this checkpoint.")
         self.assertEqual(assignment["revision"], "def456")
         self.assertEqual(assignment["status"], "checkpointed")

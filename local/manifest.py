@@ -100,6 +100,19 @@ def validate_manifest(manifest, where="manifest"):
         _url(tracker.get("url"), "tracker.url", where)
         _text(tracker, "label", f"{where} tracker", 80)
 
+    # The project's own site (for MycoQuest: MycoHub). Create XP Hub manages the project; the site
+    # shows it. 'checkout' is the site's folder on this computer, used to build its friends' copy.
+    site = manifest.get("site")
+    if site is not None:
+        if not isinstance(site, dict):
+            raise ManifestError(f"{where}: 'site' must be an object")
+        _text(site, "name", f"{where} site", 80)
+        _url(site.get("url"), "site.url", where, local_only=True)
+        if site.get("publicUrl") is not None:
+            _url(site.get("publicUrl"), "site.publicUrl", where)
+        _text(site, "checkout", f"{where} site", 400)
+        site["checkout"] = os.path.expanduser(site["checkout"])
+
     rules = manifest.get("workRules", [])
     if not isinstance(rules, list) or any(
             not isinstance(rule, str) or not rule.strip() or len(rule) > 500 for rule in rules):

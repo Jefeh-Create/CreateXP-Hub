@@ -172,6 +172,17 @@ function checkout(status) {
   return `${icon('branch')}<code>${esc(status.branch || '?')}</code> @ <code>${esc((status.head || '?').slice(0, 10))}</code>`;
 }
 
+/** A project with its own site (MycoQuest: MycoHub): open it, see whether it is running, and build
+ * its view-only friends' copy. Putting that copy online is a separate step the director approves. */
+function siteActions(project) {
+  const site = project.manifest?.site;
+  if (!site) return '';
+  const online = project.workspaceStatus?.serviceStatus?.online;
+  return `<span class="cxp-site-state ${online ? 'on' : 'off'}">${esc(site.name)} ${online ? 'running' : 'not running'}</span>
+    <a class="btn" href="${esc(site.url)}#overview" target="_blank" rel="noopener noreferrer">Open ${esc(site.name)} ${icon('ext')}</a>
+    <button class="btn ghost" type="button" data-act="cxp-build-site" data-project="${esc(project.id)}" data-site="${esc(site.name)}">Build friends' copy</button>`;
+}
+
 function trackerButton(project, cls = 'btn sm') {
   const tracker = project.manifest?.tracker;
   return tracker ? `<a class="${cls}" href="${esc(tracker.url)}" target="_blank" rel="noopener noreferrer">Open in ${esc(tracker.label)} ${icon('ext')}</a>` : '';
@@ -587,7 +598,7 @@ export function projectHeader(active) {
         <a href="${esc(project.repository)}" target="_blank" rel="noopener noreferrer">${esc(project.repository.replace('https://github.com/', ''))} ${icon('ext')}</a>
         <span>${checkout(status)}</span>${health(project)}
       </p></div>
-    <div class="cxp-space-actions">${trackerButton(project, 'btn')}</div>
+    <div class="cxp-space-actions">${siteActions(project) || trackerButton(project, 'btn')}</div>
   </header>
   <nav class="cxp-tabs" aria-label="${esc(project.name)} sections">${TABS.map(([id, label]) =>
     `<a href="#${id}"${id === active ? ' aria-current="page" class="on"' : ''}>${esc(label)}${id === 'project-graph' ? ' <small>Phase 3</small>' : ''}</a>`).join('')}</nav></div>`;
@@ -900,6 +911,21 @@ export const actions = {
     } catch (error) {
       button.disabled = false;
       toast(error.message, 7000);
+    }
+  },
+  async 'cxp-build-site'(button) {
+    const name = button.dataset.site;
+    if (!confirm(`Build ${name}'s friends' copy on this computer? It leaves out your verdicts, notes and the Hub's records, and checks for anything private. Nothing goes online: publishing waits for your go.`)) return;
+    button.disabled = true;
+    try {
+      const response = await net.postJson(`/api/projects/${encodeURIComponent(button.dataset.project)}/site/build`, { confirm: true });
+      toast(`${name}'s friends' copy is built. It is not online yet.`, 6000);
+      button.textContent = 'Built · not online yet';
+      void response;
+    } catch (error) {
+      toast(error.message, 8000);
+    } finally {
+      button.disabled = false;
     }
   },
   async 'cxp-save-role'(button) {

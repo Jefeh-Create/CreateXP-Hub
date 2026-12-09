@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import sys
 import sqlite3
 import subprocess
 import threading
@@ -37,6 +38,7 @@ DIRECTIVE_ACTION = re.compile(
 AGENT_OFFICE = re.compile(r"/api/agents/([a-z0-9-]{1,40})")
 AGENT_AVAILABILITY = re.compile(r"/api/agents/([a-z0-9-]{1,40})/availability")
 ROLE_ROUTE = re.compile(r"/api/roles/([a-z0-9-]{1,40})")
+SITE_BUILD = re.compile(r"/api/projects/([a-z0-9-]{1,60})/site/build")
 IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_-]{8,80}")
 GITHUB_SYNC = re.compile(
     r"/api/workspaces/([a-z0-9-]+)/github-sync/(branches|preview|apply|cancel)")
@@ -277,9 +279,11 @@ class Handler(BaseHTTPRequestHandler):
         hub = self.server.profile_name == "createxp-hub"
         availability = AGENT_AVAILABILITY.fullmatch(path) if hub else None
         role_route = ROLE_ROUTE.fullmatch(path) if hub else None
+        site_build = SITE_BUILD.fullmatch(path) if hub else None
         if (not correspondence and not candidates and not directive_action and not github_sync
                 and not project_status and not authorizations and not checkpoint_action
                 and not capacity and not backup_handoff and not availability and not role_route
+                and not site_build
                 and (not match or not match[2])):
             return reply(404, {"error": "Route not found"})
         if github_sync and github_sync[2] not in ("apply", "cancel"):
@@ -289,7 +293,9 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 160000 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Expected a bounded JSON request")
             request = json.loads(self.rfile.read(size))
-            if availability:
+            if site_build:
+                result = build_project_site(self.server.store, site_build[1], request)
+            elif availability:
                 result = self.server.store.set_availability(availability[1], request)
             elif role_route:
                 result = self.server.store.update_role(role_route[1], request)
@@ -361,6 +367,38 @@ class Handler(BaseHTTPRequestHandler):
         except sqlite3.Error:
             return reply(503, {"error": "Database write failed. The record was not saved."})
         return reply(201, {"saved": True, "result": result})
+
+
+def build_project_site(store, project_id, request):
+    """'Publish to MycoHub', step one: build a project's view-only friends' site on this PC.
+
+    Runs the site's own builder (its manifest names the checkout; the builder strips private data and
+    refuses to finish if anything private remains). Nothing is uploaded: putting the folder online
+    is a separate step the director approves."""
+    if request.get("confirm") is not True:
+        raise ValueError("Confirm building the friends' site")
+    project = next((p for p in store.projects() if p["id"] == project_id), None)
+    if not project:
+        raise KeyError("Project not found")
+    site = (project.get("manifest") or {}).get("site")
+    if not site or not site.get("checkout"):
+        raise Conflict("This project has no site to build")
+    checkout = Path(site["checkout"])
+    builder = checkout / "tools" / "build_public.py"
+    if not builder.is_file():
+        raise Conflict(f"{site.get('name', 'The site')} was not found on this computer")
+    out = checkout / "public-build"
+    try:
+        done = subprocess.run([os.environ.get("PYTHON", sys.executable), "-B", str(builder), "--out", str(out)],
+                              cwd=str(checkout), capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Conflict(f"The site could not be built: {exc}") from exc
+    if done.returncode != 0:
+        message = (done.stderr or done.stdout or "unknown error").strip().splitlines()[-1][:300]
+        raise Conflict(f"The site was not built: {message}")
+    return {"site": site.get("name"), "builtAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "folder": str(out), "publicUrl": site.get("publicUrl"), "published": False}
 
 
 def _git(path, *args):

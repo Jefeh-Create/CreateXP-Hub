@@ -1045,3 +1045,9 @@ html.createxp-hub {
 .createxp-hub .brand-mark .xp-mark-fallback { position: relative; z-index: 1; display: inline-grid; place-items: center; width: 70px; height: 44px;
   font: 800 18px/1 var(--font-display, system-ui); letter-spacing: .04em;
   background: linear-gradient(90deg, #2ee6f0, #a35cff 50%, #ff7a3d); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ---- v12: a project's own site (MycoQuest: MycoHub) in its Project Space header */
+.cxp-space-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cxp-site-state { font: 600 12px/1 var(--mono, ui-monospace, Consolas, monospace); letter-spacing: .06em; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); }
+.cxp-site-state.on { color: #3fd6a4; border-color: rgba(63,214,164,.45); }
+.cxp-site-state.off { color: #ff9a6b; border-color: rgba(255,122,61,.45); }

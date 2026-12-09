@@ -23,7 +23,7 @@ AGENTS = {
 CREW = (("claude", "Claudius"), ("copilot", "Copilot"), ("codex", "Codex / Dot"),
         ("gemini", "Gemini"), ("hydrogen", "Hydrogen"))
 MANIFEST_FIELDS = ("manifestVersion", "owner", "colour", "allowedAgents", "backup",
-                   "tracker", "workRules")
+                   "tracker", "workRules", "site")
 OPEN_DIRECTIVE_STATES = ("draft", "needs-approval", "approved-awaiting-dispatch", "dispatch-failed")
 
 

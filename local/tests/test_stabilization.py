@@ -160,7 +160,7 @@ class Acknowledgement(PlatformBase):
         directive = self.setup_dispatch()
         crew = {m["agent"]: m for m in self.store.studio()["crew"]}
         self.assertTrue(crew["copilot"]["currentAssignment"]["awaitingAcknowledgement"])
-        card = self.store.studio()["portfolio"][0]["board"]["active"][0]
+        card = next(p for p in self.store.studio()["portfolio"] if p["project"] == "mycohub")["board"]["active"][0]
         self.assertTrue(card["awaitingAcknowledgement"])
         office = self.store.agent_office("copilot")
         self.assertTrue(office["assignments"][0]["awaitingAcknowledgement"])

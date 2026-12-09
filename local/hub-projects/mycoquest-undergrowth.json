@@ -3,13 +3,21 @@
   "id": "mycoquest-undergrowth",
   "name": "MycoQuest: UnderGrowth",
   "description": "The first MycoQuest game. Restore the fungal realm.",
-  "projectOrder": 1,
+  "projectOrder": 0,
   "repository": "https://github.com/Jefeh-Create/Mycoquest.Undergrowth",
   "defaultBranch": "main",
   "owner": "Jeffry Batista, Executive Director",
   "colour": "#e59a3c",
-  "allowedAgents": ["claude", "codex", "gemini", "copilot"],
-  "tracker": {"url": "http://127.0.0.1:8792/?project=undergrowth#hub-home", "label": "MycoHub"},
+  "allowedAgents": [
+    "claude",
+    "codex",
+    "gemini",
+    "copilot"
+  ],
+  "tracker": {
+    "url": "http://127.0.0.1:8792/#overview",
+    "label": "MycoHub"
+  },
   "workRules": [
     "Never touch the Hollow Wood worktree or the Claudius PowerShell session working on it.",
     "A candidate is accepted only after the director playtests that exact revision."
@@ -21,11 +29,19 @@
         "label": "Hollow Wood living terrain (Claudius, PowerShell)",
         "path": "~/MycoQuest-Overnight/agent-worktrees/hollow-wood-living-terrain-20261208"
       }
-    ]
+    ],
+    "service": "http://127.0.0.1:8792/",
+    "serviceLabel": "MycoHub (port 8792)"
   },
   "backup": {
     "agent": "claude",
     "label": "Claudius in a separate Claude app session (not the Hollow Wood PowerShell session)",
     "source": "Director instruction 2026-12-08: when the owner reaches its limit, the handoff goes to Claudius"
+  },
+  "site": {
+    "name": "MycoHub",
+    "url": "http://127.0.0.1:8792/",
+    "publicUrl": "https://jefeh-create.github.io/mycohub/",
+    "checkout": "~/MycoHub-Consolidation"
   }
 }

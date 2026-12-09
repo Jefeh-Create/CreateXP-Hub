@@ -1,31 +1,35 @@
 {
   "manifestVersion": 1,
   "id": "mycohub",
-  "name": "MycoHub",
-  "description": "Local director workspace, development archive and pilot workflow service for MycoQuest.",
-  "projectOrder": 0,
-  "repository": "https://github.com/Jefeh-Create/mycoquest-command-center",
+  "name": "Create XP Hub",
+  "description": "The studio platform itself: its own directives, builds and reviews. (Records from before 9 Dec were filed under the old MycoHub project.)",
+  "projectOrder": 10,
+  "repository": "https://github.com/Jefeh-Create/CreateXP-Hub",
   "defaultBranch": "main",
   "owner": "Jeffry Batista, Executive Director",
-  "colour": "#3fd6a4",
-  "allowedAgents": ["copilot", "claude", "codex", "gemini"],
-  "tracker": {"url": "http://127.0.0.1:8792/", "label": "MycoHub"},
+  "colour": "#a35cff",
+  "allowedAgents": [
+    "copilot",
+    "claude",
+    "codex",
+    "gemini"
+  ],
+  "tracker": {
+    "url": "https://github.com/Jefeh-Create/CreateXP-Hub",
+    "label": "GitHub"
+  },
   "workRules": [
-    "Never modify the live MycoHub service on port 8792, its checkout or its database.",
-    "Acceptance is for an exact revision and needs the director's approval."
+    "Live data stays read-only for tests: try changes on the demo copy (port 8812) first.",
+    "Nothing is pushed or published without the director's go."
   ],
   "workspaceLink": {
-    "path": "~/mycoquest-command-center",
-    "service": "http://127.0.0.1:8792/",
-    "serviceLabel": "MycoHub service (port 8792)",
+    "path": "~/CreateXP-Hub",
+    "service": "http://127.0.0.1:8810/",
+    "serviceLabel": "Create XP Hub (port 8810)",
     "activeWorkspaces": [
       {
-        "label": "Live MycoHub service checkout",
-        "path": "~/MycoHub-Approval-Dispatch"
-      },
-      {
-        "label": "Create XP Hub foundation (Directive #9)",
-        "path": "~/MycoHub-Create-XP-Hub"
+        "label": "Phase 1 worktree (demo on port 8812)",
+        "path": "~/CreateXP-Hub-Phase1"
       }
     ]
   },
