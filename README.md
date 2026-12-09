@@ -1,30 +1,40 @@
-# Create XP Hub and MycoQuest.UnderGrowth
+# Create XP Hub
 
-The local MycoHub combines a director workspace with the MycoQuest development archive. Launch `Launch-MycoHub.cmd` to open Create XP Hub at `http://127.0.0.1:8792/?project=create-xp-hub#hub-home`. Use the project selector to switch between Create XP Hub and MycoQuest.UnderGrowth. Existing links without a `project` query continue to open the original UnderGrowth workspace.
+**Make technology an experience.**
 
-The GitHub Pages site remains the static MycoQuest development archive: https://jefeh-create.github.io/mycoquest-command-center/
+Create XP Hub is Create XP's studio operations platform. Its Operations Dashboard shows what needs the director, the work in progress across projects, and the crew: Claudius, Copilot, Codex/Dot, Gemini and Hydrogen. Every agent has an office in each project.
 
-Both projects use the existing local SQLite database, with workspace-scoped records and GitHub sync. Schema migrations are additive; the original MycoQuest workspace, directive IDs, candidate history, and evidence remain in place.
+What it does:
 
-**Sync from GitHub** reads branch and commit metadata from the selected project’s configured repository using read-only GitHub CLI requests. Previewing and canceling do not update the Tracker. Select commits and choose **Apply selected** to persist only those commits in the local MycoHub database. A commit record never implies QA, acceptance, authorization, or playtest.
+- **Directives:** the director writes, approves and dispatches them. Each one keeps its revision history. Agents acknowledge the exact branch and revision they start from.
+- **Assignments and checkpoints:** an append-only record of work, with handoffs to a backup agent when the owner hits a limit.
+- **Availability and backup routing:** the director or an agent sets availability (available, busy, at usage limit, offline). If a role's lead is unavailable, an approved directive goes to that role's backup.
+- **Activity and Records:** one stream of everything recorded across projects.
 
-In MycoQuest Tasks, register pilot candidates with a unique ID, exact commit SHA, baseline, handoff reference, and evidence references. Task histories are kept per candidate; a passing QA result authorizes acceptance only for the candidate it reviewed. The Director’s Desk shows latest QA separately from historical review material.
-
-Create XP Hub includes manually sourced team capacity observations and append-only work checkpoints. Availability and task eligibility are separate, and a successor transfer requires explicit project/task authorization plus current available and eligible status. Provider monitoring is not integrated; see [the provider monitoring roadmap](docs/provider-monitoring-roadmap.md).
-
-## Create XP Hub (independent service)
-
-Create XP Hub is the Create XP operations platform. It runs as its own service, separate from MycoHub:
+## Run it
 
 ```powershell
 .\Launch-CreateXPHub.cmd
 ```
 
-It opens `http://127.0.0.1:8810/#hub-home` and stores data in `%LOCALAPPDATA%\CreatEXP\CreateXPHub\createxp-hub.sqlite3`. Managed projects (MycoHub, MycoQuest: UnderGrowth) are registered in `local/hub-projects/`, each linked to its checkout and, for MycoHub, the port 8792 service. Recording a directive's dispatch opens its assignment automatically. See [the standalone handoff](docs/createxp-hub/handoff-2026-12-08-standalone.md).
+This opens `http://127.0.0.1:8810/#hub-home`. Data is stored in `%LOCALAPPDATA%\CreatEXP\CreateXPHub\createxp-hub.sqlite3`. The Hub answers only on this computer.
 
-Run tests with:
+To reach it privately from a phone over Tailscale, put a `launch.json` file next to the database containing `{"allowRemoteHost": "<your-tailnet-host>.ts.net:<port>"}`, then point `tailscale serve` at port 8810. Saves still need the Hub's session token.
+
+## Managed projects
+
+Each project is described by a connector manifest in `local/hub-projects/` (format: [connector manifest v1](docs/createxp-hub/connector-manifest-v1.md)). Workspace paths may start with `~`, meaning your home folder.
+
+The current projects are:
+
+- **MycoHub:** the MycoQuest director workspace and development archive. It runs as its own service on port 8792 (`Launch-MycoHub.cmd`), and its static archive is at https://jefeh-create.github.io/mycoquest-command-center/.
+- **MycoQuest: UnderGrowth:** the game.
+
+## Tests
 
 ```powershell
 $env:PYTHONPATH = 'local'
 python -B -m unittest discover -s local/tests -v
 ```
+
+Handoffs and QA notes are in `docs/handoffs/`. Start with [Phase 1: see everything](docs/handoffs/phase1-see-everything.md) and [the promotion note](docs/handoffs/phase1-promotion-2026-12-09.md).
