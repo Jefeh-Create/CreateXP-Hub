@@ -427,3 +427,27 @@ Why: the video palette gives the Hub an identity no generic dashboard has, and t
 - **Checks:** 126 tests pass; no page errors; core → the oldest item; Gemini node → `#agents/gemini`; corner logo → dashboard; favicon is the tile; iPhone targets 47 px; reduced motion runs no animations.
 - **Screenshots:** `logo-v9-01` … `06`, including `logo-v9-04-side-by-side-with-master.png`.
 - **Limits:** the art is 430 px wide, so on very large or high-density screens it is slightly soft (sharper art needs a higher-resolution export of the same design). The old v3–v8 logo CSS rules are left in `createxp.css` unused; a later tidy can remove them.
+
+### v10: availability the director sets, and role-based backup routing (director, 2026-12-09 08:55)
+
+> "…i should also have a way of updating it manually so i can confirm usage and keep everyone on the same page and also be able to keep the automated workflow by integrating a kind of system that automatically send the directive to the back up agent for their specific role when the lead isnt available…"
+
+**Commits:** `4504f36` (store and API), `95ea6c3` (screens), then this docs commit.
+
+**The director's question first (read-only check of the live Hub on 8810, 09:00 UTC):** the live Hub has no MycoQuest repair on record: MycoQuest: UnderGrowth has 0 directives, assignments, checkpoints and correspondence, and its GitHub sync has never run. MycoHub directives #1–#3 are approved but were never dispatched, so nothing was acknowledged and no branch or revision is recorded. The live build (`5b88c64`) predates the acknowledgement step. Gaps found: work done outside the Hub is invisible; an acknowledgement did not record the agent's starting revision; nothing on the dashboard said "acknowledged at <revision>". This version closes the last two (below). Nothing was written to 8810.
+
+- **Availability** (`local/operations.py`, mixed into `Store`; Hub profile only):
+  - `agent_availability_events`: Available / Busy / At usage limit / Offline, optional "until", a required note, source `director` / `agent` / `automatic`, who and when. Append-only.
+  - The current state is the newest of these and the Hub's existing project statuses (an agent answering a test still sets it automatically, labelled "automatic"). Stale after 12 h; expired once "until" passes.
+  - Shown in the office header (with a "Set availability" panel and the director's recent events), on every crew card (with an "Update availability" form), and on the logo's agent nodes (limit → red, offline → dim).
+  - API: `POST /api/agents/<agent>/availability` `{state, note, until?, recordedBy?}`.
+- **Roles and backup routing:**
+  - `role_routes` (Settings → "Crew roles & backup routing"): Engineering (Claudius → Copilot), Engineering support (Copilot → Claudius), QA & architecture (Codex / Dot → Gemini), Research (Gemini → Codex / Dot), Automation (Hydrogen → Claudius); lead, two ordered backups, and "Route automatically" (on). `GET /api/roles`, `POST /api/roles/<role>`.
+  - A directive's role is the role its addressed agent leads. **On approval**, if that lead is known to be out (at its usage limit or offline, and not past its "until"), the Hub routes the revision to the first available backup and records why ("Codex / Dot at usage limit since … ; routed to Gemini (QA & architecture backup)"), or records "no one available". Unknown or busy leads keep the directive: the Hub does not guess. It never routes to an agent who isn't available.
+  - Needs you: routed missions show the reason with **Undo**, **Re-check** and **Assign** (assigning to an unavailable agent is refused); "No one available" missions are flagged and their dispatch is refused until someone is available or assigned. The dispatch, the assignment owner and the acknowledgement all follow the recipient. Routing applies to new dispatches only; in-progress work keeps the director-confirmed handoff.
+  - The routing decisions appear in the directive's trail and in Activity. `POST /api/workspaces/<ws>/directives/<id>/routing` `{action: undo|assign|recheck, revision, agent?}`.
+  - "Send" today means the packet is ready and the mission says who it goes to; with Phase 2's agent processes it can be delivered automatically.
+- **Acknowledged at a revision:** the acknowledgement form takes the starting branch and revision (optional); they are stored (`acknowledgement_starts`), copied to the assignment's branch / revision, and shown as "Acknowledged at <branch> @ <revision>" on the crew card and in the office.
+- **Tests:** `test_availability_routing.py` (17): availability events, validation, agent self-report, expired / stale, dashboard and office, MycoHub has none of it; default roles, lead available or unknown, lead out → backup, backup unavailable → no one (and no dispatch), auto off, undo / assign / re-check (never to unavailable), new dispatches only, role validation, trail; acknowledged-at-revision; Hub-only HTTP routes with the session check. Suite: 143 passed.
+- **Demo run on 8812 (demo copy):** set Codex / Dot to "At usage limit" and Gemini to "Available" from their offices, filed TEST directive #7 to Codex / Dot and approved it on the dashboard; it was routed to Gemini automatically with the reason in the mission and the trail. Screenshots `avail-v10-*`.
+- **Not done here:** no GitHub sync was run (live stays read-only; the demo was not synced). Routing on approval only, not re-evaluated automatically when availability changes later (use Re-check).
