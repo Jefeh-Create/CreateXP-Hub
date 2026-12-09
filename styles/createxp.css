@@ -568,3 +568,101 @@ html.createxp-hub {
 .cxp-pill { background: linear-gradient(180deg, #1c2438, #0e1424) padding-box, linear-gradient(180deg, #d0d8e8, #4a556f 55%, #8f9bb5) border-box;
   box-shadow: inset 0 -1px 0 rgba(95, 240, 246, .55), 0 0 14px -8px rgba(95, 240, 246, .8); }
 .cxp-hero::after { height: 2px; box-shadow: 0 0 10px rgba(46, 230, 240, .5); }
+
+/* =========================================================================
+   Logo v4: the emblem as a technical drawing on a blueprint sheet (director example, 06:39).
+   Lines are cool cyan hairlines, letters are bevelled steel, accents are thin light.
+   ========================================================================= */
+.cxp-hero { grid-template-columns: minmax(320px, 620px) minmax(0, 1fr); }
+.xp-core-wrap { max-width: 620px; aspect-ratio: 640 / 480; }
+.xp-core-wrap:has(.is-compact) { aspect-ratio: 404 / 372; max-width: 520px; }
+@media (max-width: 1100px) { .cxp-hero { grid-template-columns: 1fr; justify-items: center; text-align: center; } .cxp-hero-text { justify-items: center; } }
+
+/* sheet linework */
+.xp-sheet text { font-family: var(--mono); }
+.xp-frame-outer { fill: none; stroke: rgba(120, 200, 255, .38); stroke-width: 1.2; }
+.xp-frame-inner { fill: rgba(10, 18, 40, .35); stroke: rgba(120, 200, 255, .5); stroke-width: 1; }
+.xp-frame-ticks { stroke: rgba(120, 200, 255, .4); stroke-width: 1; }
+.xp-frame-ref text { font-size: 8px; letter-spacing: .1em; fill: rgba(159, 210, 255, .65); text-anchor: middle; }
+.xp-ring { fill: none; stroke: rgba(120, 200, 255, .55); stroke-width: 1.2; }
+.xp-ring-thick { stroke: rgba(120, 200, 255, .22); stroke-width: 5; }
+.xp-ring-dash { fill: none; stroke: rgba(120, 200, 255, .35); stroke-width: .8; stroke-dasharray: 4 4; }
+.xp-guide { fill: none; stroke: rgba(120, 200, 255, .2); stroke-width: .6; stroke-dasharray: 6 3 1 3; }
+.xp-centres circle { fill: none; stroke: rgba(120, 200, 255, .45); stroke-width: .7; }
+.xp-rot-arrow, .xp-rot-head { fill: none; stroke: rgba(159, 210, 255, .7); stroke-width: 1; stroke-linecap: round; }
+.xp-rotor { transform-origin: 280px 225px; animation: xpRotor 9s ease-in-out infinite; }
+.xp-dim, .xp-leader, .xp-detail-rule, .xp-tb-rule { fill: none; stroke: rgba(159, 210, 255, .6); stroke-width: .8; }
+.xp-dim { fill: none; }
+.xp-leader-dot { fill: rgba(159, 210, 255, .85); }
+.xp-label { font-size: 7.4px; letter-spacing: .14em; fill: rgba(200, 225, 255, .82); }
+.xp-caption { font-size: 8.5px; letter-spacing: .16em; fill: #d6e6ff; text-decoration: underline !important; }
+.xp-detail-box, .xp-tb { fill: rgba(7, 11, 24, .55); stroke: rgba(120, 200, 255, .55); stroke-width: 1; }
+.xp-tb-title { fill: #e8eefc; }
+.xp-tb-mark { font: 800 15px/1 var(--sans) !important; letter-spacing: .04em; fill: #d6dcea; }
+.xp-scanline { animation: xpScanSheet 7s linear infinite; }
+
+/* bevelled steel letters */
+.xp-glyph, .xp-glyph-text { font: 800 86px/1 var(--sans) !important; letter-spacing: 0; }
+.xp-glyph.xp-detail-c { font-size: 122px !important; }
+.xp-tb-small { font-size: 6.4px; letter-spacing: .1em; }
+.xp-tb-title { font-size: 7px; }
+.xp-glyph-deep { fill: #03060d; stroke: #03060d; stroke-width: 2; }
+.xp-glyph-mid { fill: #1c2438; stroke: #2a3448; stroke-width: 1; }
+.xp-glyph-face { stroke-width: 3; paint-order: stroke; }
+.xp-glyph-light { fill: none; stroke-width: .9; opacity: .95; filter: drop-shadow(0 0 1.6px rgba(120, 240, 255, .7)); }
+.xp-chisel { opacity: .9; }
+.xp-facet { fill: none; stroke: rgba(255, 255, 255, .16); stroke-width: .7; }
+.xp-checker { opacity: .85; }
+.xp-emblem .xp-glyph-face { transition: filter .3s; }
+.xp-core-link:hover .xp-glyph-light, .xp-core-link:focus-visible .xp-glyph-light { stroke-width: 1.3; filter: drop-shadow(0 0 3px rgba(120, 240, 255, .9)); }
+
+/* the light ribbon track */
+.xp-rib path { fill: none; stroke-linecap: round; }
+.xp-rib-thin .xp-rib-glow { stroke-width: 10; opacity: .14; }
+.xp-rib-thin .xp-rib-body { stroke: #0b1226; stroke-width: 6; }
+.xp-rib-thin .xp-rib-edge { stroke-width: 1.6; }
+.xp-rib-band .xp-rib-glow { stroke-width: 16; opacity: .14; }
+.xp-rib-band .xp-rib-body { stroke: #0b1226; stroke-width: 10; }
+.xp-rib-band .xp-rib-edge { stroke-width: 2; }
+.xp-rib-pulse { stroke: #f2fdff; stroke-width: 2.4; stroke-dasharray: 6 420; opacity: .9; animation: xpRibbon 4.2s linear infinite; animation-delay: calc(var(--t) * -1.1s); }
+
+/* nodes and core sized for the sheet */
+.xp-sheet .xp-node-label { font: 600 7.6px/1 var(--mono); letter-spacing: .14em; stroke-width: 3px; }
+.xp-node-short { display: none; font: 600 10px/1 var(--mono); letter-spacing: .12em; fill: #d4dbe8; paint-order: stroke; stroke: #070b18; stroke-width: 3px; }
+.xp-sheet.is-compact .xp-node-label { display: none; }
+.xp-sheet.is-compact .xp-node-short { display: inline; }
+.xp-node:focus-visible .xp-node-short { fill: var(--agent); }
+.xp-sheet .xp-core-count { font-size: 13px; }
+.xp-sheet .xp-shock { transform-origin: 280px 225px; }
+@media (pointer: coarse) { .xp-sheet .xp-node-label { font-size: 9.5px; } }
+/* Phone: the sheet is cropped to the emblem (fitSheet in platform.js); hide what falls at the edge. */
+.xp-sheet.is-compact .xp-callouts, .xp-sheet.is-compact .xp-dims, .xp-sheet.is-compact .xp-detail,
+.xp-sheet.is-compact .xp-title-block, .xp-sheet.is-compact .xp-frame, .xp-sheet.is-compact .xp-caption { display: none; }
+
+/* drafting motion: construction lines draw in on load, a slow scan line, ribbon pulses, easing rotor */
+.xp-guide, .xp-ring, .xp-dim, .xp-leader { stroke-dasharray: 700; animation: xpDraw 1.6s cubic-bezier(.4, 0, .2, 1) both; }
+.xp-guide { animation-delay: .2s; }
+.xp-dim, .xp-leader { animation-delay: .5s; }
+@keyframes xpDraw { from { stroke-dashoffset: 700; } to { stroke-dashoffset: 0; } }
+@keyframes xpScanSheet { from { transform: translateY(0); } to { transform: translateY(406px); } }
+@keyframes xpRibbon { from { stroke-dashoffset: 426; } to { stroke-dashoffset: 0; } }
+@keyframes xpRotor { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .xp-guide, .xp-ring, .xp-dim, .xp-leader, .xp-scanline, .xp-rib-pulse, .xp-rotor { animation: none !important; }
+  .xp-guide, .xp-ring, .xp-dim, .xp-leader { stroke-dasharray: none; }
+  .xp-guide { stroke-dasharray: 6 3 1 3; }
+  .xp-scanline, .xp-rib-pulse { display: none; }
+}
+
+/* blueprint touches across the Hub: hairline grid on panels, corner registration marks, micro-labels */
+.cxp-panel, .cxp-crew, .cxp-tile, .cxp-column, .cxp-office-head {
+  background: linear-gradient(rgba(120, 200, 255, .035) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgba(120, 200, 255, .035) 1px, transparent 1px) 0 0 / 24px 24px, var(--cxp-grain), var(--cxp-metal); }
+.cxp-crew, .cxp-tile, .cxp-record-card, .cxp-office-head { position: relative; }
+.cxp-crew::before, .cxp-tile::before, .cxp-record-card::before, .cxp-office-head::before { content: ""; position: absolute; inset: 5px; pointer-events: none;
+  background: linear-gradient(rgba(159, 210, 255, .5), rgba(159, 210, 255, .5)) 0 0 / 8px 1px no-repeat,
+    linear-gradient(rgba(159, 210, 255, .5), rgba(159, 210, 255, .5)) 0 0 / 1px 8px no-repeat,
+    linear-gradient(rgba(159, 210, 255, .5), rgba(159, 210, 255, .5)) 100% 100% / 8px 1px no-repeat,
+    linear-gradient(rgba(159, 210, 255, .5), rgba(159, 210, 255, .5)) 100% 100% / 1px 8px no-repeat; }
+.cxp-micro { font: 600 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--cxp-faint); }
+.cxp-crew .cxp-micro { position: absolute; top: 9px; right: 12px; }

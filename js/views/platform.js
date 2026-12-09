@@ -136,7 +136,9 @@ const ackBadge = '<span class="cxp-kind tone-handoff" title="Sent, but the agent
 function crewCard(member) {
   const current = member.currentAssignment;
   const availability = member.connected ? member.availability : 'not connected';
+  const node = CREW_ORDER.indexOf(member.agent);
   return `<article class="cxp-crew agent-${esc(member.agent)}" aria-label="${esc(member.name)}">
+    <span class="cxp-micro" aria-hidden="true">${node >= 0 ? `Node ${String(node + 1).padStart(2, '0')}` : 'Crew'}</span>
     <div class="cxp-crew-top"><span class="cxp-avatar" aria-hidden="true">${esc(member.name.slice(0, 1))}</span>
       <div><h3><a class="cxp-crew-office" href="${officeHref(member.agent)}">${esc(member.name)}<span class="visually-hidden">: open office</span></a></h3><small>${esc(CREW_ROLES[member.agent] || '')}</small></div></div>
     <p class="cxp-avail avail-${esc(availability.replace(' ', '-'))}"><span aria-hidden="true"></span>${esc(availability)}
@@ -247,13 +249,27 @@ function xpCore() {
       const [state, text] = nodeState(member);
       return { agent: member.agent, name: member.name, state, text, href: officeHref(member.agent) };
     });
-  return `<div class="xp-core-wrap">${logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox' })}${logo.breakdownCaption()}</div>`;
+  const build = hubHealth?.buildInfo?.short || 'local';
+  const date = new Date().toISOString().slice(0, 10);
+  return `<div class="xp-core-wrap">${logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox', build, date })}${logo.breakdownCaption()}</div>`;
 }
 
 /** Called by the shell after each render: starts the Studio background and the long-press caption. */
 export function afterRender() {
   field.mount(document.querySelector('.xp-field'));
+  fitSheet();
 }
+
+// On narrow screens the emblem sheet is cropped to the emblem itself (dimensions, callouts, the
+// Detail A inset and the title block fall outside), so the nodes keep 44 px touch targets.
+const NARROW = matchMedia('(max-width: 720px)');
+function fitSheet() {
+  const svg = document.querySelector('.xp-sheet');
+  if (!svg) return;
+  svg.setAttribute('viewBox', svg.dataset[NARROW.matches ? 'viewboxCompact' : 'viewboxFull']);
+  svg.classList.toggle('is-compact', NARROW.matches);
+}
+NARROW.addEventListener?.('change', fitSheet);
 
 // Long-press (touch) on the monogram shows the icon breakdown caption for a few seconds.
 let pressTimer = 0;

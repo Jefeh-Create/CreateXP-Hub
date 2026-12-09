@@ -352,7 +352,7 @@ class AgentOffices(HttpBase):
         # Logo v2: the nodes are drawn by js/core/logo.js (rendered in test_logo_v2); the view
         # still gives each node its office address.
         self.assertIn("href: officeHref(member.agent)", source)
-        self.assertIn("logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox' })", source)
+        self.assertIn("logo.heroCore({ nodes, count, surge, queueHref: '#cxp-inbox', build, date })", source)
         self.assertIn('href="${officeHref(member.agent)}">${esc(member.name)}', source)
         self.assertIn("'cxp-agent': guard(agentOffice)", source)
         app = (ROOT / "js" / "app.js").read_text(encoding="utf-8")

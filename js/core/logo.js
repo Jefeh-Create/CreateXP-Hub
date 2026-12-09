@@ -1,9 +1,11 @@
-// Create XP logo system v3: the "CXP" monogram and the CREATeXP wordmark, given
-// a machined-metal finish (chamfered graphite ribbons, brushed grain, engraved channels with thin
-// inlaid light, HUD ticks) and an infinity light trail through the letters that carries the agent nodes.
+// Create XP logo system v4. The hero is the emblem as a technical drawing on a blueprint sheet:
+// bevelled steel block letters C R E / A T E / X P in a ring, a looping light ribbon woven through
+// them, a checkered P stem, construction lines, dimensions, callouts, a Detail A inset and a title
+// block. The agent nodes ride on the ribbon; the core sits at the centre crosshair on the T.
+// The compact variants keep the machined-metal "CXP" monogram (chamfered graphite, light inlays).
 //
 // Every variant is built here as an SVG string, by hand, with no raster images:
-//   heroCore()      the living XP Core on Studio Command (nodes, core count, motion layers)
+//   heroCore()      the emblem sheet on Studio Command (nodes, core count, drafting motion)
 //   topbarMark()    the compact monogram for the top bar
 //   appIcon()       the rounded-square app icon, also used as the favicon (appIconDataUri())
 //   pillBadge()     the "CXP CREATeXP" pill
@@ -22,7 +24,6 @@ export const ROLE = { claude: 'claudius', copilot: 'copilot', codex: 'codex', ge
 // ---------------------------------------------------------------- geometry (one drawing, 360 × 300)
 // The monogram is drawn once in these coordinates; every variant scales it with its viewBox.
 const W = 22;                                  // ribbon width
-const CORE = { x: 182, y: 118 };               // the X crossing: the core
 const LETTERS = {
   // C ring: centre (96,118), r 50, open to the right (−50° … +50°).
   c: 'M128.1 79.7 A50 50 0 1 0 128.1 156.3',
@@ -30,21 +31,7 @@ const LETTERS = {
   xFront: 'M138 186 L226 50',                  // "/" runs in front
   p: 'M250 186 V52 H268 A33 33 0 0 1 268 118 H250'
 };
-// The light trail: a lemniscate through the X crossing. Half of each loop is drawn behind the
-// letters and half in front, so the trail reads as passing through them.
-const WIRE = {
-  back: ['M36 118 C36 176 146 176 182 118', 'M182 118 C218 60 324 60 324 118'],
-  front: ['M182 118 C146 60 36 60 36 118', 'M324 118 C324 176 218 176 182 118']
-};
-/** Where each agent sits: on the C ring and on the light trail. */
-export const NODE_POSITIONS = {
-  claude: { x: 38, y: 118, label: 'below' },     // C: the far side of the ring
-  copilot: { x: 95, y: 74.5, label: 'above' },   // where the trail crosses the top of the C
-  codex: { x: 265, y: 74.5, label: 'above' },    // top of the right loop
-  gemini: { x: 324, y: 118, label: 'below' },    // the far side of the right loop
-  hydrogen: { x: 265, y: 161.5, label: 'below' } // bottom of the right loop
-};
-export const CORE_POSITION = CORE;
+
 
 // ---------------------------------------------------------------- shared definitions
 // Machined metal: banded silver-to-graphite gradients (no filters, so it stays cheap on phones).
@@ -96,122 +83,219 @@ function letters(p, opts = {}) {
     <g class="xp-letter" data-letter="p"><title>P · Experience and performance</title>${gap('M250 180 V58')}${ribbon(p, LETTERS.p, 'p', opts)}</g>`;
 }
 
-/** Precision details: micro-ticks round the C ring, vias on its circuit trace. */
-function machining() {
-  const ticks = [];
-  for (let deg = 60; deg <= 300; deg += 6) {
-    const a = deg * Math.PI / 180, r1 = 64, r2 = deg % 30 === 0 ? 70 : 67;
-    ticks.push(`M${(96 + r1 * Math.cos(a)).toFixed(1)} ${(118 + r1 * Math.sin(a)).toFixed(1)}L${(96 + r2 * Math.cos(a)).toFixed(1)} ${(118 + r2 * Math.sin(a)).toFixed(1)}`);
-  }
-  const vias = [150, 200, 250].map((deg) => { const a = deg * Math.PI / 180; return `<circle class="xp-via" cx="${(96 + 50 * Math.cos(a)).toFixed(1)}" cy="${(118 + 50 * Math.sin(a)).toFixed(1)}" r="2.2"/>`; }).join('');
-  return `<path class="xp-ticks" d="${ticks.join('')}"/>${vias}`;
+// ---------------------------------------------------------------- the emblem sheet (hero, v4)
+// A technical drawing of the emblem on a blueprint sheet (640 × 480): bevelled steel block letters
+// C R E / A T E / X P inside a ring, a looping light ribbon woven through them, a checkered P stem,
+// construction lines, dimensions, callouts, a Detail A inset and a title block. The agent nodes
+// ride on the ribbon; the core sits at the centre crosshair on the T.
+const SHEET = { w: 640, h: 480 };
+const EMBLEM = { x: 280, y: 225, r: 168 };
+const GLYPHS = [ // [letter, x, baseline]
+  ['C', 200, 168], ['R', 280, 168], ['E', 360, 168],
+  ['A', 200, 258], ['T', 280, 258], ['E', 360, 258],
+  ['X', 236, 348], ['P', 326, 348]
+];
+// The ribbon: a thin looping track through the middle row and a wider band round the bottom.
+// Each part is split so it passes behind some letters and in front of others.
+const RIBBON = {
+  back: [['thin', 'M250 232 C280 268 330 262 360 228'], ['band', 'M112 322 C108 292 160 306 205 340']],
+  front: [['thin', 'M108 238 C150 190 220 196 250 232'], ['thin', 'M360 228 C390 194 440 196 452 222'],
+    ['band', 'M205 340 C260 382 370 388 425 350 C452 330 458 300 434 296']]
+};
+export const NODE_POSITIONS = {
+  claude: { x: 108, y: 238, label: 'above', no: '01' },     // the ribbon's start, left of the A
+  copilot: { x: 183.5, y: 203.5, label: 'above', no: '02' }, // on the ribbon over the A
+  codex: { x: 452, y: 222, label: 'right', no: '03' },     // the ribbon's far loop, right of the E
+  gemini: { x: 140, y: 307, label: 'left', no: '04' },     // the band, under the A
+  hydrogen: { x: 425, y: 350, label: 'below', no: '05' }   // the band, right of the P
+};
+export const CORE_POSITION = { x: EMBLEM.x, y: EMBLEM.y };
+/** viewBoxes: the whole sheet, and the emblem alone for narrow screens (keeps 44 px targets). */
+export const VIEWBOX = { full: `0 0 ${SHEET.w} ${SHEET.h}`, compact: '78 40 404 372' };
+
+function sheetDefs(p) {
+  const glyphs = GLYPHS.map(([ch, x, y]) => `<text x="${x}" y="${y}" text-anchor="middle">${ch}</text>`).join('');
+  return `<defs>
+    <linearGradient id="${p}-steel" gradientUnits="userSpaceOnUse" x1="0" y1="90" x2="0" y2="350">
+      ${stops([[0, '#c9d2e3'], [.12, '#6c7894'], [.2, '#e8edf6'], [.36, '#46516c'], [.5, '#aeb9cf'], [.62, '#3a4560'], [.78, '#9aa6bd'], [1, '#2a3346']])}</linearGradient>
+    <linearGradient id="${p}-rim" gradientUnits="userSpaceOnUse" x1="150" y1="90" x2="420" y2="360">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#7d89a6"/><stop offset="1" stop-color="#0b1020"/></linearGradient>
+    <linearGradient id="${p}-light" gradientUnits="userSpaceOnUse" x1="150" y1="100" x2="420" y2="350">
+      <stop offset="0" stop-color="#5ff0f6"/><stop offset=".55" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
+    <linearGradient id="${p}-ribbon" gradientUnits="userSpaceOnUse" x1="100" y1="0" x2="460" y2="0">
+      <stop offset="0" stop-color="#5ff0f6"/><stop offset=".5" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
+    <linearGradient id="${p}-scanband" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ff0f6" stop-opacity="0"/><stop offset="1" stop-color="#5ff0f6" stop-opacity=".1"/></linearGradient>
+    <radialGradient id="${p}-energy"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#9ff8fc"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
+    <pattern id="${p}-check" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#151d31"/><rect width="6" height="6" fill="#c9d2e3"/><rect x="6" y="6" width="6" height="6" fill="#c9d2e3"/></pattern>
+    <pattern id="${p}-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width=".6" height="6" fill="#ffffff" fill-opacity=".14"/></pattern>
+    <clipPath id="${p}-glyphs" class="xp-glyph-text">${glyphs}</clipPath>
+    <clipPath id="${p}-pstem"><text class="xp-glyph-text" x="326" y="348" text-anchor="middle">P</text></clipPath>
+    <clipPath id="${p}-detail"><rect x="482" y="300" width="132" height="92"/></clipPath>
+  </defs>`;
 }
 
-/** HUD measurement ring: ticks every 6°, longer every 30°. */
-function hudRing(cx, cy, r) {
-  const marks = [];
-  for (let deg = 0; deg < 360; deg += 6) {
-    const a = deg * Math.PI / 180, r2 = r + (deg % 30 === 0 ? 8 : 4);
-    marks.push(`M${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}L${(cx + r2 * Math.cos(a)).toFixed(1)} ${(cy + r2 * Math.sin(a)).toFixed(1)}`);
-  }
-  return `<path class="xp-hud-ticks" d="${marks.join('')}"/>`;
+/** Bevelled steel block letters: extrusion, steel face with a lit rim, chisel hatching, a thin light edge. */
+function emblemLetters(p) {
+  const each = (cls, attrs) => GLYPHS.map(([ch, x, y]) => `<text class="${cls}" x="${x}" y="${y}" text-anchor="middle"${attrs}>${ch}</text>`).join('');
+  return `<g class="xp-extrude" transform="translate(4 4)" aria-hidden="true">${each('xp-glyph xp-glyph-deep', '')}</g>
+    <g class="xp-extrude" transform="translate(2 2)" aria-hidden="true">${each('xp-glyph xp-glyph-mid', '')}</g>
+    <g class="xp-faces">${each('xp-glyph xp-glyph-face', ` fill="url(#${p}-steel)" stroke="url(#${p}-rim)"`)}</g>
+    <g clip-path="url(#${p}-glyphs)" aria-hidden="true"><rect class="xp-chisel" x="150" y="90" width="270" height="270" fill="url(#${p}-hatch)"/>
+      <path class="xp-facet" d="M150 104L420 344M150 344L420 104M150 135h270M150 225h270M150 315h270"/></g>
+    <g clip-path="url(#${p}-pstem)" aria-hidden="true"><rect class="xp-checker" x="292" y="278" width="24" height="72" fill="url(#${p}-check)"/></g>
+    <g class="xp-edges" aria-hidden="true">${each('xp-glyph xp-glyph-light', ` stroke="url(#${p}-light)"`)}</g>`;
 }
 
-function trail(p, part, pulse = true) {
-  // A thin light trail through the letters; sparse data pulses run along it toward the agents.
-  return WIRE[part].map((d, i) => `<path class="xp-trail-glow" d="${d}" stroke="url(#${p}-trail)"/><path class="xp-trail" d="${d}" stroke="url(#${p}-trail)"/>`
-    + (pulse ? `<path class="xp-trail-pulse" d="${d}" style="--t:${i}"/>` : '')).join('');
+function lightRibbon(p, part) {
+  return RIBBON[part].map(([kind, d], i) => `<g class="xp-rib xp-rib-${kind}">
+      <path class="xp-rib-glow" d="${d}" stroke="url(#${p}-ribbon)"/><path class="xp-rib-body" d="${d}"/>
+      <path class="xp-rib-edge" d="${d}" stroke="url(#${p}-ribbon)"/><path class="xp-rib-pulse" d="${d}" style="--t:${i + (part === 'front' ? 2 : 0)}"/></g>`).join('');
 }
 
-// ---------------------------------------------------------------- variants
+function sheetFrame() {
+  const cols = 'ABCDEF'.split('').map((ch, i) => { const x = 24 + (i + .5) * (592 / 6); return `<text x="${x.toFixed(0)}" y="19">${ch}</text><text x="${x.toFixed(0)}" y="470">${ch}</text>`; }).join('');
+  const rows = [1, 2, 3, 4].map((n, i) => { const y = 24 + (i + .5) * (432 / 4) + 3; return `<text x="16" y="${y.toFixed(0)}">${n}</text><text x="624" y="${y.toFixed(0)}">${n}</text>`; }).join('');
+  const colTicks = [1, 2, 3, 4, 5].map((i) => { const x = (24 + i * 592 / 6).toFixed(0); return `M${x} 8v16M${x} 456v16`; }).join('');
+  const rowTicks = [1, 2, 3].map((i) => { const y = (24 + i * 108).toFixed(0); return `M8 ${y}h16M616 ${y}h16`; }).join('');
+  return `<g class="xp-frame" aria-hidden="true">
+      <rect class="xp-frame-outer" x="8" y="8" width="624" height="464"/><rect class="xp-frame-inner" x="24" y="24" width="592" height="432"/>
+      <path class="xp-frame-ticks" d="${colTicks}${rowTicks}"/><g class="xp-frame-ref">${cols}${rows}</g></g>`;
+}
+
+function construction() {
+  const { x, y, r } = EMBLEM;
+  const centres = GLYPHS.map(([, gx, gy]) => `<circle cx="${gx}" cy="${gy - 32}" r="3"/>`).join('');
+  return `<g class="xp-construct" aria-hidden="true">
+      <circle class="xp-ring" cx="${x}" cy="${y}" r="${r}"/><circle class="xp-ring xp-ring-thick" cx="${x}" cy="${y}" r="${r - 6}"/>
+      <circle class="xp-ring-dash" cx="${x}" cy="${y}" r="${r - 20}"/>
+      <path class="xp-guide" d="M84 ${y}H476M${x} 40V410M150 95L410 355M410 95L150 355M150 135H410M150 315H410"/>
+      <g class="xp-centres">${centres}</g>
+      <g class="xp-rotor"><path class="xp-rot-arrow" d="M${x + 128} ${y - 118} A174 174 0 0 1 ${x + 172} ${y - 30}"/><path class="xp-rot-head" d="M${x + 172} ${y - 30} l-7 -9 m7 9 l5 -10"/>
+        <path class="xp-rot-arrow" d="M${x - 128} ${y + 118} A174 174 0 0 1 ${x - 172} ${y + 30}"/><path class="xp-rot-head" d="M${x - 172} ${y + 30} l7 9 m-7 -9 l-5 10"/></g>
+    </g>`;
+}
+
+function dimensions() {
+  return `<g class="xp-dims" aria-hidden="true">
+      <path class="xp-dim" d="M152 50H408M152 44v40M408 44v40M152 50l8 -3v6zM408 50l-8 -3v6z"/>
+      <text class="xp-label" x="280" y="44" text-anchor="middle">OVERALL WIDTH: 320 MM</text>
+      <path class="xp-dim" d="M92 94V356M86 94h40M86 356h40M92 94l-3 8h6zM92 356l-3 -8h6z"/>
+      <text class="xp-label" transform="translate(86 225) rotate(-90)" text-anchor="middle">OVERALL HEIGHT: 320 MM</text>
+    </g>`;
+}
+
+function callouts() {
+  const c = (x1, y1, x2, y2, tx, ty, lines, anchor = 'start') => `<path class="xp-leader" d="M${x1} ${y1}L${x2} ${y2}"/><circle class="xp-leader-dot" cx="${x1}" cy="${y1}" r="2"/>
+      <text class="xp-label" x="${tx}" y="${ty}" text-anchor="${anchor}">${lines.map((l, i) => `<tspan x="${tx}" dy="${i ? 9 : 0}">${l}</tspan>`).join('')}</text>`;
+  return `<g class="xp-callouts" aria-hidden="true">
+      ${c(166, 122, 120, 104, 38, 100, ['3D BEVELED', 'LETTERFORM'])}
+      ${c(160, 312, 118, 380, 38, 384, ['LOOPING', 'RIBBON TRACK'])}
+      ${c(304, 340, 316, 386, 300, 396, ['CHECKERED', 'TRACK ELEMENT'])}
+    </g>`;
+}
+
+function detailA(p) {
+  return `<g class="xp-detail" aria-hidden="true">
+      <rect class="xp-detail-box" x="482" y="300" width="132" height="116"/>
+      <g clip-path="url(#${p}-detail)">
+        <text class="xp-glyph xp-glyph-deep xp-detail-c" x="551" y="389" text-anchor="middle">C</text>
+        <text class="xp-glyph xp-glyph-face xp-detail-c" x="548" y="386" text-anchor="middle" fill="url(#${p}-steel)" stroke="url(#${p}-rim)">C</text>
+        <text class="xp-glyph xp-glyph-light xp-detail-c" x="548" y="386" text-anchor="middle" stroke="url(#${p}-light)">C</text>
+        <path class="xp-guide" d="M482 346H614M548 300V392M500 310L600 392"/>
+      </g>
+      <path class="xp-detail-rule" d="M482 392H614"/>
+      <text class="xp-label" x="548" y="403" text-anchor="middle">DETAIL A – LETTERFORM</text>
+      <text class="xp-label" x="548" y="412" text-anchor="middle">BEVEL GEOMETRY</text>
+    </g>`;
+}
+
+function titleBlock(build, date) {
+  return `<g class="xp-title-block" aria-hidden="true">
+      <rect class="xp-tb" x="300" y="422" width="316" height="34"/><path class="xp-tb-rule" d="M352 422V456M352 439H616M540 439V456"/>
+      <text class="xp-tb-mark" x="326" y="444" text-anchor="middle">CXP</text>
+      <text class="xp-label xp-tb-title" x="358" y="433">CREATE XP · TECHNICAL SPECIFICATION: EMBLEM</text>
+      <text class="xp-label xp-tb-small" x="358" y="450">R&amp;D · BUILD ${esc(build)} · ${esc(date)}</text>
+      <text class="xp-label xp-tb-small" x="578" y="450" text-anchor="middle">SHEET 01/01 · 1:1</text>
+    </g>`;
+}
+
 /**
- * The hero XP Core.
+ * The hero XP Core: the emblem on its blueprint sheet.
  * @param {object} o
  * @param {Array<{agent:string,name:string,state:string,text:string,href:string}>} o.nodes agent nodes
  * @param {number} o.count Needs-you count
  * @param {boolean} [o.surge] the count just grew
  * @param {string} [o.queueHref]
+ * @param {string} [o.build] short build id for the title block
+ * @param {string} [o.date] date for the title block
  */
-export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#cxp-inbox' } = {}) {
+export function heroCore({ nodes = [], count = 0, surge = false, queueHref = '#cxp-inbox', build = 'local', date = '' } = {}) {
   const p = 'xph';
   const n = Number(count) || 0;
+  const { x: cx, y: cy } = CORE_POSITION;
   const summary = nodes.map((node) => `${node.name} ${node.text}`).join('; ');
   const nodeMarkup = nodes.map((node, index) => {
     const at = NODE_POSITIONS[node.agent];
     if (!at) return '';
     const role = ROLE[node.agent] || node.agent;
-    const ly = at.label === 'above' ? -22 : 30;
+    const label = `NODE ${at.no} · ${node.name.split(' ')[0].toUpperCase()}`;
+    const [lx, ly, anchor] = at.label === 'above' ? [0, -20, 'middle'] : at.label === 'below' ? [0, 27, 'middle'] : at.label === 'left' ? [-20, -16, 'end'] : [20, -16, 'start'];
     return `<a class="xp-node agent-${esc(node.agent)} is-${esc(node.state)}" data-role="${esc(role)}" href="${esc(node.href)}" style="--i:${index}"
         aria-label="${esc(node.name)}: ${esc(node.text)}. Open office">
       <title>${esc(node.name)} · ${esc(node.text)}</title>
       <g class="xp-node-body" transform="translate(${at.x} ${at.y})">
-        <circle class="xp-node-hit" r="26"/>
-        <circle class="xp-node-halo" r="17"/>
-        <circle class="xp-node-socket" r="12.5"/>
-        <circle class="xp-node-orbit" r="15.5"/>
-        <circle class="xp-node-ring" r="8"/>
-        <circle class="xp-node-dot" r="3.6"/>
-        <path class="xp-node-cross" d="M-19 0h-4M19 0h4M0 -19v-4M0 19v4"/>
-        <text class="xp-node-label" y="${ly}" text-anchor="middle">${esc(node.name.split(' ')[0].toUpperCase())}</text>
+        <circle class="xp-node-hit" r="32"/>
+        <circle class="xp-node-halo" r="15"/>
+        <circle class="xp-node-socket" r="10.5"/>
+        <circle class="xp-node-orbit" r="13.5"/>
+        <circle class="xp-node-ring" r="6.8"/>
+        <circle class="xp-node-dot" r="3"/>
+        <text class="xp-node-label" x="${lx}" y="${ly}" text-anchor="${anchor}">${esc(label)}</text>
+        <text class="xp-node-short" y="${at.y > 300 ? 28 : -19}" text-anchor="middle">${esc(node.name.split(' ')[0].toUpperCase())}</text>
       </g></a>`;
   }).join('');
-  // A short, sparse burst of light from the core, used only when the Needs-you count grows.
   const sparks = Array.from({ length: 8 }, (_, i) => {
     const a = (i / 8) * Math.PI * 2 + .39;
-    const r = 58 + (i % 2) * 18;
-    return `<circle class="xp-spark" r="1.1" cx="${CORE.x}" cy="${CORE.y}"
-      style="--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r * .7).toFixed(1)}px;--d:${(i * .05).toFixed(2)}s"/>`;
+    const r = 46 + (i % 2) * 16;
+    return `<circle class="xp-spark" r="1.1" cx="${cx}" cy="${cy}"
+      style="--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r).toFixed(1)}px;--d:${(i * .05).toFixed(2)}s"/>`;
   }).join('');
-  return `<svg class="xp-core${n ? ' has-needs' : ''}${surge ? ' surge' : ''}" viewBox="-7 0 360 300" role="group"
+  return `<svg class="xp-core xp-sheet${n ? ' has-needs' : ''}${surge ? ' surge' : ''}" viewBox="${VIEWBOX.full}"
+      data-viewbox-full="${VIEWBOX.full}" data-viewbox-compact="${VIEWBOX.compact}" role="group"
       aria-label="Create XP core: ${n} item${n === 1 ? '' : 's'} need you${summary ? `; ${esc(summary)}` : ''}">
-    ${defs(p)}
-    <defs>
-      <radialGradient id="${p}-aura"><stop offset="0" stop-color="#5a6cff" stop-opacity=".2"/><stop offset=".6" stop-color="#2ee6f0" stop-opacity=".04"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
-      <linearGradient id="${p}-band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-      <linearGradient id="${p}-word" gradientUnits="userSpaceOnUse" x1="0" y1="214" x2="0" y2="252">${stops([[0, '#ffffff'], [.45, '#dde3ee'], [.55, '#8f9bb5'], [.8, '#c9d2e3'], [1, '#f2f5fb']])}</linearGradient>
-      <linearGradient id="${p}-xp" gradientUnits="userSpaceOnUse" x1="222" y1="0" x2="282" y2="0"><stop offset="0" stop-color="#5ff0f6"/><stop offset=".5" stop-color="#9b86ff"/><stop offset="1" stop-color="#ff8a5c"/></linearGradient>
-      <radialGradient id="${p}-energy"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="#9ff8fc"/><stop offset="1" stop-color="#2ee6f0" stop-opacity="0"/></radialGradient>
-      <mask id="${p}-glassmask" maskUnits="userSpaceOnUse" x="0" y="0" width="360" height="220">
-        ${[LETTERS.c, LETTERS.xBack, LETTERS.xFront, LETTERS.p].map((d) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${W}"/>`).join('')}
-      </mask>
-    </defs>
+    ${sheetDefs(p)}
     <g class="xp-layer xp-back" aria-hidden="true">
-      <circle class="xp-aura" cx="${CORE.x}" cy="${CORE.y}" r="160" fill="url(#${p}-aura)"/>
-      <circle class="xp-reticle" cx="${CORE.x}" cy="${CORE.y}" r="146"/>
-      <circle class="xp-reticle xp-reticle-in" cx="${CORE.x}" cy="${CORE.y}" r="112"/>
-      ${hudRing(CORE.x, CORE.y, 146)}
-      <path class="xp-reticle-tick" d="M${CORE.x} -30v16M${CORE.x} 250v16M${CORE.x - 160} ${CORE.y}h16M${CORE.x + 144} ${CORE.y}h16"/>
-      <text class="xp-spec-label" x="6" y="16">CXP // CORE · REV 3</text>
-      <text class="xp-spec-label" x="352" y="16" text-anchor="end">NODES 05 · LINK ∞</text>
-      <text class="xp-spec-label" x="6" y="212">Ø 100 · 22 MM</text>
-      <path class="xp-sweep" d="M${CORE.x} -28 A146 146 0 0 1 ${CORE.x + 126.4} ${CORE.y - 73}"/>
-      <path class="xp-cross" d="M60 86h10M65 81v10M300 166h10M305 161v10M150 30h8M154 26v8"/>
-      <g class="xp-trail-back">${trail(p, 'back')}</g>
+      ${sheetFrame()}
+      ${construction()}
+      ${dimensions()}
+      ${callouts()}
+      ${detailA(p)}
+      ${titleBlock(build, date)}
+      <text class="xp-label xp-caption" x="200" y="420" text-anchor="middle">MAIN FRONT ELEVATION – EMBLEM ASSEMBLY</text>
+      <g class="xp-rib-back">${lightRibbon(p, 'back')}</g>
+      <rect class="xp-scanline" x="24" y="24" width="592" height="14" fill="url(#${p}-scanband)"/>
     </g>
     <a class="xp-layer xp-front xp-core-link" data-role="core" href="${esc(queueHref)}" aria-label="CreateXP core. Open the Needs you queue (${n})">
       <title>CreateXP · ${n} need${n === 1 ? 's' : ''} you · open the queue</title>
-      <g class="xp-monogram">${letters(p)}<g class="xp-machining" aria-hidden="true">${machining()}</g></g>
-      <g class="xp-sheen" mask="url(#${p}-glassmask)" aria-hidden="true"><rect class="xp-sheen-band" x="-80" y="20" width="26" height="190" fill="url(#${p}-band)"/></g>
-      <g class="xp-trail-front" aria-hidden="true">${trail(p, 'front')}</g>
+      <g class="xp-wordmark xp-emblem" data-role="wordmark"><title>CREATeXP emblem</title>${emblemLetters(p)}</g>
+      <g class="xp-rib-front" aria-hidden="true">${lightRibbon(p, 'front')}</g>
       <g class="xp-sparks" aria-hidden="true">${sparks}</g>
-      <circle class="xp-shock" cx="${CORE.x}" cy="${CORE.y}" r="30"/>
-      <g class="xp-core-gem" transform="translate(${CORE.x} ${CORE.y})">
-        <circle class="xp-core-hit" r="26"/>
-        <circle class="xp-core-socket" r="17"/>
-        <circle class="xp-core-ring" r="13"/>
+      <circle class="xp-shock" cx="${cx}" cy="${cy}" r="24"/>
+      <g class="xp-core-gem" transform="translate(${cx} ${cy})">
+        <circle class="xp-core-hit" r="30"/>
+        <circle class="xp-core-socket" r="15"/>
+        <circle class="xp-core-ring" r="11.5"/>
         ${n ? `<text class="xp-core-count" y="5" text-anchor="middle">${n > 99 ? '99+' : n}</text>`
-    : `<circle class="xp-core-energy" r="7" fill="url(#${p}-energy)"/>`}
-      </g>
-      <g class="xp-wordmark" data-role="wordmark">
-        <text class="xp-word" x="173" y="250" text-anchor="middle"><tspan fill="url(#${p}-word)">CREAT</tspan><tspan class="xp-word-e" fill="url(#${p}-word)">e</tspan><tspan class="xp-word-xp" fill="url(#${p}-word)" stroke="url(#${p}-xp)">XP</tspan></text>
-        <text class="xp-word-sub" x="173" y="274" text-anchor="middle">INTERACTIVE WEB EXPERIENCES</text>
-        <text class="xp-word-tag" x="173" y="292" text-anchor="middle">EXPERIENCE DESIGN LAB · FUTURE TECH</text>
+    : `<circle class="xp-core-energy" r="6" fill="url(#${p}-energy)"/>`}
       </g>
     </a>
     <g class="xp-layer xp-mid">${nodeMarkup}</g>
   </svg>`;
 }
 
+// ---------------------------------------------------------------- compact variants
 /** The compact monogram for the top bar and the pill (no trail, grain or machining: too small). */
 export function topbarMark(prefix = 'xpt', size = { width: 52, height: 30 }) {
   return `<svg class="xp-mark-compact" viewBox="26 34 294 170" width="${size.width}" height="${size.height}" aria-hidden="true" focusable="false">
