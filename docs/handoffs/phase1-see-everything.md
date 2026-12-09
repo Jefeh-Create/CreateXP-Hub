@@ -413,3 +413,17 @@ Why: the video palette gives the Hub an identity no generic dashboard has, and t
 - `git log --all -- docs/director-remote-access-2026-12-08.md` now lists only the two old commits, reachable only from the backup branch; filter-branch's own `refs/original` backup was deleted (it duplicated the backup branch);
 - `createxp-platform-phase2` (head `4d1a46b`, based on `4094dfb`) never contained the note and is unaffected;
 - 124 tests pass on the rewritten branch. **The backup branch is kept until the director confirms it can be deleted**; until then, do not push with `--all` or `--mirror`.
+
+### Logo v9: the director's artwork is the logo (director, 2026-12-09 08:28)
+
+> "make the logo this texture the styling and filled in style of the current logo look cheap" (attached: the master still, saved as `logo-import\createxp-logo-master-still.png`, 1344 × 756).
+
+**Commit:** `1e4c972` (+ a label-position nudge and this docs commit).
+
+- **No more hand-drawn letters.** `assets/brand/` holds the artwork cut from the master: `cxp-mark` (430 × 275), `cxp-mark-sm` (215 × 138), `createxp-wordmark` (495 × 86) and `cxp-tile` (154 × 154), each as WebP and PNG, plus `cxp-tile-32.png` (favicon) and `cxp-tile-180.png` (touch icon). The navy background was keyed out to alpha in the browser (soft luminance key against the sampled background `#122231`, colours un-premultiplied) so the glow blends into the Hub. No upscaling; the hero draws the 430 px art at about 300 px.
+- **Interaction and light on top** (`heroCore`): an SVG overlay in the artwork's own pixels (viewBox 0 0 430 275) with transparent 35 px-radius hit areas and soft LED rings for the crew on the art's orbit arcs, the core at the X crossing (212, 131; opens the oldest item), a flare and dust. A blurred copy of the art breathes behind it; a light sweep is masked to the art's alpha (`mask-image`). The wordmark is the art; "Make technology an experience." is real text beneath it. Tilt moves art and overlay together; reduced motion shows the still art.
+- **Top bar, pill, favicon:** the half-size mark (with the existing back-glow), the mark + wordmark art, the 32 px tile.
+- **Server:** `/assets/brand/<name>.png|webp` is served by the Hub profile only (`BRAND_ASSET` in `server.py`, explicit image types); MycoHub returns 404 and its index stays byte-identical.
+- **Checks:** 126 tests pass; no page errors; core → the oldest item; Gemini node → `#agents/gemini`; corner logo → dashboard; favicon is the tile; iPhone targets 47 px; reduced motion runs no animations.
+- **Screenshots:** `logo-v9-01` … `06`, including `logo-v9-04-side-by-side-with-master.png`.
+- **Limits:** the art is 430 px wide, so on very large or high-density screens it is slightly soft (sharper art needs a higher-resolution export of the same design). The old v3–v8 logo CSS rules are left in `createxp.css` unused; a later tidy can remove them.

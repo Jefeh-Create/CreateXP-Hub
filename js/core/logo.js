@@ -36,10 +36,10 @@ export const ASSETS = {
 const CORE = { x: 212, y: 131 };            // where the X strokes cross
 /** The crew sit on the artwork's orbit arcs, clear of the letters' centres. */
 export const NODE_POSITIONS = {
-  claude: { x: 26, y: 150, label: 'below' },    // the left orbit arc, beside the C
+  claude: { x: 40, y: 150, label: 'below' },    // the left orbit arc, beside the C
   copilot: { x: 150, y: 26, label: 'above' },   // the top arc, over the X's left arm
   codex: { x: 322, y: 30, label: 'above' },     // the top arc, over the P
-  gemini: { x: 410, y: 150, label: 'below' },   // the right orbit arc, beside the P
+  gemini: { x: 396, y: 150, label: 'below' },   // the right orbit arc, beside the P
   hydrogen: { x: 300, y: 250, label: 'below' }  // the lower arc, under the P's stem
 };
 /** What each crew member does (node tooltips and labels). */
