@@ -886,3 +886,8 @@ html.createxp-hub {
   .cxp-ops > .cxp-ticker { order: 2; }
   .cxp-ops > .cxp-section, .cxp-ops > .cxp-ops-grid-even { order: 3; }
 }
+/* touch: dashboard links reach 44 px (the crew cards are already whole-card links) */
+@media (pointer: coarse) {
+  .cxp-ops .cxp-tick a, .cxp-ops .cxp-more, .cxp-mission .cxp-agent-name, .cxp-mission-title,
+  .cxp-ops .cxp-event-body > a, .cxp-ops .cxp-tile h3 a { min-height: 44px; display: inline-flex; align-items: center; }
+}
