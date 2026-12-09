@@ -999,3 +999,42 @@ html.createxp-hub {
   .xp-art-sweep { display: none; }
   .xp-art-glow { opacity: .55; }
 }
+
+/* =========================================================================
+   v10 (director, 08:55): availability the director can set, and role-based backup routing.
+   ========================================================================= */
+.cxp-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12.5px; color: var(--cxp-muted); }
+.cxp-state > span { width: 9px; height: 9px; border-radius: 50%; background: var(--cxp-faint); flex: none; }
+.cxp-state b { font: 700 11.5px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--cxp-text); }
+.cxp-state small { color: var(--cxp-faint); font-size: 11.5px; }
+.cxp-state em { font-style: normal; color: var(--cxp-warn); font-size: 11.5px; }
+.cxp-state.state-available > span { background: #6ee7a0; box-shadow: 0 0 8px #6ee7a0; } .cxp-state.state-available b { color: #9ff0bf; }
+.cxp-state.state-busy > span { background: var(--cxp-info); } .cxp-state.state-busy b { color: var(--cxp-info); }
+.cxp-state.state-limit > span { background: var(--cxp-bad); box-shadow: 0 0 8px var(--cxp-bad); } .cxp-state.state-limit b { color: #ffb0b8; }
+.cxp-state.state-offline > span { background: transparent; border: 1px dashed var(--cxp-faint); } .cxp-state.state-offline b { color: var(--cxp-faint); }
+.cxp-crew-state { margin: 0; }
+.cxp-crew-update { position: relative; z-index: 1; font-size: 12.5px; }
+.cxp-crew-update summary { color: var(--cxp-info); font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+.cxp-avail-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; align-items: end; margin: 6px 0; }
+.cxp-avail-form label { display: grid; gap: 4px; font: 600 11px/1.3 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--cxp-faint); }
+.cxp-avail-form .cxp-avail-note { grid-column: 1 / -1; }
+.cxp-avail-form select, .cxp-avail-form input, .cxp-role select { min-height: 38px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--cxp-line-strong);
+  background: #0a1022; color: var(--cxp-text); font: 13px/1.3 var(--sans); text-transform: none; letter-spacing: 0; }
+.cxp-avail-form .btn { justify-self: start; }
+.cxp-start { color: #9ff0bf !important; }
+.cxp-start code { color: inherit; }
+.cxp-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.cxp-role { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--cxp-line); border-radius: 10px; background: var(--cxp-grain), var(--cxp-metal-raised); box-shadow: var(--cxp-bevel); }
+.cxp-role h3 { margin: 0; font-size: 14px; }
+.cxp-role label { display: grid; gap: 4px; font: 600 11px/1.3 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--cxp-faint); }
+.cxp-role .cxp-check { display: flex; gap: 8px; align-items: center; text-transform: none; letter-spacing: 0; font: 500 13px/1.3 var(--sans); color: var(--cxp-text); min-height: 32px; }
+.cxp-role-lead { margin: 0; }
+.cxp-routing { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--cxp-line-strong); background: rgba(10, 16, 34, .6); }
+.cxp-routing small { color: var(--cxp-muted); font-size: 12.5px; flex: 1 1 220px; }
+.cxp-routing.kind-none { border-color: rgba(255, 122, 133, .55); }
+.cxp-routing-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cxp-routing-actions select { min-height: 32px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--cxp-line-strong); background: #0a1022; color: var(--cxp-text); }
+@media (max-width: 720px) { .cxp-routing { grid-column: 1; } }
+@media (pointer: coarse) {
+  .cxp-crew-update summary, .cxp-role .cxp-check, .cxp-routing-actions .btn, .cxp-routing-actions select, .cxp-avail-form select, .cxp-avail-form input, .cxp-role select { min-height: 44px; }
+}

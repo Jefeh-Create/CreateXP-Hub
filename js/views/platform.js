@@ -22,6 +22,7 @@ const KIND = {
   'approve-directive': ['Approve', 'approval'],
   'dispatch-directive': ['Dispatch', 'dispatch'],
   'dispatch-failed': ['Dispatch failed', 'warn'],
+  'no-one-available': ['No one available', 'warn'],
   'handoff-ready': ['Handoff', 'handoff'],
   disposition: ['Disposition', 'approval'],
   permission: ['Permission', 'warn']
@@ -32,6 +33,7 @@ const CATEGORY = {
 };
 
 let studio = null;
+let roles = [];
 let activity = [];
 let loadError = null;
 let hubHealth = null;
@@ -68,8 +70,8 @@ function activityUrl() {
 
 export async function load() {
   try {
-    [studio, activity, hubHealth] = await Promise.all([getJson('/api/studio'), getJson(activityUrl()),
-      getJson('/api/health')]);
+    [studio, activity, hubHealth, roles] = await Promise.all([getJson('/api/studio'), getJson(activityUrl()),
+      getJson('/api/health'), getJson('/api/roles').catch(() => roles)]);
     loadError = null;
   } catch (error) {
     // While the Hub restarts, keep showing the last good data; the shell shows "Reconnecting…".
@@ -143,12 +145,14 @@ function crewCard(member) {
     <span class="cxp-micro" aria-hidden="true">${node >= 0 ? `Node ${String(node + 1).padStart(2, '0')}` : 'Crew'}</span>
     <div class="cxp-crew-top"><span class="cxp-avatar" aria-hidden="true">${esc(member.name.slice(0, 1))}</span>
       <div><h3><a class="cxp-crew-office" href="${officeHref(member.agent)}">${esc(member.name)}<span class="visually-hidden">: open office</span></a></h3><small>${esc(CREW_ROLES[member.agent] || '')}</small></div></div>
-    <p class="cxp-avail avail-${esc(availability.replace(' ', '-'))}"><span aria-hidden="true"></span>${esc(availability)}
-      ${member.availabilityStale ? '<em>stale</em>' : ''}</p>
+    ${member.availabilityNow ? `<p class="cxp-crew-state">${availabilityBadge(member.availabilityNow)}</p>`
+    : `<p class="cxp-avail avail-${esc(availability.replace(' ', '-'))}"><span aria-hidden="true"></span>${esc(availability)}
+      ${member.availabilityStale ? '<em>stale</em>' : ''}</p>`}
+    ${member.availabilityNow ? `<details class="cxp-crew-update"><summary>Update availability</summary>${availabilityForm(member.agent, member.availabilityNow)}</details>` : ''}
     ${!member.connected ? '<p class="cxp-crew-line dim">No Hub records yet. Hydrogen joins the records in a later phase.</p>'
       : current ? `<p class="cxp-crew-line"><a href="${esc(current.href)}">${esc(current.title)}</a>
           <small>${esc(current.projectName)} · ${esc(hub.taskLabel(current.status))}${member.assignmentCount > 1 ? ` · +${member.assignmentCount - 1} more` : ''}</small>
-          ${current.awaitingAcknowledgement ? ackBadge : ''}</p>`
+          ${current.awaitingAcknowledgement ? ackBadge : ''}${current.start ? `<small class="cxp-start">Acknowledged at <code>${esc(current.start.branch || '?')}</code> @ <code>${esc((current.start.revision || '?').slice(0, 10))}</code></small>` : ''}</p>`
         : '<p class="cxp-crew-line dim">No assignment</p>'}
     <p class="cxp-crew-meta">${member.lastCheckpoint ? `Last checkpoint ${esc(ago(member.lastCheckpoint))}`
       : member.connected ? 'No checkpoint yet' : '—'}<a class="cxp-crew-go" href="${officeHref(member.agent)}" aria-hidden="true" tabindex="-1">Office →</a></p>
@@ -223,6 +227,29 @@ function guard(render) {
   };
 }
 
+/* ------------------------------------------------------------------ availability */
+// The current availability of an agent (store: operations.py), with who set it and how long ago.
+const STATE_LABELS = { available: 'Available', busy: 'Busy', limit: 'At usage limit', offline: 'Offline' };
+const SOURCE_LABELS = { director: 'set by the director', agent: 'reported by the agent', automatic: 'automatic' };
+
+export function availabilityBadge(now, { compact = false } = {}) {
+  if (!now || now.state === 'unknown') return '<span class="cxp-state state-unknown"><span aria-hidden="true"></span>Availability unknown</span>';
+  const flags = `${now.expired ? ' <em>expired</em>' : ''}${now.stale ? ' <em>stale</em>' : ''}`;
+  return `<span class="cxp-state state-${esc(now.state)}" title="${esc(now.note || '')}"><span aria-hidden="true"></span><b>${esc(now.label)}</b>${flags}
+    ${compact ? '' : `<small>${esc(SOURCE_LABELS[now.source] || now.source || '')}${now.at ? ` · ${esc(ago(now.at))}` : ''}${now.until ? ` · until ${esc(stamp(now.until))}` : ''}</small>`}</span>`;
+}
+
+function availabilityForm(agent, current) {
+  const id = `avail-${esc(agent)}`;
+  return `<div class="cxp-avail-form" data-agent="${esc(agent)}">
+    <label for="${id}-state">State<select id="${id}-state" name="state">
+      ${Object.entries(STATE_LABELS).map(([value, label]) => `<option value="${value}"${current?.state === value ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+    <label for="${id}-until">Until (optional)<input id="${id}-until" name="until" type="datetime-local"></label>
+    <label for="${id}-note" class="cxp-avail-note">How do you know? (required)<input id="${id}-note" name="note" maxlength="300" required placeholder="e.g. confirmed usage in the GPT dashboard"></label>
+    <button class="btn sm pri" type="button" data-act="cxp-set-availability" data-agent="${esc(agent)}">Save availability</button>
+  </div>`;
+}
+
 /* ------------------------------------------------------------------ XP Core: the brand core */
 // The Create XP mark as an instrument (js/core/logo.js): the CXP monogram and CREATeXP wordmark.
 // One node per agent sits on the C ring and the light trail, coloured per agent and lit by its live
@@ -232,6 +259,9 @@ function guard(render) {
 const LAST_SEEN = 'cxp.core.lastAttention';
 
 export function nodeState(member) {
+  const now = member.availabilityNow;
+  if (now?.state === 'offline' && !now.expired) return ['offline', `offline (${SOURCE_LABELS[now.source] || 'recorded'})`];
+  if (now?.state === 'limit' && !now.expired) return ['blocked', `at usage limit (${SOURCE_LABELS[now.source] || 'recorded'})`];
   if (!member.connected) return ['offline', 'not connected'];
   if (member.availability === 'unavailable') return ['blocked', 'at limit / unavailable'];
   if (member.currentAssignment?.awaitingAcknowledgement) return ['pending', `assigned ${member.currentAssignment.title}, awaiting acknowledgement`];
@@ -327,6 +357,24 @@ function kpiStrip(k) {
   </nav>`;
 }
 
+/** Routing on a mission: why it went to a backup (or to no one), with undo / assign / re-check. */
+function routingControls(item) {
+  if (!item.routing || item.directive == null) return '';
+  const r = item.routing;
+  const data = `data-project="${esc(item.project)}" data-directive="${esc(item.directive)}" data-revision="${esc(item.revision)}"`;
+  const choices = CREW_ORDER.map((id) => `<option value="${id}">${esc(agentLabel(id))}</option>`).join('');
+  const label = { auto: 'Routed automatically', director: 'Assigned by you', undo: 'Routing undone', none: 'No one available' }[r.kind];
+  return `<div class="cxp-routing kind-${esc(r.kind)}"><span class="cxp-kind tone-${r.kind === 'none' ? 'warn' : 'dispatch'}">${esc(label)}</span>
+      <small>${esc(r.reason)}</small>
+      <span class="cxp-routing-actions">
+        ${r.kind === 'auto' || r.kind === 'director' ? `<button class="btn sm ghost" type="button" data-act="cxp-route" data-action="undo" ${data}>Undo</button>` : ''}
+        <button class="btn sm ghost" type="button" data-act="cxp-route" data-action="recheck" ${data}>Re-check</button>
+        <label class="visually-hidden" for="assign-${esc(item.project)}-${esc(item.directive)}">Assign to</label>
+        <select id="assign-${esc(item.project)}-${esc(item.directive)}" class="cxp-assign">${choices}</select>
+        <button class="btn sm ghost" type="button" data-act="cxp-route" data-action="assign" ${data}>Assign</button>
+      </span></div>`;
+}
+
 /** A Needs-you item as a mission card, with an inline action where the Hub supports one. */
 function missionCard(item, index) {
   const [label, tone] = KIND[item.kind] || [item.kind, 'approval'];
@@ -352,6 +400,7 @@ function missionCard(item, index) {
       <a class="cxp-mission-title" href="${esc(item.href)}">${esc(item.title)}</a>
       <small>${esc(item.detail)}</small>
     </div>
+    ${routingControls(item)}
     <div class="cxp-mission-actions">${action}</div>
   </li>`;
 }
@@ -660,6 +709,7 @@ function projectSettings() {
     ['Workspace', project.workspaceLink?.path ? `<code>${esc(project.workspaceLink.path)}</code>` : 'None']
   ];
   return `<div class="cxp-page">${projectHeader('project-settings')}
+    ${rolesPanel()}
     ${buildPanel()}
     <section class="cxp-panel"><div class="cxp-panel-head"><h2>Connector manifest</h2><span class="dim">Read-only. Edit <code>local/hub-projects/${esc(project.id)}.json</code> and restart the Hub.</span></div>
       <dl class="cxp-manifest">${rows.map(([key, value]) => `<dt>${key}</dt><dd>${value}</dd>`).join('')}</dl>
@@ -668,12 +718,32 @@ function projectSettings() {
     </section></div>`;
 }
 
+/** Crew roles and backup routing (all projects): lead, ordered backups, automatic routing on/off. */
+function rolesPanel() {
+  if (!roles.length) return '';
+  const crew = CREW_ORDER.map((id) => [id, agentLabel(id)]);
+  const pick = (name, value, label, allowNone) => `<label>${label}<select name="${name}">${allowNone ? '<option value="">None</option>' : ''}${crew.map(([id, n]) =>
+    `<option value="${id}"${value === id ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
+  return `<section class="cxp-panel" aria-labelledby="roles-title"><div class="cxp-panel-head"><h2 id="roles-title">Crew roles &amp; backup routing</h2>
+      <span class="dim">When a directive is approved and its role's lead is at its usage limit or offline, the Hub routes it to the first available backup. It never routes to an agent who isn't available. All projects.</span></div>
+    <div class="cxp-roles">${roles.map((role) => `<div class="cxp-role" data-role="${esc(role.role)}">
+      <h3>${esc(role.label)}</h3>
+      <p class="cxp-role-lead">${availabilityBadge(role.leadAvailability, { compact: true })}</p>
+      ${pick('lead', role.lead, 'Lead')}
+      ${pick('backup1', role.backups[0] || '', 'First backup', true)}
+      ${pick('backup2', role.backups[1] || '', 'Second backup', true)}
+      <label class="cxp-check"><input type="checkbox" name="auto"${role.auto ? ' checked' : ''}> Route automatically</label>
+      <button class="btn sm" type="button" data-act="cxp-save-role" data-role="${esc(role.role)}">Save ${esc(role.label)}</button>
+    </div>`).join('')}</div></section>`;
+}
+
 /* ------------------------------------------------------------------ Agent office (#agents/<agent>) */
 function officeAssignment(item) {
   return `<li class="cxp-card agent-${esc(office.agent)}">
     <a href="${esc(item.href)}"><strong>${esc(item.title)}</strong></a>
     <span class="cxp-need-top">${projectTag(item.project, item.projectName)}<span class="dim">${esc(hub.taskLabel(item.status))}${item.role === 'owner' ? '' : ' · previous owner'}</span></span>
     <small><code>${esc(item.branch || 'no branch')}</code> @ <code>${esc((item.revision || '—').slice(0, 10))}</code></small>
+    ${item.start ? `<small class="cxp-start">Acknowledged at <code>${esc(item.start.branch || '?')}</code> @ <code>${esc((item.start.revision || '?').slice(0, 10))}</code></small>` : ''}
     <small>${item.dispatchedAt ? `Dispatched ${esc(ago(item.dispatchedAt))}` : 'Seeded assignment'}${item.acknowledgedAt ? ` · acknowledged ${esc(ago(item.acknowledgedAt))}` : ''}${item.latestCheckpoint ? ` · checkpoint ${esc(ago(item.latestCheckpoint))}` : ''}</small>
     ${item.awaitingAcknowledgement ? ackBadge : ''}${item.handoffReady ? '<span class="cxp-kind tone-handoff">Ready to hand off</span>' : ''}
   </li>`;
@@ -718,9 +788,17 @@ function agentOffice() {
       <span class="cxp-avatar big" aria-hidden="true">${esc(office.name.slice(0, 1))}</span>
       <div><div class="cxp-eyebrow">Agent office</div><h1>${esc(office.name)}</h1>
         <p class="dim">${esc(CREW_ROLES[office.agent] || '')}</p>
-        <p class="cxp-avail avail-${esc(availability.replace(' ', '-'))}"><span aria-hidden="true"></span>${esc(availability)}
-          ${office.availabilityStale ? '<em>stale</em>' : ''}${office.availabilityObserved ? ` <small class="dim">as of ${esc(stamp(office.availabilityObserved))}</small>` : ''}</p></div>
+        ${office.availabilityNow ? `<p class="cxp-crew-state">${availabilityBadge(office.availabilityNow)}</p>`
+    : `<p class="cxp-avail avail-${esc(availability.replace(' ', '-'))}"><span aria-hidden="true"></span>${esc(availability)}
+          ${office.availabilityStale ? '<em>stale</em>' : ''}${office.availabilityObserved ? ` <small class="dim">as of ${esc(stamp(office.availabilityObserved))}</small>` : ''}</p>`}</div>
     </header>
+    ${office.availabilityNow ? `<section class="cxp-panel" aria-labelledby="office-set-availability"><div class="cxp-panel-head"><h2 id="office-set-availability">Set availability</h2>
+        <span class="dim">Confirm usage and keep everyone on the same page. Replies to a test still set it automatically.</span></div>
+        ${availabilityForm(office.agent, office.availabilityNow)}
+        ${office.availabilityEvents?.length ? `<ul class="cxp-avail-list">${office.availabilityEvents.slice(0, 8).map((row) => `<li>
+          ${availabilityBadge({ ...row, label: STATE_LABELS[row.state] || row.state, at: row.recorded_at }, { compact: true })}
+          <small>${esc(row.note)} · ${esc(SOURCE_LABELS[row.source] || row.source)} · ${esc(stamp(row.recorded_at))}${row.until ? ` · until ${esc(stamp(row.until))}` : ''}</small></li>`).join('')}</ul>` : ''}
+      </section>` : ''}
     ${!office.connected ? '<p class="cxp-empty">Hydrogen has no Hub records yet. It joins the records in a later phase, so this office stays empty until then.</p>' : ''}
     <dl class="cxp-stats wide">
       <div><dt>Assignments</dt><dd>${office.assignments.length}</dd></div>
@@ -799,6 +877,55 @@ export const actions = {
       const action = ops.inlineAction({ kind: 'dispatch-directive', project, directive, revision });
       await net.postJson(action.url, { ...action.payload, method });
       await afterWrite(`Dispatch recorded for directive #${directive}. Awaiting acknowledgement.`);
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message, 7000);
+    }
+  },
+  async 'cxp-set-availability'(button) {
+    const form = button.closest('.cxp-avail-form');
+    const agent = button.dataset.agent;
+    const state = form.querySelector('[name=state]').value;
+    const until = form.querySelector('[name=until]').value;
+    const note = form.querySelector('[name=note]').value.trim();
+    if (!note) { toast('Add a short note saying how you know, e.g. "confirmed usage in the GPT dashboard".', 6000); form.querySelector('[name=note]').focus(); return; }
+    if (!confirm(`Set ${agentLabel(agent)} to "${STATE_LABELS[state]}"${until ? ` until ${new Date(until).toLocaleString()}` : ''}?\n\nNote: ${note}`)) return;
+    button.disabled = true;
+    try {
+      await net.postJson(`/api/agents/${encodeURIComponent(agent)}/availability`, { state, note, until: until ? new Date(until).toISOString() : null });
+      await afterWrite(`${agentLabel(agent)}: ${STATE_LABELS[state]}`);
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message, 7000);
+    }
+  },
+  async 'cxp-save-role'(button) {
+    const box = button.closest('.cxp-role');
+    const value = (name) => box.querySelector(`[name=${name}]`).value;
+    const backups = [value('backup1'), value('backup2')].filter(Boolean);
+    const auto = box.querySelector('[name=auto]').checked;
+    if (!confirm(`Save ${box.querySelector('h3').textContent}: lead ${agentLabel(value('lead'))}, backups ${backups.map(agentLabel).join(', ') || 'none'}, automatic routing ${auto ? 'on' : 'off'}?`)) return;
+    button.disabled = true;
+    try {
+      await net.postJson(`/api/roles/${encodeURIComponent(button.dataset.role)}`, { lead: value('lead'), backups, auto });
+      await afterWrite('Role saved');
+    } catch (error) {
+      button.disabled = false;
+      toast(error.message, 7000);
+    }
+  },
+  async 'cxp-route'(button) {
+    const { project, directive, revision, action } = button.dataset;
+    const agent = action === 'assign' ? button.closest('.cxp-routing').querySelector('.cxp-assign').value : undefined;
+    const question = { undo: `Undo the routing of directive #${directive} and send it back to its addressed lead?`,
+      recheck: `Re-check availability and route directive #${directive} again?`,
+      assign: `Assign directive #${directive} to ${agentLabel(agent)}?` }[action];
+    if (!confirm(question)) return;
+    button.disabled = true;
+    try {
+      await net.postJson(`/api/workspaces/${encodeURIComponent(project)}/directives/${encodeURIComponent(directive)}/routing`,
+        { action, revision: Number(revision), agent });
+      await afterWrite('Routing updated');
     } catch (error) {
       button.disabled = false;
       toast(error.message, 7000);

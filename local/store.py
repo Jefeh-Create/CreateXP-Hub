@@ -425,8 +425,8 @@ class Store(OperationsMixin):
                                                          else "Approve the new revision")
                     since = revision["recorded"]
                 detail = f"Directive #{workflow['id']}, revision {revision['revision']} for {AGENTS.get(recipient, recipient)}"
-                if routing and routing["kind"] in ("auto", "none") and workflow["status"] == "approved-awaiting-dispatch":
-                    detail += f" · {routing['reason']}"
+                if routing and recipient != revision["agent"]:
+                    detail += f" (addressed to {AGENTS.get(revision['agent'], revision['agent'])})"
                 items.append({
                     "kind": kind, "project": project, "projectName": name, "agent": recipient,
                     "addressedTo": revision["agent"], "routing": routing if workflow["status"] == "approved-awaiting-dispatch" else None,

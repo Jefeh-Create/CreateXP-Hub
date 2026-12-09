@@ -158,15 +158,17 @@ function directiveDispatchForm(id, revision) {
   </form>`;
 }
 
-function directiveAcknowledgeForm(id, revision) {
+function directiveAcknowledgeForm(id, revision, recipient = revision.agent) {
   return `<form data-hub-form="acknowledge-directive" class="hub-form hub-ack-form">
     <input type="hidden" name="directiveId" value="${id}">
     <input type="hidden" name="revision" value="${revision.revision}">
-    <input type="hidden" name="agent" value="${esc(revision.agent)}">
-    <p class="hub-ack-wait"><strong>Sent, not yet delivered.</strong> Waiting for ${esc(agentName(revision.agent))} to confirm it received this revision.</p>
+    <input type="hidden" name="agent" value="${esc(recipient)}">
+    <p class="hub-ack-wait"><strong>Sent, not yet delivered.</strong> Waiting for ${esc(agentName(recipient))} to confirm it received this revision${recipient !== revision.agent ? ` (routed from ${esc(agentName(revision.agent))})` : ''}.</p>
     <label>How did it confirm? (optional)<input name="note" maxlength="500"
       placeholder="e.g. Replied in its session: “Received, starting now”"></label>
-    <button class="btn pri" type="submit">Acknowledged by ${esc(agentName(revision.agent))}</button>
+    ${CXP ? `<label>Starting branch (optional)<input name="startBranch" maxlength="200" placeholder="e.g. fix/hollow-wood"></label>
+    <label>Starting revision (optional)<input name="startRevision" maxlength="160" placeholder="commit SHA the agent starts from"></label>` : ''}
+    <button class="btn pri" type="submit">Acknowledged by ${esc(agentName(recipient))}</button>
   </form>`;
 }
 
@@ -236,6 +238,12 @@ function directiveHistory(entry, workflow, revision) {
       · Claudius · <a href="${esc(candidateRecordHref(candidate))}">${esc(taskTitle(candidate))}</a>
       · <code>${esc(candidate.candidate)}</code> · Independent QA: ${candidateQaSummary(candidate)}</li>`});
   }
+  // Create XP Hub: routing decisions (automatic backup routing, the director's undo / assign).
+  for (const route of (CXP && workflow.routes) || []) {
+    const label = { auto: 'Routed automatically', director: 'Assigned by the director', undo: 'Routing undone', none: 'No one available' }[route.kind];
+    history.push({ recorded: route.recorded, markup: `<li><strong>${esc(label)}</strong> · revision ${route.revision}
+      ${route.to_agent ? `· to ${esc(agentName(route.to_agent))}` : ''} · ${esc(route.reason)} · ${esc(stamp(route.recorded))}</li>` });
+  }
   history.sort((a, b) => (a.recorded || '').localeCompare(b.recorded || ''));
   return `<ol class="hub-directive-history">${history.map((item) => item.markup).join('') || '<li>Draft filed; no approval or dispatch yet.</li>'}</ol>`;
 }
@@ -248,7 +256,7 @@ function directiveActions(entry, workflow, revision) {
   } else if (workflow.status === 'approved-awaiting-dispatch') {
     controls.push(directiveDispatchForm(entry.id, revision.revision));
   } else if (CXP && workflow.status === 'manually-dispatched') {
-    controls.push(directiveAcknowledgeForm(entry.id, revision));
+    controls.push(directiveAcknowledgeForm(entry.id, revision, workflow.recipient || revision.agent));
   }
   return `<div class="row hub-directive-actions">${controls.join('')}
     <span class="tiny dim">Copying the packet does not dispatch it. Approval does not accept or authorize a candidate.</span>
