@@ -81,3 +81,24 @@ Rollback after the clean-up: as above, but reset to the **old** pre-Phase 1 buil
 reachable through the safety branches: `git reset --hard 1e3dcb0` (it uses absolute paths, so it
 needs no `~` expansion). To return to the pre-clean-up Phase 1 build instead:
 `git reset --hard backup/pre-public-scrub-standalone`.
+
+## Automatic start at sign-in (2026-12-09, director's choice "Yes, auto-start both")
+
+The phone links stopped working once (20:50 UTC) because both servers had been started from an
+agent's shell and closed with it. They now start on their own when the director signs in to Windows:
+
+- Scheduled tasks **"CreateXP Hub live (8810)"** and **"CreateXP Hub demo (8812)"**: at sign-in of
+  the director's account (30 s delay), not elevated, hidden, retried 3 times one minute apart.
+- Both run `~\AppData\Local\CreatEXP\CreateXPHub\autostart\Start-HubServer.ps1 -Which live|demo`
+  (per machine, not in Git). It does nothing if the port is already listening, otherwise it starts
+  the server through WMI, so the server runs on its own, and waits for `/api/health`.
+  - Live: the live checkout, the live database, answering `<your-tailnet-host>.ts.net:8445`.
+  - Demo: the Phase 1 worktree, the demo data copy, answering `:8444`, with no Claude windows.
+- Tailscale runs as a Windows service (automatic), and its `serve` mappings for :8445 and :8444
+  persist across restarts.
+- Checked: both tasks registered and Ready. Running each while the servers were up exited with
+  result 0 and started no second copy. A real sign-in start has not been observed yet.
+
+Turn off: `schtasks /change /tn "CreateXP Hub live (8810)" /disable` (same for the demo).
+Remove: `schtasks /delete /tn "CreateXP Hub live (8810)" /f`, the same for the demo, then delete
+the `autostart` folder.
