@@ -353,3 +353,25 @@ Why: the video palette gives the Hub an identity no generic dashboard has, and t
 - **Browser checks:** no errors; node Enter → `#agents/codex`; core → `#cxp-inbox`; Gemini node → `#agents/gemini`; the corner logo → `#hub-home`; iPhone tap on Claudius → `#agents/claude`; reduced motion runs no animations. Targets: iPhone 51 px nodes / 48 px core, Android landscape 62 / 58 px. No sideways scroll.
 - **Screenshots:** `~\CreateXP-Hub-Demo\screenshots\phase1\logo-v5-01` … `11` (Studio desktop, emblem close-up, corner logo close-up and hover, full desktop page, office, reduced motion desktop, iPhone portrait and full page, iPhone reduced motion, Android landscape).
 - **Known limits:** real iPhone Safari and frame rate untested; the stacked letters use the Google font (a system bold is used if it fails to load).
+
+### v6: the Operations Dashboard (director, 2026-12-09 07:10)
+
+> "this might help this was the correct direction but with the style it has now instead of a blueprint background and instead of studio command we can put Operations DashBoard and thats what that should be and should be a funtional dashboard do you understand the vision now" (attached recording: the same CXP reference animation as the first video, saved as `logo-import\Recording-2026-12-09-005607.mp4`; byte-identical to `20261209-0540-00.9233155.mp4`).
+
+**Commits:** `d499894` (dashboard, logo, rename, server field, tests), then a 44 px touch-target fix and this docs commit. 8812 restarted (clean) for the screenshots.
+
+- **Logo:** the reference's CXP mark (interlocked C ring, X and P bowl) and the CREATeXP wordmark with "INTERACTIVE WEB EXPERIENCES", in the current finish (machined metal, light inlays, holographic film and sweep), on the deep-space head, no blueprint background. A light trail through the letters carries the crew nodes (Claudius on the far side of the C, Copilot at the top of the C, Codex / Gemini / Hydrogen on the right loop), each opening its office; the core at the X crossing shows Needs you and opens the queue. The stacked CRE/ATE/XP emblem, its commit graph and telemetry are retired. The corner mark keeps the v5 holographic film and back-glow; the favicon and pill keep the compact metal monogram.
+- **Rename:** Studio Command is now the **Operations Dashboard** (rail "Operations", page title, heading). `#hub-home` stays its address; `#operations` is an alias.
+- **Functional dashboard** (`operationsDashboard` in `platform.js`, figures in the new DOM-free `js/core/ops.js`), all from real Hub data:
+  - head: the brand core plus six KPI tiles, each a link: Needs you, active assignments, crew working / connected, open directives, experiences online / total, Hub build and state;
+  - the live ticker;
+  - **Needs you mission queue** with inline actions where the Hub supports them: *Approve revision N* (confirmation, then `POST …/directives/<id>/approve`) and *Record dispatch* with a required "How was it sent?" field (confirmation, then `POST …/dispatch`). Other kinds (handoff, disposition, permission, failed dispatch) open their record page. Errors from the Hub (e.g. 409) are shown as they come. Acknowledgement stays out of the queue by design;
+  - **Quick actions:** new directive, file a checkpoint, open each project's Project Space;
+  - **Assignments by status:** a stacked bar and legend from every project's board columns;
+  - crew roster, experiences in production, **checkpoints & handoffs**, and the **activity feed with filter chips** (All, Directives, Dispatch, Checkpoints, Handoffs, QA, Sessions).
+  - Phones: the head stacks, KPIs go two-up, the queue comes before the ticker; nodes 45 px, core 45 px at 390 px wide.
+- **Server:** Needs-you directive items now include `directive` and `revision` (Hub-only `/api/studio`), so inline actions name the exact revision.
+- **Tests:** 120 passed. New `test_operations_dashboard.py`: the rename and alias, KPI sums, board totals, feed chips, inline-action routing (only directives with a revision), both writes confirm first and dispatch needs a method, the new needs fields, and the store accepting both actions. Logo tests now describe the brand core and the phone target sizes.
+- **Browser checks (8812, demo copy):** no errors; `#operations` opens the dashboard; KPIs read `Needs you 1`, `Active assignments 5`, `Crew working 3 / 4 connected`, `Open directives 1`, `Experiences online 1 / 2`, `Hub build d499894 clean`; Record dispatch with an empty field warns; with a method it asks for confirmation, and dismissing it sent **no** request (nothing was written to the demo data); the Dispatch chip filters the feed; nodes, core and the corner logo route correctly; reduced motion runs no animations.
+- **Screenshots:** `~\CreateXP-Hub-Demo\screenshots\phase1\dash-v6-01` … `09` (desktop, full page, corner logo close-up, inline dispatch, reduced motion, iPhone portrait and full, iPhone reduced motion, Android landscape).
+- **Not verified:** an inline approve or dispatch end to end in the browser (deliberately not written to the demo data; the store tests cover the writes); real iPhone Safari.
