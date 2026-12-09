@@ -75,6 +75,22 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def friends_preview(self, path):
+        """A private preview of the friends' progress page (only with --friends-preview; off by default)."""
+        if path == "/friends-preview":
+            self.send_response(301)
+            self.send_header("Location", "/friends-preview/")
+            self.end_headers()
+            return
+        folder = self.server.friends_preview
+        relative = path[len("/friends-preview/"):] or "index.html"
+        file = (folder / relative).resolve()
+        if folder not in file.parents or not file.is_file():
+            return self.json(404, {"error": "Page not found"})
+        kind = "application/manifest+json" if file.suffix == ".webmanifest" else (
+            guess_type(file.name)[0] or "application/octet-stream")
+        return self.respond(200, file.read_bytes(), kind)
+
     def json(self, status, obj):
         self.respond(status, json.dumps(obj).encode(), "application/json; charset=utf-8")
 
@@ -94,6 +110,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.host_ok():
             return self.json(403, {"error": "Use the local MycoHub address"})
         path = urlsplit(self.path).path
+        if self.server.friends_preview and (path == "/friends-preview" or path.startswith("/friends-preview/")):
+            return self.friends_preview(path)
         if path == "/api/session":
             return self.json(200, {"token": self.server.token})
         if path == "/api/health":
@@ -522,6 +540,7 @@ def make_server(port, store, profile_name="mycohub", remote_hosts=()):
     server.host = f"127.0.0.1:{server.server_port}"
     # Off unless the operator names a host: the default service answers only its local address.
     server.remote_hosts = frozenset(remote_hosts)
+    server.friends_preview = None  # a folder to preview the friends' page from (--friends-preview)
     server.token = secrets.token_urlsafe(32)
     server.store = store
     server.profile_name = profile_name
@@ -567,6 +586,9 @@ def main():
                              "(HTTPS only; session token and origin checks still apply)")
     parser.add_argument("--no-session-launch", action="store_true",
                         help="never open Claude Code windows on this computer (for review copies)")
+    parser.add_argument("--friends-preview", type=Path, metavar="FOLDER",
+                        help="also show the friends' progress page built in FOLDER at /friends-preview/ "
+                             "(for the demo copy; see local/friends_page.py)")
     args = parser.parse_args()
     profile = PROFILES[args.profile]
     private = (Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
@@ -585,6 +607,8 @@ def main():
         return
     with make_server(args.port or profile["port"], store, args.profile,
                      args.allow_remote_host) as server:
+        if args.friends_preview:
+            server.friends_preview = args.friends_preview.resolve()
         if args.profile == "createxp-hub" and not args.no_session_launch:
             server.session_launcher = start_claude_console
         print(f"{profile['service']}: http://{server.host}/", flush=True)
