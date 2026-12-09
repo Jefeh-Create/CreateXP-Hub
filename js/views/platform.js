@@ -185,13 +185,115 @@ function guard(render) {
   };
 }
 
+/* ------------------------------------------------------------------ XP Core: the living logo */
+// The Create XP mark as an instrument: a command core (the `>_` prompt) wired to one node per
+// agent. Nodes take each agent's colour and live state from /api/studio; links carry a flow when
+// the agent owns work; the core shows the Needs-you count and sends out a surge when it grows.
+// It leans toward the pointer (or finger) and every part is a real link, reachable by keyboard.
+const CORE = { cx: 170, cy: 170, orbit: 122 };
+const LAST_SEEN = 'cxp.core.lastAttention';
+
+function nodeState(member) {
+  if (!member.connected) return ['offline', 'not connected'];
+  if (member.availability === 'unavailable') return ['blocked', 'at limit / unavailable'];
+  if (member.currentAssignment) return ['working', `on ${member.currentAssignment.title}`];
+  if (member.availability === 'available') return ['ready', 'available'];
+  if (member.availability === 'busy') return ['working', 'busy'];
+  return ['idle', 'availability unknown'];
+}
+
+function xpCore() {
+  const count = studio.attention;
+  let previous = null;
+  try { previous = Number(localStorage.getItem(LAST_SEEN)); localStorage.setItem(LAST_SEEN, String(count)); } catch { /* private mode */ }
+  const surge = count > 0 && Number.isFinite(previous) && count > previous;
+  const crew = CREW_ORDER.map((id) => studio.crew.find((member) => member.agent === id)).filter(Boolean);
+  const nodes = crew.map((member, index) => {
+    const angle = (-90 + index * (360 / crew.length)) * Math.PI / 180;
+    const x = CORE.cx + CORE.orbit * Math.cos(angle);
+    const y = CORE.cy + CORE.orbit * Math.sin(angle);
+    const inner = 54; // link starts at the core's edge
+    const lx = CORE.cx + inner * Math.cos(angle);
+    const ly = CORE.cy + inner * Math.sin(angle);
+    const [state, text] = nodeState(member);
+    const below = y > CORE.cy + 10;
+    return `<a class="xp-node agent-${esc(member.agent)} is-${state}" href="#cxp-agents" style="--i:${index}"
+        aria-label="${esc(member.name)}: ${esc(text)}">
+      <title>${esc(member.name)} · ${esc(text)}</title>
+      <line class="xp-link" x1="${lx.toFixed(1)}" y1="${ly.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>
+      <g class="xp-node-body" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+        <circle class="xp-node-halo" r="24"/>
+        <circle class="xp-node-ring" r="16"/>
+        <circle class="xp-node-dot" r="7"/>
+        <text class="xp-node-label" y="${below ? 36 : -26}" text-anchor="middle">${esc(member.name.split(' ')[0])}</text>
+      </g></a>`;
+  }).join('');
+  return `<div class="xp-core-wrap">
+    <svg class="xp-core${count ? ' has-needs' : ''}${surge ? ' surge' : ''}" viewBox="0 0 340 340" role="group"
+      aria-label="Create XP core: ${count} item${count === 1 ? '' : 's'} need you; ${crew.map((m) => `${m.name} ${nodeState(m)[1]}`).join('; ')}">
+      <defs>
+        <radialGradient id="xpGlow"><stop offset="0" stop-color="#c4f04d" stop-opacity=".35"/><stop offset="1" stop-color="#c4f04d" stop-opacity="0"/></radialGradient>
+        <linearGradient id="xpEdge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e6ff9a"/><stop offset="1" stop-color="#8fb8ff"/></linearGradient>
+      </defs>
+      <g class="xp-layer xp-back">
+        <circle class="xp-aura" cx="170" cy="170" r="150" fill="url(#xpGlow)"/>
+        <circle class="xp-ring xp-ring-outer" cx="170" cy="170" r="152"/>
+        <circle class="xp-ring xp-orbit" cx="170" cy="170" r="${CORE.orbit}"/>
+        <path class="xp-sweep" d="M170 18 A152 152 0 0 1 301.6 94"/>
+      </g>
+      <g class="xp-layer xp-mid">${nodes}</g>
+      <a class="xp-layer xp-front xp-core-link" href="#cxp-inbox" aria-label="Open the Needs you queue (${count})">
+        <title>${count} need${count === 1 ? 's' : ''} you · open the queue</title>
+        <circle class="xp-shock" cx="170" cy="170" r="52"/>
+        <rect class="xp-core-body" x="118" y="118" width="104" height="104" rx="26"/>
+        <rect class="xp-core-edge" x="118" y="118" width="104" height="104" rx="26"/>
+        <path class="xp-glyph" d="M146 150 l20 20 -20 20"/>
+        <rect class="xp-caret" x="172" y="186" width="24" height="7" rx="2"/>
+        ${count ? `<g class="xp-badge" transform="translate(222 118)"><circle r="17"/><text y="6" text-anchor="middle">${count}</text></g>` : ''}
+      </a>
+    </svg></div>`;
+}
+
+let tiltFrame = 0;
+function tilt(event) {
+  const svg = document.querySelector('.xp-core');
+  if (!svg || tiltFrame) return;
+  tiltFrame = requestAnimationFrame(() => {
+    tiltFrame = 0;
+    const box = svg.getBoundingClientRect();
+    const px = Math.max(-1, Math.min(1, (event.clientX - box.left - box.width / 2) / (box.width / 1.2)));
+    const py = Math.max(-1, Math.min(1, (event.clientY - box.top - box.height / 2) / (box.height / 1.2)));
+    svg.style.setProperty('--px', px.toFixed(3));
+    svg.style.setProperty('--py', py.toFixed(3));
+  });
+}
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  document.addEventListener('pointermove', tilt, { passive: true });
+  document.addEventListener('pointerdown', tilt, { passive: true });
+}
+
 /* ------------------------------------------------------------------ Studio Command */
 function studioCommand() {
   const needs = studio.needsYou;
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const working = studio.crew.filter((member) => member.currentAssignment).length;
+  const live = projects().filter((project) => project.workspaceStatus?.serviceStatus?.online).length;
   return `<div class="cxp-page">
-    ${head('Create XP · Studio Command', 'Studio Command', `${esc(today)} · ${projects().length} projects · ${studio.crew.filter((m) => m.connected).length} agents on record`,
-      `<a class="cxp-attention-big ${needs.length ? 'hot' : ''}" href="#cxp-inbox"><b>${needs.length}</b><span>need${needs.length === 1 ? 's' : ''} you</span></a>`)}
+    <section class="cxp-hero" aria-labelledby="studio-title">
+      ${xpCore()}
+      <div class="cxp-hero-text">
+        <div class="cxp-eyebrow">Create XP · Studio Command</div>
+        <h1 id="studio-title">Studio Command</h1>
+        <p class="cxp-hero-tag">Experiences through technology. Every project, agent and decision on one deck.</p>
+        <p class="dim">${esc(today)}</p>
+        <dl class="cxp-hero-stats">
+          <div class="${needs.length ? 'hot' : ''}"><dt>Need you</dt><dd><a href="#cxp-inbox">${needs.length}</a></dd></div>
+          <div><dt>Agents working</dt><dd>${working}<small>/${studio.crew.filter((m) => m.connected).length}</small></dd></div>
+          <div><dt>Projects</dt><dd>${projects().length}</dd></div>
+          <div><dt>Services online</dt><dd>${live}</dd></div>
+        </dl>
+      </div>
+    </section>
     <div class="cxp-grid-home">
       <section class="cxp-panel cxp-needs-panel" aria-labelledby="needs-title">
         <div class="cxp-panel-head"><h2 id="needs-title">Needs you</h2><span class="dim">Oldest first, across all projects</span>

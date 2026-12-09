@@ -29,7 +29,8 @@ if (HUB) {
   brand.href = '#hub-home';
   if (CXP) {
     // Create XP identity: its own mark and favicon, and a global "needs you" badge.
-    const mark = '<svg viewBox="0 0 40 40" width="28" height="28" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#14171d" stroke="#c4f04d" stroke-width="2"/><path d="M12 13l7 7-7 7M21 27h8" stroke="#c4f04d" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    // A miniature of the XP Core: the command glyph inside its edge, with the five crew nodes.
+    const mark = '<svg viewBox="0 0 48 48" width="42" height="42" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="#c4f04d" stroke-opacity=".35" stroke-dasharray="1.5 3"/><rect x="12" y="12" width="24" height="24" rx="7" fill="#11141a" stroke="#c4f04d" stroke-width="2.2"/><path d="M18 19l5 5-5 5M24.5 29h6" stroke="#c4f04d" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="3" r="2.6" fill="#f08a5d"/><circle cx="44" cy="17.5" r="2.6" fill="#5aa9ff"/><circle cx="36.3" cy="41" r="2.6" fill="#b39dff"/><circle cx="11.7" cy="41" r="2.6" fill="#3fd0c9"/><circle cx="4" cy="17.5" r="2.6" fill="#ffd166"/></svg>';
     brand.querySelector('.brand-mark').innerHTML = mark;
     document.querySelector('link[rel="icon"]').href = `data:image/svg+xml,${encodeURIComponent(mark.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
     document.querySelector('.grow').insertAdjacentHTML('afterend',
