@@ -116,7 +116,9 @@ class Handler(BaseHTTPRequestHandler):
         TLS is terminated by the explicitly configured Tailscale Serve proxy. The
         server remains bound to loopback; never expose that upstream directly.
         """
-        if self.headers.get("Host") == self.server.host:
+        # A reverse proxy may forward an attacker-supplied Host header. When
+        # remote access is enabled, do not treat the local Host as identity.
+        if not self.server.remote_hosts:
             return True
         value = self.headers.get("Authorization", "")
         # Tailscale Serve connects from loopback, so the upstream cannot reliably

@@ -281,6 +281,48 @@ class SafeRetries(HttpBase):
     ROUTE = "/api/workspaces/mycohub/correspondence"
     BODY = {"kind": "directive", "agent": "codex", "title": "TEST retry", "scope": "s", "body": "b"}
 
+    def test_simulated_directive_to_director_acceptance_survives_restart(self):
+        _, call = self.client()
+        directive_body = dict(self.BODY, agent="claude", title="Simulated lifecycle")
+        created = call("POST", self.ROUTE, directive_body, key="lifecycle-file-01")
+        self.assertEqual(created[0], 201)
+        directive = created[1]["result"]
+        self.assertTrue(call("POST", self.ROUTE, directive_body, key="lifecycle-file-01")[1]["replayed"])
+        base = f"/api/workspaces/mycohub/directives/{directive}"
+        self.assertEqual(call("POST", base + "/approve", {"revision": 1}, key="lifecycle-approve")[0], 201)
+        dispatch = {"revision": 1, "method": "Simulated manual delivery"}
+        for key in ("lifecycle-send-01", "lifecycle-send-02"):
+            self.assertEqual(call("POST", base + "/dispatch", dispatch, key=key)[0], 201)
+        self.assertEqual(call("POST", base + "/acknowledge", {"revision": 1, "agent": "claude"},
+                              key="lifecycle-ack-01")[0], 201)
+        candidate = {"id": "simulated-candidate", "title": "Simulated candidate",
+                     "candidate": "a" * 40, "baseline": "b" * 40, "source": "fixture/handoff",
+                     "evidence": ["fixture/engineering-evidence"], "directiveId": directive,
+                     "directiveRevision": 1}
+        self.assertEqual(call("POST", "/api/workspaces/mycohub/candidates", candidate,
+                              key="lifecycle-candidate")[0], 201)
+        record_route = "/api/workspaces/mycohub/tasks/simulated-candidate/records"
+        qa = {"revision": 1, "candidate": "a" * 40, "kind": "qa", "outcome": "pass",
+              "note": "Simulated independent QA", "evidence": "fixture/qa"}
+        self.assertEqual(call("POST", record_route, qa, key="lifecycle-qa-01")[0], 201)
+        before = next(t for t in self.store.workspace("mycohub")["tasks"] if t["id"] == candidate["id"])
+        self.assertEqual(before["state"], "needs-disposition")
+        acceptance = {"revision": 2, "candidate": "a" * 40, "kind": "disposition",
+                      "outcome": "accepted", "note": "Simulated director acceptance"}
+        self.assertEqual(call("POST", record_route, acceptance, key="lifecycle-accept")[0], 201)
+        reopened = Store(self.store.path, load_configs("createxp-hub"), assignments_on_dispatch=True)
+        data = reopened.workspace("mycohub")
+        task = next(t for t in data["tasks"] if t["id"] == candidate["id"])
+        self.assertEqual(task["state"], "accepted")
+        self.assertEqual(task["candidate"], "a" * 40)
+        self.assertEqual([r["kind"] for r in task["history"]], ["handoff", "qa", "disposition"])
+        workflow = next(w for w in data["directiveWorkflows"] if w["id"] == directive)
+        self.assertEqual([e["kind"] for e in workflow["events"]].count("manual-dispatch"), 1)
+        self.assertEqual(workflow["revisions"][0]["revision"], 1)
+        # Current limitation: candidate disposition does not close the dispatched work item.
+        item = next(i for i in data["hubWorkItems"] if i["source_directive_id"] == directive)
+        self.assertEqual(item["status"], "active")
+
     def directives(self, store=None):
         return [e for e in (store or self.store).workspace("mycohub")["correspondence"] if e["kind"] == "directive"]
 

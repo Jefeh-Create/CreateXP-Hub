@@ -237,7 +237,7 @@ class RemoteReviewAccess(PlatformBase):
 
         def call(method, path, host, body=None, origin=None, token=None, authenticated=True):
             headers = {"Host": host}
-            if host in remote_hosts and authenticated:
+            if remote_hosts and authenticated:
                 import base64
                 headers["Authorization"] = "Basic " + base64.b64encode(("director:" + "x" * 32).encode()).decode()
             if body is not None:
@@ -263,6 +263,8 @@ class RemoteReviewAccess(PlatformBase):
         server, call = self.client([self.REMOTE])
         for path in ("/api/session", "/api/studio", "/api/health"):
             self.assertEqual(call("GET", path, self.REMOTE, authenticated=False)[0], 401)
+        # A proxy forwarding a spoofed local Host must not bypass authentication.
+        self.assertEqual(call("GET", "/api/session", server.host, authenticated=False)[0], 401)
         server.remote_secret = "different-secret-which-is-long-enough"
         self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 401)
         server.remote_secret = "x" * 32
@@ -282,7 +284,7 @@ class RemoteReviewAccess(PlatformBase):
                 self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 401)
             server.remote_secret = "x" * 32
             self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 429)
-            self.assertEqual(call("GET", "/api/health", server.host)[0], 200)
+            self.assertEqual(call("GET", "/api/health", server.host)[0], 429)
         with patch("server.time.monotonic", return_value=1061):
             self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 200)
 
