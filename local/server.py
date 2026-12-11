@@ -4,6 +4,8 @@ Run `python local/server.py` for the original MycoHub service, or
 `python local/server.py --profile createxp-hub` for Create XP Hub.
 """
 import argparse
+import base64
+import binascii
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
@@ -108,9 +110,37 @@ class Handler(BaseHTTPRequestHandler):
             return origin == f"http://{self.server.host}"
         return host in self.server.remote_hosts and origin == f"https://{host}"
 
+    def remote_authorized(self):
+        """Remote access requires a director credential on every request.
+
+        TLS is terminated by the explicitly configured Tailscale Serve proxy. The
+        server remains bound to loopback; never expose that upstream directly.
+        """
+        if self.headers.get("Host") == self.server.host:
+            return True
+        value = self.headers.get("Authorization", "")
+        try:
+            scheme, encoded = value.split(" ", 1)
+            decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+            user, password = decoded.split(":", 1)
+            valid = (scheme.lower() == "basic" and user == "director" and
+                     bool(self.server.remote_secret) and
+                     secrets.compare_digest(password.encode(), self.server.remote_secret.encode()))
+        except (ValueError, UnicodeError, binascii.Error):
+            valid = False
+        if not valid:
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="Create XP Studio", charset="UTF-8"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        return valid
+
     def do_GET(self):
         if not self.host_ok():
             return self.json(403, {"error": "Use the local MycoHub address"})
+        if not self.remote_authorized():
+            return
         path = urlsplit(self.path).path
         if self.server.friends_preview and (path == "/friends-preview" or path.startswith("/friends-preview/")):
             return self.friends_preview(path)
@@ -239,6 +269,10 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(200, body, kind)
 
     def do_POST(self):
+        if not self.host_ok():
+            return self.json(403, {"error": "Local session required"})
+        if not self.remote_authorized():
+            return
         if (not self.host_ok() or not self.origin_ok()
                 or self.headers.get("X-MycoHub-Session") != self.server.token):
             return self.json(403, {"error": "Local session required"})
@@ -679,11 +713,14 @@ class HubHTTPServer(ThreadingHTTPServer):
     request_queue_size = 64
 
 
-def make_server(port, store, profile_name="mycohub", remote_hosts=()):
+def make_server(port, store, profile_name="mycohub", remote_hosts=(), remote_secret=None):
+    if remote_hosts and (not remote_secret or len(remote_secret) < 32):
+        raise ValueError("Remote access requires CXP_REMOTE_SECRET of at least 32 characters")
     server = HubHTTPServer(("127.0.0.1", port), Handler)
     server.host = f"127.0.0.1:{server.server_port}"
     # Off unless the operator names a host: the default service answers only its local address.
     server.remote_hosts = frozenset(remote_hosts)
+    server.remote_secret = remote_secret
     server.friends_preview = None  # a folder to preview the friends' page from (--friends-preview)
     server.token = secrets.token_urlsafe(32)
     server.store = store
@@ -734,6 +771,9 @@ def main():
                         help="also show the friends' progress page built in FOLDER at /friends-preview/ "
                              "(for the demo copy; see local/friends_page.py)")
     args = parser.parse_args()
+    remote_secret = os.environ.get("CXP_REMOTE_SECRET")
+    if args.allow_remote_host and (not remote_secret or len(remote_secret) < 32):
+        parser.error("remote access requires CXP_REMOTE_SECRET of at least 32 characters")
     profile = PROFILES[args.profile]
     private = (Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local" / "share"))
                / "CreatEXP" / profile["directory"])
@@ -750,7 +790,7 @@ def main():
         store.backup(args.backup)
         return
     with make_server(args.port or profile["port"], store, args.profile,
-                     args.allow_remote_host) as server:
+                     args.allow_remote_host, remote_secret) as server:
         if args.friends_preview:
             server.friends_preview = args.friends_preview.resolve()
         if args.profile == "createxp-hub" and not args.no_session_launch:

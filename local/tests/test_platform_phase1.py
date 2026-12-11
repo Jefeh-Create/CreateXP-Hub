@@ -228,15 +228,18 @@ class RemoteReviewAccess(PlatformBase):
     REMOTE = "desktop-test.tailnet-x.ts.net:8444"
 
     def client(self, remote_hosts=()):
-        server = make_server(0, self.store, "createxp-hub", remote_hosts)
+        server = make_server(0, self.store, "createxp-hub", remote_hosts, "x" * 32)
         Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         connection = http.client.HTTPConnection(server.host, timeout=5)
         self.addCleanup(connection.close)
 
-        def call(method, path, host, body=None, origin=None, token=None):
+        def call(method, path, host, body=None, origin=None, token=None, authenticated=True):
             headers = {"Host": host}
+            if host in remote_hosts and authenticated:
+                import base64
+                headers["Authorization"] = "Basic " + base64.b64encode(("director:" + "x" * 32).encode()).decode()
             if body is not None:
                 headers["Content-Type"] = "application/json"
             if origin:
@@ -253,6 +256,19 @@ class RemoteReviewAccess(PlatformBase):
             response = connection.getresponse()
             return response.status, json.loads(response.read() or b"null")
         return server, call
+
+    def test_remote_requests_require_credentials_and_secret_configuration(self):
+        with self.assertRaises(ValueError):
+            make_server(0, self.store, "createxp-hub", [self.REMOTE])
+        server, call = self.client([self.REMOTE])
+        for path in ("/api/session", "/api/studio", "/api/health"):
+            self.assertEqual(call("GET", path, self.REMOTE, authenticated=False)[0], 401)
+        server.remote_secret = "different-secret-which-is-long-enough"
+        self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 401)
+        server.remote_secret = "x" * 32
+        self.assertEqual(call("POST", "/api/workspaces/mycohub/correspondence", self.REMOTE,
+                              self.directive_body(), f"https://{self.REMOTE}", server.token,
+                              authenticated=False)[0], 401)
 
     def directive_body(self):
         return {"kind": "directive", "agent": "codex", "title": "TEST remote", "scope": "s", "body": "b"}
