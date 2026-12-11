@@ -288,6 +288,26 @@ class RemoteReviewAccess(PlatformBase):
         with patch("server.time.monotonic", return_value=1061):
             self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 200)
 
+    def test_concurrent_wrong_credentials_share_atomic_limit(self):
+        import base64
+        from concurrent.futures import ThreadPoolExecutor
+        server, _ = self.client([self.REMOTE])
+        wrong = base64.b64encode(("director:" + "wrong" * 8).encode()).decode()
+        def attempt(_):
+            connection = http.client.HTTPConnection(server.host, timeout=10)
+            try:
+                connection.request("GET", "/api/session", headers={"Host": self.REMOTE,
+                                   "Authorization": "Basic " + wrong})
+                response = connection.getresponse()
+                response.read()
+                return response.status
+            finally:
+                connection.close()
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            statuses = list(pool.map(attempt, range(12)))
+        self.assertEqual(statuses.count(401), 5)
+        self.assertEqual(statuses.count(429), 7)
+
     def test_default_service_refuses_any_other_host(self):
         server, call = self.client()
         self.assertEqual(call("GET", "/api/health", self.REMOTE)[0], 403)

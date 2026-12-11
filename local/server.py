@@ -123,14 +123,6 @@ class Handler(BaseHTTPRequestHandler):
         value = self.headers.get("Authorization", "")
         # Tailscale Serve connects from loopback, so the upstream cannot reliably
         # identify individual remote clients. Apply one shared, bounded cooldown.
-        with self.server.auth_lock:
-            if time.monotonic() < self.server.auth_blocked_until:
-                self.send_response(429)
-                self.send_header("Retry-After", "60")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-                return False
         try:
             scheme, encoded = value.split(" ", 1)
             decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
@@ -140,8 +132,11 @@ class Handler(BaseHTTPRequestHandler):
                      secrets.compare_digest(password.encode(), self.server.remote_secret.encode()))
         except (ValueError, UnicodeError, binascii.Error):
             valid = False
-        if value:
-            with self.server.auth_lock:
+        # Check and update together so concurrent failed attempts cannot all
+        # pass a stale cooldown check before any one of them records a failure.
+        with self.server.auth_lock:
+            blocked = time.monotonic() < self.server.auth_blocked_until
+            if not blocked and value:
                 if valid:
                     self.server.auth_failures = 0
                 else:
@@ -149,6 +144,13 @@ class Handler(BaseHTTPRequestHandler):
                     if self.server.auth_failures >= 5:
                         self.server.auth_blocked_until = time.monotonic() + 60
                         self.server.auth_failures = 0
+        if blocked:
+            self.send_response(429)
+            self.send_header("Retry-After", "60")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
         if not valid:
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="Create XP Studio", charset="UTF-8"')
