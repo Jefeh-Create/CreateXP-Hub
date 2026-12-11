@@ -258,8 +258,9 @@ class Store(OperationsMixin):
             value = task.get(field)
             if not isinstance(value, str) or not re.fullmatch("[a-f0-9]{40}", value):
                 raise ValueError("A full commit SHA is required")
-        if (not isinstance(task.get("author"), str) or not isinstance(task.get("reviewer"), str)
-                or task["author"].casefold() == task["reviewer"].casefold()):
+        if (not isinstance(task.get("author"), str) or not task["author"].strip() or len(task["author"]) > 80
+                or not isinstance(task.get("reviewer"), str) or not task["reviewer"].strip() or len(task["reviewer"]) > 80
+                or task["author"].strip().casefold() == task["reviewer"].strip().casefold()):
             raise ValueError("The reviewer must be independent of the author")
         evidence = task.get("evidence")
         if evidence is not None and (not isinstance(evidence, list) or not evidence
@@ -490,7 +491,7 @@ class Store(OperationsMixin):
 
         crew = []
         for agent, name in CREW:
-            owned = sorted((item for item in work if item["owner"] == agent), key=last_touched, reverse=True)
+            owned = sorted((item for item in work if item["owner"] == agent and item["status"] != "accepted"), key=last_touched, reverse=True)
             checkpoints = [checkpoint["recorded_at"] for item in work for checkpoint in item["checkpoints"]
                            if checkpoint["owner"] == agent]
             status = max((entry for entry in statuses if entry["agent"] == agent),
@@ -522,7 +523,7 @@ class Store(OperationsMixin):
         for data in workspaces:
             items = data["hubWorkItems"]
             portfolio.append({
-                "project": data["id"], "activeAssignments": len(items),
+                "project": data["id"], "activeAssignments": sum(item["status"] != "accepted" for item in items),
                 "handoffReady": sum(1 for item in items if item["handoffReady"]),
                 "openDirectives": sum(1 for workflow in data["directiveWorkflows"]
                                       if workflow["status"] in OPEN_DIRECTIVE_STATES),
@@ -665,6 +666,18 @@ class Store(OperationsMixin):
         items = []
         for row in db.execute("SELECT * FROM hub_work_items WHERE workspace=? ORDER BY id", (workspace,)):
             item = dict(row)
+            # Use the newest linked candidate, retaining all historical records.
+            linked = db.execute("""SELECT t.id,t.state FROM directive_events e
+                JOIN tasks t ON t.workspace=e.workspace AND t.id=e.candidate_id
+                WHERE e.workspace=? AND e.directive_id=? AND e.revision=?
+                AND e.kind='engineering-handoff' ORDER BY e.id DESC LIMIT 1""",
+                (item["source_workspace"], item["source_directive_id"], item["source_revision"])).fetchone()
+            if linked:
+                item["candidateId"] = linked["id"]
+                item["status"] = {"awaiting-response": "awaiting-qa",
+                                  "needs-disposition": "awaiting-director",
+                                  "accepted": "accepted", "revision-requested": "revision-requested",
+                                  "rejected": "rejected"}.get(linked["state"], item["status"])
             item["checkpoints"] = []
             for checkpoint in db.execute("""SELECT * FROM hub_checkpoints
                     WHERE workspace=? AND task_id=? ORDER BY id""", (workspace, item["id"])):
@@ -706,7 +719,7 @@ class Store(OperationsMixin):
                 (workspace, item["id"]))]
             latest = item["latestCheckpoint"]
             item["handoffReady"] = bool(
-                backup and latest and backup["agent"] != item["owner"] and latest["owner"] == item["owner"]
+                item["status"] != "accepted" and backup and latest and backup["agent"] != item["owner"] and latest["owner"] == item["owner"]
                 and not any(t["checkpoint_id"] == latest["id"] for t in item["transfers"])
                 and owner_status and owner_status["availability"] == "unavailable")
             item["eligibleSuccessors"] = []
@@ -1287,8 +1300,8 @@ class Store(OperationsMixin):
             "title": title.strip(),
             "candidate": request.get("candidate"),
             "baseline": request.get("baseline"),
-            "author": "claude",
-            "reviewer": "codex",
+            "author": request.get("author") or "claude",
+            "reviewer": request.get("reviewer") or "codex",
             "source": source.strip(),
             "evidence": [item.strip() for item in refs if isinstance(item, str)],
             "scope": request.get("scope", title.strip()),
@@ -1304,7 +1317,6 @@ class Store(OperationsMixin):
             task["branchState"] = branch_state
         if engineering_result is not None:
             task["engineeringResult"] = engineering_result.strip()
-        self.validate_task(task)
         task["scope"] = request.get("scope", title.strip())
         if not isinstance(task["scope"], str) or not task["scope"].strip() or len(task["scope"]) > 4000:
             raise ValueError("Candidate scope exceeds its 4000-character limit")
@@ -1338,22 +1350,31 @@ class Store(OperationsMixin):
                     raise Conflict("Record manual dispatch before filing an engineering handoff")
                 if linked_revision["candidate_sha"] == task["candidate"]:
                     raise Conflict("The engineering handoff must use a separate candidate SHA")
+                owner = db.execute("""SELECT owner FROM hub_work_items WHERE source_workspace=?
+                    AND source_directive_id=? AND source_revision=?""",
+                    (workspace, directive_id, directive_revision)).fetchone()
+                if owner:
+                    if request.get("author") and request["author"] != owner["owner"]:
+                        raise Conflict("Candidate author must match the recorded assignment owner")
+                    task["author"] = owner["owner"]
+                self.validate_task(task)
                 task["directiveId"] = directive_id
                 task["directiveRevision"] = directive_revision
                 db.execute("""INSERT INTO tasks (workspace,id,config,state,revision)
                     VALUES (?,?,?,'awaiting-response',1)""",
                     (workspace, task["id"], json.dumps(task)))
                 recorded = datetime.now(timezone.utc).isoformat()
-                event = dict(kind="handoff", outcome="sent", actor="claude", attributedTo="claude",
-                    note=f"Claudius handoff for approved directive #{directive_id} revision {directive_revision}.",
+                event = dict(kind="handoff", outcome="sent", actor="director", attributedTo=task["author"],
+                    note=f"Director recorded a handoff for approved directive #{directive_id} revision {directive_revision}.",
                     candidate=task["candidate"], source=task["source"])
                 db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?)", (workspace, task["id"], 1,
                     recorded, "draft", "awaiting-response", json.dumps(event)))
                 self._append_directive_event(db, workspace, directive_id, directive_revision,
-                    "engineering-handoff", "claude",
-                    f"Claudius returned candidate {task['candidate']} for independent QA.",
+                    "engineering-handoff", "director",
+                    f"Director recorded {task['author']}'s candidate {task['candidate']} for independent QA.",
                     candidate_id=task["id"])
             else:
+                self.validate_task(task)
                 db.execute("INSERT INTO tasks (workspace,id,config) VALUES (?,?,?)",
                     (workspace, task["id"], json.dumps(task)))
 

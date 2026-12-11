@@ -301,12 +301,14 @@ class SafeRetries(HttpBase):
                      "directiveRevision": 1}
         self.assertEqual(call("POST", "/api/workspaces/mycohub/candidates", candidate,
                               key="lifecycle-candidate")[0], 201)
+        self.assertEqual(self.store.workspace("mycohub")["hubWorkItems"][0]["status"], "awaiting-qa")
         record_route = "/api/workspaces/mycohub/tasks/simulated-candidate/records"
         qa = {"revision": 1, "candidate": "a" * 40, "kind": "qa", "outcome": "pass",
               "note": "Simulated independent QA", "evidence": "fixture/qa"}
         self.assertEqual(call("POST", record_route, qa, key="lifecycle-qa-01")[0], 201)
         before = next(t for t in self.store.workspace("mycohub")["tasks"] if t["id"] == candidate["id"])
         self.assertEqual(before["state"], "needs-disposition")
+        self.assertEqual(self.store.workspace("mycohub")["hubWorkItems"][0]["status"], "awaiting-director")
         acceptance = {"revision": 2, "candidate": "a" * 40, "kind": "disposition",
                       "outcome": "accepted", "note": "Simulated director acceptance"}
         self.assertEqual(call("POST", record_route, acceptance, key="lifecycle-accept")[0], 201)
@@ -319,9 +321,38 @@ class SafeRetries(HttpBase):
         workflow = next(w for w in data["directiveWorkflows"] if w["id"] == directive)
         self.assertEqual([e["kind"] for e in workflow["events"]].count("manual-dispatch"), 1)
         self.assertEqual(workflow["revisions"][0]["revision"], 1)
-        # Current limitation: candidate disposition does not close the dispatched work item.
         item = next(i for i in data["hubWorkItems"] if i["source_directive_id"] == directive)
-        self.assertEqual(item["status"], "active")
+        self.assertEqual(item["status"], "accepted")
+        portfolio = next(p for p in reopened.studio()["portfolio"] if p["project"] == "mycohub")
+        self.assertEqual(portfolio["activeAssignments"], 0)
+
+    def test_new_candidate_reopens_projection_and_attributes_recorded_owner(self):
+        directive = self.directive(agent="codex")
+        self.store.approve_directive("mycohub", directive, {"revision": 1})
+        self.store.record_manual_dispatch("mycohub", directive, {"revision": 1, "method": "Simulated"})
+        def candidate(identifier, sha):
+            return {"id": identifier, "title": identifier, "candidate": sha * 40,
+                    "baseline": "b" * 40, "source": "fixture", "evidence": ["fixture"],
+                    "directiveId": directive, "directiveRevision": 1, "reviewer": "buffy"}
+        self.store.register_candidate("mycohub", candidate("first-candidate", "a"))
+        for revision, kind, outcome in ((1, "qa", "pass"), (2, "disposition", "accepted")):
+            self.store.record("mycohub", "first-candidate", {"revision": revision,
+                "candidate": "a" * 40, "kind": kind, "outcome": outcome, "note": "fixture"})
+        self.assertEqual(self.store.workspace("mycohub")["hubWorkItems"][0]["status"], "accepted")
+        self.store.register_candidate("mycohub", candidate("second-candidate", "c"))
+        data = self.store.workspace("mycohub")
+        task = next(t for t in data["tasks"] if t["id"] == "second-candidate")
+        self.assertEqual((task["author"], task["reviewer"]), ("codex", "buffy"))
+        self.assertEqual((task["history"][0]["actor"], task["history"][0]["attributedTo"]),
+                         ("director", "codex"))
+        self.assertEqual(data["hubWorkItems"][0]["status"], "awaiting-qa")
+        self.assertEqual(data["hubWorkItems"][0]["candidateId"], "second-candidate")
+        self.store.record("mycohub", "first-candidate", {"revision": 3, "candidate": "a" * 40,
+            "kind": "disposition", "outcome": "revision-requested", "note": "Older candidate"})
+        self.assertEqual(self.store.workspace("mycohub")["hubWorkItems"][0]["status"], "awaiting-qa")
+        self.store.register_candidate("mycohub", dict(candidate("third-candidate", "d"), reviewer="claude"))
+        third = next(t for t in self.store.workspace("mycohub")["tasks"] if t["id"] == "third-candidate")
+        self.assertEqual((third["author"], third["reviewer"]), ("codex", "claude"))
 
     def directives(self, store=None):
         return [e for e in (store or self.store).workspace("mycohub")["correspondence"] if e["kind"] == "directive"]

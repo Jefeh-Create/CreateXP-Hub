@@ -42,6 +42,8 @@ const label = (value) => ({
   'needs-approval': 'Revision needs approval',
   'manually-dispatched': 'Manually dispatched · awaiting acknowledgement',
   'acknowledged': 'Acknowledged by recipient',
+  'awaiting-qa': 'Awaiting independent QA',
+  'awaiting-director': 'Awaiting director decision',
   'active': 'Active',
   'checkpointed': 'Checkpointed',
   'transferred': 'Transferred',
@@ -911,7 +913,9 @@ function candidateRegistrationForm() {
       <label>Exact candidate commit SHA<input name="candidate" required maxlength="40" pattern="[a-f0-9]{40}"></label>
       <label>Baseline commit SHA<input name="baseline" required maxlength="40" pattern="[a-f0-9]{40}"></label>
       <label>Handoff commit SHA<input name="handoffSha" maxlength="40" pattern="[a-f0-9]{40}"></label>
-      <label>Claude handoff reference<input name="source" required maxlength="500" placeholder="docs/handoff.md#G1D.5"></label>
+      <label>Handoff reference<input name="source" required maxlength="500" placeholder="docs/handoff.md#G1D.5"></label>
+      <label>Engineering author<input name="author" maxlength="80" placeholder="Assignment owner, or claude by default"></label>
+      <label>Independent reviewer<input name="reviewer" maxlength="80" placeholder="codex (default)"></label>
       <label>Evidence references<textarea name="evidence" required maxlength="3000" rows="4" placeholder="One reference per line"></textarea></label>
       <label>Director-recorded scope<textarea name="scope" maxlength="4000" rows="3"></textarea></label>
       <label>UnderGrowth branch<input name="branch" maxlength="200"></label>
