@@ -2,7 +2,9 @@
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 
 
@@ -30,3 +32,86 @@ Get-CreateXPHubHealth
         result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                                 env=env, text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell required")
+    def test_protected_credential_round_trip_and_no_overwrite(self):
+        root = Path(__file__).resolve().parents[2]
+        script = r'''
+$ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+. $env:CXP_TEST_VAULT
+$secure = ConvertTo-SecureString $env:CXP_TEST_SECRET -AsPlainText -Force
+try {
+  Set-CxpRemoteCredential -Credential $secure -Path $env:CXP_TEST_PATH
+  if ((Get-CxpRemoteCredential -Path $env:CXP_TEST_PATH) -cne $env:CXP_TEST_SECRET) { throw 'Round trip failed' }
+  if ([IO.File]::ReadAllText($env:CXP_TEST_PATH).Contains($env:CXP_TEST_SECRET)) { throw 'Plaintext stored' }
+  $blocked = $false
+  try { Set-CxpRemoteCredential -Credential $secure -Path $env:CXP_TEST_PATH } catch { $blocked = $true }
+  if (-not $blocked) { throw 'Existing credential was overwritten' }
+  if ((Get-CxpRemoteCredential -Path $env:CXP_TEST_PATH) -cne $env:CXP_TEST_SECRET) { throw 'Existing credential changed' }
+  $bad = $env:CXP_TEST_PATH + '.invalid'
+  [IO.File]::WriteAllText($bad, 'not-a-protected-credential')
+  $blocked = $false
+  try { Get-CxpRemoteCredential -Path $bad | Out-Null } catch { $blocked = $true }
+  if (-not $blocked) { throw 'Invalid protected credential accepted' }
+} finally { $secure.Dispose() }
+'''
+        with TemporaryDirectory() as folder:
+            env = dict(os.environ, CXP_TEST_VAULT=str(root / "local" / "RemoteCredential.ps1"),
+                       CXP_TEST_SECRET="synthetic-fixture-secret-not-a-real-credential",
+                       CXP_TEST_PATH=str(Path(folder) / "remote.dat"),
+                       PSModulePath=str(Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "Modules"))
+            result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                                    env=env, text=True, capture_output=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell required")
+    def test_secured_startup_uses_disposable_database(self):
+        root = Path(__file__).resolve().parents[2]
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+        script = r'''
+$ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+. $env:CXP_TEST_VAULT
+$port = [int]$env:CXP_TEST_PORT
+if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) { throw 'Fixture port already occupied' }
+$folder = Join-Path $env:CXP_TEST_ROOT 'CreatEXP\CreateXPHub'
+[IO.Directory]::CreateDirectory($folder) | Out-Null
+[IO.File]::WriteAllText((Join-Path $folder 'launch.json'), '{"allowRemoteHost":"test.example.ts.net:8444"}')
+$secure = ConvertTo-SecureString $env:CXP_TEST_SECRET -AsPlainText -Force
+try { Set-CxpRemoteCredential -Credential $secure -Path $env:CXP_TEST_PATH } finally { $secure.Dispose() }
+$pidToStop = $null
+try {
+  & $env:CXP_TEST_START -Port $port -CredentialPath $env:CXP_TEST_PATH -DataRoot $env:CXP_TEST_ROOT
+  $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop | Select-Object -First 1
+  $pidToStop = $conn.OwningProcess
+  $process = Get-CimInstance Win32_Process -Filter "ProcessId=$pidToStop"
+  if ($process.CommandLine -notmatch 'local\\server\.py' -or $process.CommandLine -notmatch "--port $port") {
+    $pidToStop = $null; throw 'Unexpected fixture process'
+  }
+  $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('director:' + $env:CXP_TEST_SECRET))
+  $health = Invoke-RestMethod -UseBasicParsing -Uri "http://127.0.0.1:$port/api/health" -Headers @{Authorization=$auth} -TimeoutSec 3
+  if ($health.service -ne 'Create XP Hub' -or -not $health.database.StartsWith($env:CXP_TEST_ROOT, [StringComparison]::OrdinalIgnoreCase)) { throw 'Wrong fixture target' }
+  if ($process.CommandLine.Contains($env:CXP_TEST_SECRET)) { throw 'Secret appeared in process arguments' }
+} finally {
+  if (-not $pidToStop) {
+    $found = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($found) {
+      $candidate = Get-CimInstance Win32_Process -Filter "ProcessId=$($found.OwningProcess)" -ErrorAction SilentlyContinue
+      if ($candidate -and $candidate.CommandLine -match 'local\\server\.py' -and $candidate.CommandLine -match "--port $port") { $pidToStop = $found.OwningProcess }
+    }
+  }
+  if ($pidToStop) { Stop-Process -Id $pidToStop -ErrorAction SilentlyContinue }
+}
+'''
+        with TemporaryDirectory() as folder:
+            env = dict(os.environ, CXP_TEST_VAULT=str(root / "local" / "RemoteCredential.ps1"),
+                       CXP_TEST_START=str(root / "local" / "Start-SecuredHub.ps1"),
+                       CXP_TEST_SECRET="synthetic-fixture-secret-not-a-real-credential",
+                       CXP_TEST_ROOT=folder, CXP_TEST_PATH=str(Path(folder) / "remote.dat"), CXP_TEST_PORT=str(port),
+                       PSModulePath=str(Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "Modules"))
+            result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                                    env=env, text=True, capture_output=True, timeout=35)
+            self.assertEqual(result.returncode, 0, result.stderr)
