@@ -189,7 +189,9 @@ function render(keepScroll = true) {
     if (CXP && platform.RECORD_VIEWS.includes(S.view)) html = platform.projectHeader('project-records') + html;
   }
   catch (e) { console.error(e); html = `<div class="banner">${icon('warn')}<div>This view failed to render: ${esc(e.message)}. Check the data files for a typo.</div></div>`; }
+  if (CXP) hub.capturePendingSaves(main);
   main.innerHTML = `<div class="${lastView !== S.view ? 'page-turn' : ''}">${html}</div>`;
+  if (CXP) hub.restorePendingSaves(main);
   document.title = `${TITLES[S.view] || 'Command center'} · ${HUB ? PRODUCT : 'MycoQuest Playtest Command Center'}`;
   if (CXP) { renderFooter(); platform.afterRender(); }
   if (lastView !== S.view) { window.scrollTo(0, 0); lastView = S.view; } else if (keepScroll) window.scrollTo(0, y);

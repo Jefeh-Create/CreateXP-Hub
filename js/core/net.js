@@ -125,10 +125,10 @@ export const offlinePanel = () => `<div class="cxp-offline-panel" role="status">
   <p>The Hub is not answering yet. It may be restarting. This page retries by itself.</p>
   <button class="btn pri" type="button" data-act="cxp-retry">Try again now</button></div>`;
 
-/** A write that could not reach the Hub after retries. Nothing was recorded twice; retrying is safe. */
+/** A write whose result is unknown after retries. The same key makes a retry safe. */
 export class SaveFailed extends Error {
   constructor(cause) {
-    super('Not saved yet: Create XP Hub did not answer (it may be restarting). Your entry is still here. Press the button again to retry; it will not be recorded twice.');
+    super('Create XP Hub did not confirm this save. Your entry is still here. Press Save again to check or retry with the same key.');
     this.name = 'SaveFailed';
     this.cause = cause;
   }

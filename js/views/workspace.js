@@ -1091,17 +1091,83 @@ export const views = {
   ...Object.fromEntries(offices.map(([id]) => ['office-' + id, screen(() => office(id))]))
 };
 
-const pendingSaves = new WeakMap();
+const pendingSaves = new Map();
 
-function keyForSave(form, route, body) {
+function pendingId(form) {
+  if (form.dataset.pendingId) return form.dataset.pendingId;
+  const values = new FormData(form);
+  const identity = ['directiveId', 'revision', 'taskId', 'checkpointId']
+    .map((name) => values.get(name) || '').join(':');
+  const id = `cxp.pending.${projectId}.${form.dataset.hubForm}.${identity}.${form.dataset.hubForm === 'task' ? selectedTaskId : ''}`;
+  form.dataset.pendingId = id;
+  return id;
+}
+
+function readPending(form) {
+  const id = pendingId(form);
+  if (pendingSaves.has(id)) return pendingSaves.get(id);
+  try {
+    const value = JSON.parse(sessionStorage.getItem(id));
+    if (value?.key && value?.route && value?.body) {
+      pendingSaves.set(id, value);
+      return value;
+    }
+  } catch { /* Session storage can be unavailable in private browser modes. */ }
+  return null;
+}
+
+function writePending(form, value) {
+  const id = pendingId(form);
+  pendingSaves.set(id, value);
+  try { sessionStorage.setItem(id, JSON.stringify(value)); } catch { /* In-memory retry still works. */ }
+}
+
+function clearPending(form) {
+  const id = pendingId(form);
+  pendingSaves.delete(id);
+  try { sessionStorage.removeItem(id); } catch { /* In-memory state was cleared. */ }
+  form.dataset.saveComplete = '1';
+}
+
+function draftFields(form) {
+  return [...new FormData(form).entries()].filter(([name]) =>
+    !['directiveId', 'revision', 'taskId', 'checkpointId'].includes(name));
+}
+
+export function capturePendingSaves(root) {
+  if (!CXP) return;
+  root.querySelectorAll('form[data-hub-form]').forEach((form) => {
+    if (form.dataset.saveComplete) return;
+    const previous = readPending(form);
+    if (previous) writePending(form, {...previous, draft: draftFields(form)});
+  });
+}
+
+export function restorePendingSaves(root) {
+  if (!CXP) return;
+  root.querySelectorAll('form[data-hub-form]').forEach((form) => {
+    const previous = readPending(form);
+    if (!previous?.draft) return;
+    for (const [name, value] of previous.draft) {
+      const field = form.elements.namedItem(name);
+      if (field && field.type !== 'hidden') field.value = value;
+    }
+    if (previous.saved) formStatus(form, {message: 'Saved, but refresh failed. Retry to reconnect without creating another entry.'});
+  });
+}
+
+export function keyForSave(form, route, body, alreadyConfirmed = false) {
   if (!CXP) return undefined;
-  const previous = pendingSaves.get(form);
+  const previous = readPending(form);
   if (previous && (previous.route !== route || previous.body !== body)) {
-    if (!confirm('This entry changed after the last save attempt. The earlier version may already be saved. Save the changed version as a new entry or revision?')) return null;
+    if (!alreadyConfirmed && !confirm('The earlier text may already be saved. Check the saved records before creating a new entry or revision with this changed text. Continue?')) {
+      formStatus(form, {message: 'Save canceled. Check the saved records before deciding whether to save this changed text.'});
+      return null;
+    }
   }
   if (previous?.route === route && previous.body === body) return previous.key;
   const key = net.newKey();
-  pendingSaves.set(form, {route, body, key});
+  writePending(form, {route, body, key, draft: draftFields(form), saved: false});
   return key;
 }
 
@@ -1132,19 +1198,23 @@ export async function submit(form, render) {
     const key = keyForSave(form, url, body);
     if (key === null) return;
     button.disabled = true;
+    let posted = false;
     try {
       const reply = await request(url, {method: 'POST', key, headers: {'Content-Type': 'application/json',
         'X-MycoHub-Session': token}, body});
-      pendingSaves.delete(form);
+      posted = true;
+      if (CXP) writePending(form, {...readPending(form), saved: true});
       formStatus(form, null);
       workspace = await request(base);
       if (CXP) assignments = await request('/api/assignments');
+      if (CXP) clearPending(form);
       toast(reply?.replayed ? 'Already saved on an earlier attempt' : formType === 'transfer' ? 'Director-confirmed transfer recorded'
         : formType === 'backup-handoff' ? 'Handed off · opening the backup’s Claude session' : 'Hub record saved', 6500);
       render();
     } catch (error) {
-      formStatus(form, error);
-      toast(error.message, 6500);
+      const message = posted ? 'Saved, but refresh failed. Retry to reconnect without creating another entry.' : error.message;
+      formStatus(form, {message});
+      toast(message, 6500);
     } finally {
       button.disabled = false;
     }
@@ -1218,6 +1288,7 @@ export async function submit(form, render) {
     return;
   }
   let url = base + '/correspondence';
+  let actionConfirmed = false;
   if (form.dataset.hubForm === 'candidate') {
     url = base + '/candidates';
     payload.evidence = payload.evidence.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
@@ -1257,7 +1328,8 @@ export async function submit(form, render) {
       toast('Directive revision changed. Reload before approving.', 6500);
       return;
     }
-    if (!confirm(`Approve directive revision ${revision.revision} for ${agentName(revision.agent)}?\nCandidate: ${revision.candidate_sha || 'not linked'}\nScope: ${revision.scope}\nEvidence: ${(revision.evidence || []).join(', ') || 'none'}\n\nThis approves the directive only; it does not dispatch or accept a candidate.`)) return;
+    if (!confirm(`Approve directive revision ${revision.revision} for ${agentName(revision.agent)}?\nCandidate: ${revision.candidate_sha || 'not linked'}\nScope: ${revision.scope}\nEvidence: ${(revision.evidence || []).join(', ') || 'none'}\n\nThis approves the directive only; it does not dispatch or accept a candidate.${readPending(form) ? '\nA previous save may already be recorded. Check current records before continuing.' : ''}`)) return;
+    actionConfirmed = true;
     url = `${base}/directives/${directive.id}/approve`;
     payload.revision = Number(payload.revision);
   } else if (form.dataset.hubForm === 'acknowledge-directive') {
@@ -1267,7 +1339,8 @@ export async function submit(form, render) {
       toast('Directive revision changed. Reload before recording the acknowledgement.', 6500);
       return;
     }
-    if (!confirm(`Record that ${agentName(revision.agent)} acknowledged directive revision ${revision.revision}?\n\nOnly record this once the agent has confirmed it received the packet.`)) return;
+    if (!confirm(`Record that ${agentName(revision.agent)} acknowledged directive revision ${revision.revision}?\n\nOnly record this once the agent has confirmed it received the packet.${readPending(form) ? '\nA previous save may already be recorded. Check current records before continuing.' : ''}`)) return;
+    actionConfirmed = true;
     url = `${base}/directives/${workflow.id}/acknowledge`;
     payload.revision = Number(payload.revision);
   } else if (form.dataset.hubForm === 'dispatch-directive') {
@@ -1278,35 +1351,40 @@ export async function submit(form, render) {
       toast('Directive revision changed. Reload before recording dispatch.', 6500);
       return;
     }
-    if (!confirm(`Have you manually sent directive revision ${revision.revision} to ${agentName(revision.agent)}?\n\nThis records a manual dispatch ID; it does not record ${CXP ? 'the recipient’s' : 'Claudius'} acknowledgement.${CXP ? '\nCreate XP Hub will open the assignment automatically.' : ''}`)) return;
+    if (!confirm(`Have you manually sent directive revision ${revision.revision} to ${agentName(revision.agent)}?\n\nThis records a manual dispatch ID; it does not record ${CXP ? 'the recipient’s' : 'Claudius'} acknowledgement.${CXP ? '\nCreate XP Hub will open the assignment automatically.' : ''}${readPending(form) ? '\nA previous save may already be recorded. Check current records before continuing.' : ''}`)) return;
+    actionConfirmed = true;
     url = `${base}/directives/${directive.id}/dispatch`;
     payload.revision = Number(payload.revision);
   } else {
     payload.parent = payload.parent ? Number(payload.parent) : null;
   }
   const body = JSON.stringify(payload);
-  const key = keyForSave(form, url, body);
+  const key = keyForSave(form, url, body, actionConfirmed);
   if (key === null) return;
   button.disabled = true;
+  let posted = false;
   try {
     const reply = await request(url, {method: 'POST', key, headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token},
       body});
-    pendingSaves.delete(form);
+    posted = true;
+    if (CXP) writePending(form, {...readPending(form), saved: true});
     formStatus(form, null);
     workspace = await request(base);
     if (form.dataset.hubForm === 'candidate') rememberTaskSelection(payload.id, true);
+    if (CXP) assignments = await request('/api/assignments');
+    if (CXP) clearPending(form);
     if (formView === location.hash && form.isConnected) {
       render();
       document.querySelector('#main').focus({preventScroll: true});
     }
-    if (CXP) assignments = await request('/api/assignments');
     toast(CXP ? (reply?.replayed ? 'Already saved on an earlier attempt'
       : form.dataset.hubForm === 'dispatch-directive' ? 'Dispatch recorded · awaiting the agent’s acknowledgement'
       : form.dataset.hubForm === 'acknowledge-directive' ? 'Acknowledgement recorded · directive delivered'
       : 'Filed in Create XP Hub') : 'Filed in MycoHub');
   } catch (error) {
-    formStatus(form, error);
-    toast(error.message, 6500);
+    const message = posted ? 'Saved, but refresh failed. Retry to reconnect without creating another entry.' : error.message;
+    formStatus(form, {message});
+    toast(message, 6500);
   } finally {
     button.disabled = false;
   }

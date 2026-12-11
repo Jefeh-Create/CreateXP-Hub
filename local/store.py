@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 import json
 import re
 import sqlite3
+import threading
 import uuid
 
 import operations
@@ -30,13 +31,16 @@ OPEN_DIRECTIVE_STATES = ("draft", "needs-approval", "approved-awaiting-dispatch"
 class Store(OperationsMixin):
     def __init__(self, path, configs, assignments_on_dispatch=False):
         self.path = path
+        self._transaction_local = threading.local()
         # Create XP Hub opens a cross-project assignment when a directive is dispatched.
         # The original MycoHub service keeps its existing dispatch semantics.
         self.assignments_on_dispatch = assignments_on_dispatch
         with self.transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5):
+            if version not in (0, 1, 2, 3, 4, 5, 6):
                 raise ValueError("Unsupported database version")
+            if version == 6 and not self.assignments_on_dispatch:
+                raise ValueError("Create XP Hub database cannot be opened as MycoHub")
             db.execute("""CREATE TABLE IF NOT EXISTS workspaces (
                 id TEXT PRIMARY KEY, config TEXT NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS tasks (
@@ -199,7 +203,7 @@ class Store(OperationsMixin):
                     db.execute("ALTER TABLE request_receipts ADD COLUMN body_hash TEXT")
                 # Agent availability events, role routing and acknowledgement starts (operations.py).
                 operations.create_tables(db)
-            db.execute("PRAGMA user_version = 5")
+            db.execute(f"PRAGMA user_version = {6 if self.assignments_on_dispatch else 5}")
             for config in configs:
                 # Create XP Hub's project registry files are authoritative for project settings
                 # (workspace links, standing backup), so they refresh on start. MycoHub keeps
@@ -264,10 +268,15 @@ class Store(OperationsMixin):
 
     @contextmanager
     def transaction(self):
+        active = getattr(self._transaction_local, "db", None)
+        if active is not None:
+            yield active
+            return
         with closing(sqlite3.connect(self.path, isolation_level=None)) as db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")
             db.execute("BEGIN IMMEDIATE")
+            self._transaction_local.db = db
             try:
                 yield db
             except BaseException:
@@ -275,6 +284,8 @@ class Store(OperationsMixin):
                 raise
             else:
                 db.commit()
+            finally:
+                self._transaction_local.db = None
 
     def workspace(self, workspace):
         with self.transaction() as db:

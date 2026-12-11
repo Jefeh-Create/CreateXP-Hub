@@ -258,19 +258,35 @@ class Handler(BaseHTTPRequestHandler):
         body_hash = hashlib.sha256(body).hexdigest()
         # A retried write (same key) returns the first result instead of recording it twice.
         # Writes with the same key are serialised, so a retry that overlaps the first waits for it.
+        class RejectedWrite(Exception):
+            def __init__(self, result):
+                self.result = result
+
         with self.server.key_lock(key):
-            stored = self.server.store.receipt(key)
-            if stored:
-                route, saved_hash, response = stored
-                if route != path:
-                    return self.json(409, {"error": "This Idempotency-Key was used for another action"})
-                if saved_hash != body_hash:
-                    return self.json(409, {"error": "This entry changed after its previous save. Save the changed text as a new entry or revision."})
-                return self.json(201, dict(response, replayed=True))
-            status, response = self.write(path, send=False, raw_body=body)
-            if status == 201:
-                self.server.store.save_receipt(key, path, body_hash, response)
-            return self.json(status, response)
+            try:
+                with self.server.store.transaction():
+                    stored = self.server.store.receipt(key)
+                    if stored:
+                        route, saved_hash, response = stored
+                        if route != path:
+                            result = (409, {"error": "This Idempotency-Key was used for another action"})
+                        elif saved_hash is None:
+                            result = (409, {"error": "This key belongs to a save made before retry verification. Check the saved records before taking another action."})
+                        elif saved_hash != body_hash:
+                            result = (409, {"error": "This entry changed after its previous save. Check the saved version before saving a new entry or revision."})
+                        else:
+                            result = (201, dict(response, replayed=True))
+                    else:
+                        result = self.write(path, send=False, raw_body=body)
+                        if result[0] == 201:
+                            self.server.store.save_receipt(key, path, body_hash, result[1])
+                        else:
+                            raise RejectedWrite(result)
+            except RejectedWrite as rejected:
+                return self.json(*rejected.result)
+            except sqlite3.Error:
+                return self.json(503, {"error": "Database write failed. The record was not saved."})
+            return self.json(*result)
 
     def write(self, path, send=True, raw_body=None):
         """Perform one write. Returns the response, or (status, body) when send is False."""

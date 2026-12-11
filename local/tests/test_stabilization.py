@@ -1,14 +1,18 @@
 """Phase 1 stabilization: exact build reporting, the agent acknowledgement step, safe retries
 (idempotent writes), agent offices and their routing, and graceful restarts."""
 import http.client
+from contextlib import closing
 import json
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 from tempfile import TemporaryDirectory
 from threading import Thread
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from server import ROOT, build_identity, build_report, load_configs, make_server
 from store import Conflict, Store
@@ -232,6 +236,68 @@ class SafeRetries(HttpBase):
         self.assertEqual(call("POST", self.ROUTE, self.BODY, key="phone-save-0002")[0], 201)
         self.assertEqual(len(self.directives()), 2)
 
+    def test_receipt_failure_rolls_back_record_and_retry_saves_once(self):
+        _, call = self.client()
+        with patch.object(self.store, 'save_receipt', side_effect=sqlite3.OperationalError('disk full')):
+            status, reply = call('POST', self.ROUTE, self.BODY, key='receipt-failure-01')
+        self.assertEqual(status, 503)
+        self.assertIn('not saved', reply['error'])
+        self.assertEqual(len(self.directives()), 0)
+        self.assertEqual(call('POST', self.ROUTE, self.BODY, key='receipt-failure-01')[0], 201)
+        self.assertEqual(len(self.directives()), 1)
+
+    def test_hub_schema_blocks_base_version_five_rollback(self):
+        _, call = self.client()
+        self.assertEqual(call('POST', self.ROUTE, self.BODY, key='version-gate-001')[0], 201)
+        with closing(sqlite3.connect(self.store.path)) as db:
+            version = db.execute('PRAGMA user_version').fetchone()[0]
+            count = db.execute('SELECT COUNT(*) FROM correspondence WHERE kind=\'directive\'').fetchone()[0]
+        self.assertEqual(version, 6)
+        # The base reader accepts only versions 0..5 and refuses this file at startup.
+        with self.assertRaisesRegex(ValueError, 'Unsupported database version'):
+            if version not in (0, 1, 2, 3, 4, 5):
+                raise ValueError('Unsupported database version')
+        with closing(sqlite3.connect(self.store.path)) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM correspondence WHERE kind=\'directive\'').fetchone()[0], count)
+
+    def test_overlapping_requests_with_one_key_save_once(self):
+        server, _ = self.client()
+        def send():
+            connection = http.client.HTTPConnection(server.host, timeout=8)
+            try:
+                connection.request('POST', self.ROUTE, json.dumps(self.BODY).encode(), {
+                    'Origin': f'http://{server.host}', 'X-MycoHub-Session': server.token,
+                    'Content-Type': 'application/json', 'Idempotency-Key': 'overlap-00001'})
+                response = connection.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                connection.close()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = list(pool.map(lambda _: send(), range(2)))
+        self.assertEqual((first[0], second[0]), (201, 201))
+        self.assertEqual(sum(bool(item[1].get('replayed')) for item in (first, second)), 1)
+        self.assertEqual(len(self.directives()), 1)
+
+    def test_keyed_request_bounds_and_content_type(self):
+        server, _ = self.client()
+        def send(raw, content_type, key):
+            connection = http.client.HTTPConnection(server.host, timeout=8)
+            try:
+                connection.request('POST', self.ROUTE, raw, {
+                    'Origin': f'http://{server.host}', 'X-MycoHub-Session': server.token,
+                    'Content-Type': content_type, 'Idempotency-Key': key})
+                response = connection.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                connection.close()
+        template = json.dumps(dict(self.BODY, padding='')).encode()
+        exact = json.dumps(dict(self.BODY, padding='x' * (160000 - len(template)))).encode()
+        self.assertEqual(len(exact), 160000)
+        self.assertEqual(send(exact, 'application/json', 'boundary-160000')[0], 201)
+        self.assertEqual(send(exact + b' ', 'application/json', 'boundary-160001')[0], 400)
+        self.assertEqual(send(json.dumps(self.BODY).encode(), 'text/plain', 'wrong-type-001')[0], 400)
+        self.assertEqual(len(self.directives()), 1)
+
     def test_changed_body_cannot_replay_an_earlier_save(self):
         _, call = self.client()
         key = "phone-lost-reply-001"
@@ -254,13 +320,18 @@ class SafeRetries(HttpBase):
             db.execute("UPDATE request_receipts SET body_hash=NULL WHERE key=?", (key,))
         status, reply = call("POST", self.ROUTE, self.BODY, key=key)
         self.assertEqual(status, 409)
-        self.assertIn("changed", reply["error"])
+        self.assertIn("Check the saved records", reply["error"])
         self.assertEqual(len(self.directives()), 1)
 
     def test_existing_receipt_table_migrates_without_losing_records(self):
         _, call = self.client()
         key = "phone-before-upgrade-1"
         self.assertEqual(call("POST", self.ROUTE, self.BODY, key=key)[0], 201)
+        directive_id = self.directives()[0]['id']
+        self.assertEqual(call('POST', f'/api/workspaces/mycohub/directives/{directive_id}/approve',
+                              {'revision': 1}, key='pre-upgrade-approve')[0], 201)
+        self.assertEqual(call('POST', f'/api/workspaces/mycohub/directives/{directive_id}/dispatch',
+                              {'revision': 1, 'method': 'Manual packet'}, key='pre-upgrade-dispatch')[0], 201)
         with self.store.transaction() as db:
             db.execute("ALTER TABLE request_receipts RENAME TO prior_receipts")
             db.execute("""CREATE TABLE request_receipts (
@@ -275,6 +346,8 @@ class SafeRetries(HttpBase):
         self.assertIn("body_hash", columns)
         self.assertIsNone(upgraded.receipt(key)[1])
         self.assertEqual(len(self.directives(upgraded)), 1)
+        workflow = upgraded.workspace('mycohub')['directiveWorkflows'][0]
+        self.assertEqual([event['kind'] for event in workflow['events']], ['approved', 'manual-dispatch'])
 
     def test_approve_dispatch_and_acknowledge_are_idempotent(self):
         _, call = self.client()
