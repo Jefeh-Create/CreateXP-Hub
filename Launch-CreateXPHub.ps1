@@ -36,8 +36,10 @@ function Assert-CreateXPHubTarget($health) {
     if ($health.service -ne 'Create XP Hub' -or
         -not $servedRoot.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or
         $health.build -ne $build -or
+        $health.buildInfo.commit -ne $build -or
+        $health.buildInfo.state -ne 'clean' -or
         -not $servedDatabase.Equals($database, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Port $Port is serving a different service, worktree, build, or database. It was not restarted."
+        throw "Port $Port is serving a different or unverified service, worktree, build, or database. It was not restarted."
     }
 }
 

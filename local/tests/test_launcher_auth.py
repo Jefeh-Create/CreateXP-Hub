@@ -10,6 +10,29 @@ import unittest
 
 class LauncherHealthProbe(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell required")
+    def test_launcher_rejects_dirty_stale_and_unknown_builds(self):
+        root = Path(__file__).resolve().parents[2]
+        script = r'''
+$ErrorActionPreference = 'Stop'
+$tokens = $null; $errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:CXP_TEST_LAUNCHER, [ref]$tokens, [ref]$errors)
+$fn = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Assert-CreateXPHubTarget' }, $true)[0]
+Invoke-Expression $fn.Extent.Text
+$root = 'C:\Fixture\Source'; $database = 'C:\Fixture\db.sqlite3'; $build = 'a' * 40; $Port = 1234
+$health = @{service='Create XP Hub'; root=$root; database=$database; build=$build; buildInfo=@{commit=$build;state='clean'}}
+Assert-CreateXPHubTarget $health
+foreach ($state in @('dirty', 'stale', 'unknown')) {
+  $health.buildInfo.state = $state; $blocked = $false
+  try { Assert-CreateXPHubTarget $health } catch { $blocked = $true }
+  if (-not $blocked) { throw "Unverified build accepted: $state" }
+}
+'''
+        env = dict(os.environ, CXP_TEST_LAUNCHER=str(root / "Launch-CreateXPHub.ps1"))
+        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                                env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell required")
     def test_remote_secret_is_sent_only_in_authorization_header(self):
         root = Path(__file__).resolve().parents[2]
         script = r'''
@@ -107,10 +130,19 @@ try {
 }
 '''
         with TemporaryDirectory() as folder:
-            env = dict(os.environ, CXP_TEST_VAULT=str(root / "local" / "RemoteCredential.ps1"),
-                       CXP_TEST_START=str(root / "local" / "Start-SecuredHub.ps1"),
+            checkout = Path(folder) / "checkout"
+            subprocess.run(["git", "clone", "--no-hardlinks", "--quiet", str(root), str(checkout)],
+                           check=True, capture_output=True, timeout=30)
+            shutil.copyfile(root / "Launch-CreateXPHub.ps1", checkout / "Launch-CreateXPHub.ps1")
+            subprocess.run(["git", "-C", str(checkout), "add", "Launch-CreateXPHub.ps1"], check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(checkout), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                            "commit", "--quiet", "--allow-empty", "-m", "Fixture"], check=True, capture_output=True)
+            data_root = Path(folder) / "fixture-data"
+            data_root.mkdir()
+            env = dict(os.environ, CXP_TEST_VAULT=str(checkout / "local" / "RemoteCredential.ps1"),
+                       CXP_TEST_START=str(checkout / "local" / "Start-SecuredHub.ps1"),
                        CXP_TEST_SECRET="synthetic-fixture-secret-not-a-real-credential",
-                       CXP_TEST_ROOT=folder, CXP_TEST_PATH=str(Path(folder) / "remote.dat"), CXP_TEST_PORT=str(port),
+                       CXP_TEST_ROOT=str(data_root), CXP_TEST_PATH=str(Path(folder) / "remote.dat"), CXP_TEST_PORT=str(port),
                        PSModulePath=str(Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "Modules"))
             result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                                     env=env, text=True, capture_output=True, timeout=35)
