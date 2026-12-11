@@ -110,6 +110,21 @@ class BuildReporting(unittest.TestCase):
 class Acknowledgement(PlatformBase):
     """A dispatch says the packet was sent; delivery is shown only after the recipient acknowledges."""
 
+    def test_isolated_backup_restores_directive_and_approval(self):
+        directive = self.directive()
+        self.store.approve_directive("mycohub", directive, {"revision": 1})
+        backup = self.folder / "snapshot.sqlite3"
+        restored = self.folder / "restored.sqlite3"
+        self.store.backup(backup)
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
+        shutil.copyfile(backup, restored)
+        recovered = Store(restored, [], assignments_on_dispatch=True)
+        workflows = recovered.workspace("mycohub")["directiveWorkflows"]
+        self.assertEqual(next(item for item in workflows if item["id"] == directive)["status"],
+                         "approved-awaiting-dispatch")
+
     def setup_dispatch(self, agent="copilot"):
         directive = self.directive("mycohub", agent)
         self.store.approve_directive("mycohub", directive, {"revision": 1})
