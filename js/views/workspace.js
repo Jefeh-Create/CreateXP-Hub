@@ -1091,13 +1091,25 @@ export const views = {
   ...Object.fromEntries(offices.map(([id]) => ['office-' + id, screen(() => office(id))]))
 };
 
+const pendingSaves = new WeakMap();
+
+function keyForSave(form, route, body) {
+  if (!CXP) return undefined;
+  const previous = pendingSaves.get(form);
+  if (previous && (previous.route !== route || previous.body !== body)) {
+    if (!confirm('This entry changed after the last save attempt. The earlier version may already be saved. Save the changed version as a new entry or revision?')) return null;
+  }
+  if (previous?.route === route && previous.body === body) return previous.key;
+  const key = net.newKey();
+  pendingSaves.set(form, {route, body, key});
+  return key;
+}
+
 export async function submit(form, render) {
   const button = form.querySelector('button[type="submit"]');
   const formView = location.hash;
   const payload = Object.fromEntries(new FormData(form));
   const formType = form.dataset.hubForm;
-  // One key per entry: a retry, or pressing the button again after a failure, cannot record it twice.
-  const key = CXP ? (form.dataset.requestKey ||= net.newKey()) : undefined;
   const hubRecordRoutes = {
     capacity: '/api/capacity',
     'project-status': `${base}/project-status`,
@@ -1116,11 +1128,14 @@ export async function submit(form, render) {
       url = `${base}/checkpoints/${encodeURIComponent(payload.checkpointId)}/transfer`;
       delete payload.checkpointId;
     }
+    const body = JSON.stringify(payload);
+    const key = keyForSave(form, url, body);
+    if (key === null) return;
     button.disabled = true;
     try {
       const reply = await request(url, {method: 'POST', key, headers: {'Content-Type': 'application/json',
-        'X-MycoHub-Session': token}, body: JSON.stringify(payload)});
-      delete form.dataset.requestKey;
+        'X-MycoHub-Session': token}, body});
+      pendingSaves.delete(form);
       formStatus(form, null);
       workspace = await request(base);
       if (CXP) assignments = await request('/api/assignments');
@@ -1269,11 +1284,14 @@ export async function submit(form, render) {
   } else {
     payload.parent = payload.parent ? Number(payload.parent) : null;
   }
+  const body = JSON.stringify(payload);
+  const key = keyForSave(form, url, body);
+  if (key === null) return;
   button.disabled = true;
   try {
     const reply = await request(url, {method: 'POST', key, headers: {'Content-Type': 'application/json', 'X-MycoHub-Session': token},
-      body: JSON.stringify(payload)});
-    if (CXP) delete form.dataset.requestKey;
+      body});
+    pendingSaves.delete(form);
     formStatus(form, null);
     workspace = await request(base);
     if (form.dataset.hubForm === 'candidate') rememberTaskSelection(payload.id, true);

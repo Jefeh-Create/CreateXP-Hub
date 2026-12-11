@@ -194,7 +194,9 @@ class Store(OperationsMixin):
                     ON directive_events(workspace, directive_id, revision) WHERE kind='acknowledged'""")
                 db.execute("""CREATE TABLE IF NOT EXISTS request_receipts (
                     key TEXT PRIMARY KEY, route TEXT NOT NULL, response TEXT NOT NULL,
-                    recorded TEXT NOT NULL)""")
+                    recorded TEXT NOT NULL, body_hash TEXT)""")
+                if "body_hash" not in {row[1] for row in db.execute("PRAGMA table_info(request_receipts)")}:
+                    db.execute("ALTER TABLE request_receipts ADD COLUMN body_hash TEXT")
                 # Agent availability events, role routing and acknowledgement starts (operations.py).
                 operations.create_tables(db)
             db.execute("PRAGMA user_version = 5")
@@ -1152,13 +1154,14 @@ class Store(OperationsMixin):
     def receipt(self, key):
         """The stored response of an earlier write made with this Idempotency-Key, if any."""
         with self.transaction() as db:
-            row = db.execute("SELECT route,response FROM request_receipts WHERE key=?", (key,)).fetchone()
-        return (row["route"], json.loads(row["response"])) if row else None
+            row = db.execute("SELECT route,body_hash,response FROM request_receipts WHERE key=?", (key,)).fetchone()
+        return (row["route"], row["body_hash"], json.loads(row["response"])) if row else None
 
-    def save_receipt(self, key, route, response):
+    def save_receipt(self, key, route, body_hash, response):
         with self.transaction() as db:
-            db.execute("INSERT OR IGNORE INTO request_receipts VALUES (?,?,?,?)",
-                       (key, route, json.dumps(response), datetime.now(timezone.utc).isoformat()))
+            db.execute("""INSERT OR IGNORE INTO request_receipts
+                (key, route, response, recorded, body_hash) VALUES (?,?,?,?,?)""",
+                (key, route, json.dumps(response), datetime.now(timezone.utc).isoformat(), body_hash))
 
     def agent_office(self, agent):
         """One agent's office across every project: what it owns, its checkpoints,

@@ -232,6 +232,50 @@ class SafeRetries(HttpBase):
         self.assertEqual(call("POST", self.ROUTE, self.BODY, key="phone-save-0002")[0], 201)
         self.assertEqual(len(self.directives()), 2)
 
+    def test_changed_body_cannot_replay_an_earlier_save(self):
+        _, call = self.client()
+        key = "phone-lost-reply-001"
+        first = call("POST", self.ROUTE, self.BODY, key=key)
+        changed = dict(self.BODY, body="Edited after the reply was lost")
+        status, reply = call("POST", self.ROUTE, changed, key=key)
+        self.assertEqual(first[0], 201)
+        self.assertEqual(status, 409)
+        self.assertIn("changed", reply["error"])
+        self.assertEqual([entry["body"] for entry in self.directives()], [self.BODY["body"]])
+        self.assertEqual(call("POST", self.ROUTE, changed, key="phone-new-save-001")[0], 201)
+        self.assertCountEqual([entry["body"] for entry in self.directives()],
+                              [self.BODY["body"], changed["body"]])
+
+    def test_receipt_without_body_hash_requires_a_new_save(self):
+        _, call = self.client()
+        key = "phone-old-receipt-01"
+        self.assertEqual(call("POST", self.ROUTE, self.BODY, key=key)[0], 201)
+        with self.store.transaction() as db:
+            db.execute("UPDATE request_receipts SET body_hash=NULL WHERE key=?", (key,))
+        status, reply = call("POST", self.ROUTE, self.BODY, key=key)
+        self.assertEqual(status, 409)
+        self.assertIn("changed", reply["error"])
+        self.assertEqual(len(self.directives()), 1)
+
+    def test_existing_receipt_table_migrates_without_losing_records(self):
+        _, call = self.client()
+        key = "phone-before-upgrade-1"
+        self.assertEqual(call("POST", self.ROUTE, self.BODY, key=key)[0], 201)
+        with self.store.transaction() as db:
+            db.execute("ALTER TABLE request_receipts RENAME TO prior_receipts")
+            db.execute("""CREATE TABLE request_receipts (
+                key TEXT PRIMARY KEY, route TEXT NOT NULL, response TEXT NOT NULL,
+                recorded TEXT NOT NULL)""")
+            db.execute("""INSERT INTO request_receipts
+                SELECT key,route,response,recorded FROM prior_receipts""")
+            db.execute("DROP TABLE prior_receipts")
+        upgraded = Store(self.store.path, load_configs("createxp-hub"), assignments_on_dispatch=True)
+        with upgraded.transaction() as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(request_receipts)")}
+        self.assertIn("body_hash", columns)
+        self.assertIsNone(upgraded.receipt(key)[1])
+        self.assertEqual(len(self.directives(upgraded)), 1)
+
     def test_approve_dispatch_and_acknowledge_are_idempotent(self):
         _, call = self.client()
         directive = call("POST", self.ROUTE, self.BODY, key="k-file-00001")[1]["result"]

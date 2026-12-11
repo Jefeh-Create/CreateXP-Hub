@@ -248,21 +248,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.write(path)
         if not IDEMPOTENCY_KEY.fullmatch(key):
             return self.json(400, {"error": "Invalid Idempotency-Key"})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 160000 or self.headers.get_content_type() != "application/json":
+                raise ValueError("Expected a bounded JSON request")
+        except ValueError as error:
+            return self.json(400, {"error": str(error)})
+        body = self.rfile.read(size)
+        body_hash = hashlib.sha256(body).hexdigest()
         # A retried write (same key) returns the first result instead of recording it twice.
         # Writes with the same key are serialised, so a retry that overlaps the first waits for it.
         with self.server.key_lock(key):
             stored = self.server.store.receipt(key)
             if stored:
-                route, response = stored
+                route, saved_hash, response = stored
                 if route != path:
                     return self.json(409, {"error": "This Idempotency-Key was used for another action"})
+                if saved_hash != body_hash:
+                    return self.json(409, {"error": "This entry changed after its previous save. Save the changed text as a new entry or revision."})
                 return self.json(201, dict(response, replayed=True))
-            status, response = self.write(path, send=False)
+            status, response = self.write(path, send=False, raw_body=body)
             if status == 201:
-                self.server.store.save_receipt(key, path, response)
+                self.server.store.save_receipt(key, path, body_hash, response)
             return self.json(status, response)
 
-    def write(self, path, send=True):
+    def write(self, path, send=True, raw_body=None):
         """Perform one write. Returns the response, or (status, body) when send is False."""
         reply = (lambda status, body: self.json(status, body)) if send else (lambda status, body: (status, body))
         match = ROUTE.fullmatch(path)
@@ -292,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 < size <= 160000 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Expected a bounded JSON request")
-            request = json.loads(self.rfile.read(size))
+            request = json.loads(raw_body if raw_body is not None else self.rfile.read(size))
             if site_build:
                 result = build_project_site(self.server.store, site_build[1], request)
             elif availability:
