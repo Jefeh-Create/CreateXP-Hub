@@ -367,6 +367,7 @@ const backupName = (backup) => (backup?.agent === 'claude' ? 'Claudius' : agentN
 
 function backupPanel(item) {
   if (!item.backup) return '';
+  if (item.status === 'accepted') return '<p class="dim">Accepted assignment. Register a new candidate to resume work.</p>';
   const name = backupName(item.backup);
   const handedOff = item.owner === item.backup.agent && item.transfers.some((t) => t.successor === item.backup.agent);
   let body;
@@ -958,7 +959,7 @@ function projectTaskPage(desk) {
       ${items.length ? items.map((item) => {
         const sourceHref = `?project=${encodeURIComponent(item.source_workspace)}&directive=${item.source_directive_id}#hub-directives`;
         const latest = item.latestCheckpoint;
-        const canTransfer = latest && latest.owner === item.owner &&
+        const canTransfer = item.status !== 'accepted' && latest && latest.owner === item.owner &&
           !item.transfers.some((transfer) => transfer.checkpoint_id === latest.id);
         return `<section class="specimen-plate plate-corner hub-plate hub-work-item" id="work-${esc(item.id)}">
           <div class="eyebrow res">${esc(label(item.status))} · Current owner: ${esc(agentName(item.owner))}</div>
@@ -1003,7 +1004,7 @@ function projectTaskPage(desk) {
             <label>Director’s transfer reason<textarea name="reason" required maxlength="1000" rows="2"></textarea></label>
             <button class="btn pri" type="submit">Confirm transfer and resume</button>
           </form>` : ''}` : ''}
-          <div class="hub-spread">
+          ${item.status !== 'accepted' ? `<div class="hub-spread">
             <details class="hub-capacity-editor"><summary>Authorize a task successor</summary>
               <form data-hub-form="authorize-successor" class="hub-form">
                 <input type="hidden" name="taskId" value="${esc(item.id)}">
@@ -1030,7 +1031,7 @@ function projectTaskPage(desk) {
                 <button class="btn pri" type="submit">Record checkpoint</button>
               </form>
             </details>
-          </div>
+          </div>` : '<p class="dim">This assignment is accepted. Register a new candidate to resume work.</p>'}
         </section>`;
       }).join('') : '<section class="specimen-plate hub-plate"><p class="dim">No Hub work items are registered.</p></section>'}
       ${capacityPanel()}

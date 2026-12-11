@@ -492,6 +492,8 @@ class Handler(BaseHTTPRequestHandler):
                                  if entry["id"] == task_id), None)
                     if not item:
                         raise KeyError("Project task not found")
+                    if item["status"] == "accepted":
+                        raise Conflict("This assignment is accepted; register a new candidate before resuming work")
                     transfer = item["transfers"][-1] if item["transfers"] else None
                     if not transfer or item["owner"] != (item.get("backup") or {}).get("agent"):
                         raise Conflict("This assignment has not been handed off to its backup")

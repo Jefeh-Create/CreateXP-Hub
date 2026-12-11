@@ -295,6 +295,8 @@ class SafeRetries(HttpBase):
             self.assertEqual(call("POST", base + "/dispatch", dispatch, key=key)[0], 201)
         self.assertEqual(call("POST", base + "/acknowledge", {"revision": 1, "agent": "claude"},
                               key="lifecycle-ack-01")[0], 201)
+        work_id = f"directive-{directive}-r1"
+        checkpoint = self.checkpoint(work_id, owner="claude")
         candidate = {"id": "simulated-candidate", "title": "Simulated candidate",
                      "candidate": "a" * 40, "baseline": "b" * 40, "source": "fixture/handoff",
                      "evidence": ["fixture/engineering-evidence"], "directiveId": directive,
@@ -323,6 +325,16 @@ class SafeRetries(HttpBase):
         self.assertEqual(workflow["revisions"][0]["revision"], 1)
         item = next(i for i in data["hubWorkItems"] if i["source_directive_id"] == directive)
         self.assertEqual(item["status"], "accepted")
+        with self.assertRaisesRegex(Conflict, "assignment is accepted"):
+            self.checkpoint(work_id, owner="claude")
+        with self.assertRaisesRegex(Conflict, "assignment is accepted"):
+            self.store.transfer_checkpoint("mycohub", checkpoint["id"], {"successor": "codex", "reason": "fixture"})
+        with self.assertRaisesRegex(Conflict, "assignment is accepted"):
+            self.store.hand_off_to_backup("mycohub", work_id, {"reason": "fixture"})
+        with self.assertRaisesRegex(Conflict, "assignment is accepted"):
+            self.store.resume_packet("mycohub", work_id, "http://example.invalid/")
+        self.assertEqual(call("POST", f"/api/workspaces/mycohub/assignments/{work_id}/launch-session",
+                              {}, key="lifecycle-relaunch")[0], 409)
         portfolio = next(p for p in reopened.studio()["portfolio"] if p["project"] == "mycohub")
         self.assertEqual(portfolio["activeAssignments"], 0)
 
@@ -347,12 +359,29 @@ class SafeRetries(HttpBase):
                          ("director", "codex"))
         self.assertEqual(data["hubWorkItems"][0]["status"], "awaiting-qa")
         self.assertEqual(data["hubWorkItems"][0]["candidateId"], "second-candidate")
+        self.checkpoint(f"directive-{directive}-r1", owner="codex")
         self.store.record("mycohub", "first-candidate", {"revision": 3, "candidate": "a" * 40,
             "kind": "disposition", "outcome": "revision-requested", "note": "Older candidate"})
         self.assertEqual(self.store.workspace("mycohub")["hubWorkItems"][0]["status"], "awaiting-qa")
         self.store.register_candidate("mycohub", dict(candidate("third-candidate", "d"), reviewer="claude"))
         third = next(t for t in self.store.workspace("mycohub")["tasks"] if t["id"] == "third-candidate")
         self.assertEqual((third["author"], third["reviewer"]), ("codex", "claude"))
+
+    def test_completed_transfer_replay_survives_later_acceptance(self):
+        work_id = self.dispatched()
+        checkpoint = self.checkpoint(work_id, limit=True)
+        transfer = self.store.hand_off_to_backup("mycohub", work_id, {"reason": "fixture"})
+        directive = self.store.workspace("mycohub")["hubWorkItems"][0]["source_directive_id"]
+        self.store.register_candidate("mycohub", {"id": "accepted-after-transfer", "title": "fixture",
+            "candidate": "e" * 40, "baseline": "b" * 40, "source": "fixture", "evidence": ["fixture"],
+            "directiveId": directive, "directiveRevision": 1})
+        for revision, kind, outcome in ((1, "qa", "pass"), (2, "disposition", "accepted")):
+            self.store.record("mycohub", "accepted-after-transfer", {"revision": revision,
+                "candidate": "e" * 40, "kind": kind, "outcome": outcome, "note": "fixture"})
+        repeated = self.store.hand_off_to_backup("mycohub", work_id, {"reason": "retry"})
+        self.assertEqual((repeated["id"], repeated["created"]), (transfer["id"], False))
+        self.assertEqual(self.store.transfer_checkpoint("mycohub", checkpoint["id"],
+            {"successor": "claude", "reason": "retry"})["id"], transfer["id"])
 
     def directives(self, store=None):
         return [e for e in (store or self.store).workspace("mycohub")["correspondence"] if e["kind"] == "directive"]

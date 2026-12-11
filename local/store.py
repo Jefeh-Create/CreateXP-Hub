@@ -661,17 +661,27 @@ class Store(OperationsMixin):
             latest.setdefault((row["task_id"], row["agent"]), item)
         return list(latest.values())
 
+    @staticmethod
+    def _latest_assignment_candidate(db, item):
+        return db.execute("""SELECT t.id,t.state FROM directive_events e
+            JOIN tasks t ON t.workspace=e.workspace AND t.id=e.candidate_id
+            WHERE e.workspace=? AND e.directive_id=? AND e.revision=?
+            AND e.kind='engineering-handoff' ORDER BY e.id DESC LIMIT 1""",
+            (item["source_workspace"], item["source_directive_id"], item["source_revision"])).fetchone()
+
+    @classmethod
+    def _require_open_assignment(cls, db, item):
+        candidate = cls._latest_assignment_candidate(db, item)
+        if candidate and candidate["state"] == "accepted":
+            raise Conflict("This assignment is accepted; register a new candidate before resuming work")
+
     @classmethod
     def _hub_work_items_view(cls, db, workspace):
         items = []
         for row in db.execute("SELECT * FROM hub_work_items WHERE workspace=? ORDER BY id", (workspace,)):
             item = dict(row)
             # Use the newest linked candidate, retaining all historical records.
-            linked = db.execute("""SELECT t.id,t.state FROM directive_events e
-                JOIN tasks t ON t.workspace=e.workspace AND t.id=e.candidate_id
-                WHERE e.workspace=? AND e.directive_id=? AND e.revision=?
-                AND e.kind='engineering-handoff' ORDER BY e.id DESC LIMIT 1""",
-                (item["source_workspace"], item["source_directive_id"], item["source_revision"])).fetchone()
+            linked = cls._latest_assignment_candidate(db, item)
             if linked:
                 item["candidateId"] = linked["id"]
                 item["status"] = {"awaiting-response": "awaiting-qa",
@@ -1640,6 +1650,7 @@ class Store(OperationsMixin):
                               (workspace, task_id)).fetchone()
             if not item:
                 raise KeyError("Project task not found")
+            self._require_open_assignment(db, item)
             owner = item["owner"]
             if request.get("owner") != owner:
                 raise Conflict("Task owner changed. Reload before recording a checkpoint.")
@@ -1696,6 +1707,7 @@ class Store(OperationsMixin):
         if not item or checkpoint["id"] != db.execute("""SELECT MAX(id) FROM hub_checkpoints
             WHERE workspace=? AND task_id=?""", (workspace, checkpoint["task_id"])).fetchone()[0]:
             raise Conflict("Only the latest checkpoint can be transferred")
+        self._require_open_assignment(db, item)
         if checkpoint["owner"] != item["owner"]:
             raise Conflict("Checkpoint owner is no longer current")
         if checkpoint["owner"] == successor:
@@ -1761,6 +1773,7 @@ class Store(OperationsMixin):
                                   (latest["id"],)).fetchone()
             if existing and existing["successor"] == backup["agent"]:
                 return dict(existing, created=False)
+            self._require_open_assignment(db, item)
             if item["owner"] == backup["agent"]:
                 raise Conflict("The backup agent already owns this assignment")
             today = datetime.now(timezone.utc).date().isoformat()
@@ -1787,6 +1800,8 @@ class Store(OperationsMixin):
         item = next((entry for entry in data["hubWorkItems"] if entry["id"] == task_id), None)
         if not item:
             raise KeyError("Project task not found")
+        if item["status"] == "accepted":
+            raise Conflict("This assignment is accepted; register a new candidate before resuming work")
         backup = item["backup"] or {}
         transfer = item["transfers"][-1] if item["transfers"] else None
         if not transfer or item["owner"] != backup.get("agent"):
