@@ -256,6 +256,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(400, {"error": str(error)})
         body = self.rfile.read(size)
         body_hash = hashlib.sha256(body).hexdigest()
+        if SITE_BUILD.fullmatch(path) or BACKUP_HANDOFF.fullmatch(path):
+            return self.write_external(path, key, body, body_hash)
         # A retried write (same key) returns the first result instead of recording it twice.
         # Writes with the same key are serialised, so a retry that overlaps the first waits for it.
         class RejectedWrite(Exception):
@@ -288,9 +290,71 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(503, {"error": "Database write failed. The record was not saved."})
             return self.json(*result)
 
-    def write(self, path, send=True, raw_body=None):
+    def write_external(self, path, key, body, body_hash):
+        """Reserve the key before an external effect, then run it without a DB write lock."""
+        class RejectedWrite(Exception):
+            def __init__(self, result):
+                self.result = result
+
+        with self.server.key_lock(key):
+            try:
+                with self.server.store.transaction():
+                    stored = self.server.store.receipt(key)
+                    if stored:
+                        route, saved_hash, response = stored
+                        if route != path:
+                            return self.json(409, {"error": "This Idempotency-Key was used for another action"})
+                        if saved_hash is None or saved_hash != body_hash:
+                            return self.json(409, {"error": "This request changed. Check the saved records before taking another action."})
+                        if response.get("_external_effect") == "pending":
+                            return self.json(409, {"error": "This action started, but its outcome is not confirmed. Check its status before starting it again."})
+                        if response.get("_external_effect") == "finished":
+                            status, saved = response["status"], response["body"]
+                            return self.json(status, dict(saved, replayed=True) if status == 201 else saved)
+                        return self.json(201, dict(response, replayed=True))
+                    status, response = self.write(path, send=False, raw_body=body, defer_external=True)
+                    if status != 201:
+                        raise RejectedWrite((status, response))
+                    effect, kind = self.deferred_effect, self.deferred_effect_kind
+                    self.server.store.save_receipt(key, path, body_hash,
+                        {"_external_effect": "pending"} if effect else response)
+            except RejectedWrite as rejected:
+                return self.json(*rejected.result)
+            except sqlite3.Error:
+                return self.json(503, {"error": "Database write failed. The action was not started."})
+            if not effect:
+                return self.json(status, response)
+            try:
+                outcome = effect()
+                if kind == "site":
+                    response["result"] = outcome
+                elif kind == "handoff":
+                    response["result"]["launch"] = outcome
+                else:
+                    response["result"] = outcome
+                status = 201
+            except Conflict as error:
+                status, response = 409, {"error": str(error)}
+            except ValueError as error:
+                status, response = 400, {"error": str(error)}
+            except KeyError as error:
+                status, response = 404, {"error": str(error).strip("'") or "Record not found"}
+            except sqlite3.Error:
+                return self.json(503, {"error": "The action started, but its outcome could not be recorded. Check its status before retrying."})
+            except Exception:
+                return self.json(503, {"error": "The action started, but its outcome is uncertain. Check its status before retrying."})
+            try:
+                self.server.store.complete_receipt(key, {"_external_effect": "finished",
+                    "status": status, "body": response})
+            except sqlite3.Error:
+                return self.json(503, {"error": "The action started, but its outcome could not be confirmed. Check its status before retrying."})
+            return self.json(status, response)
+
+    def write(self, path, send=True, raw_body=None, defer_external=False):
         """Perform one write. Returns the response, or (status, body) when send is False."""
         reply = (lambda status, body: self.json(status, body)) if send else (lambda status, body: (status, body))
+        self.deferred_effect = None
+        self.deferred_effect_kind = None
         match = ROUTE.fullmatch(path)
         correspondence = CORRESPONDENCE.fullmatch(path)
         candidates = CANDIDATES.fullmatch(path)
@@ -320,7 +384,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Expected a bounded JSON request")
             request = json.loads(raw_body if raw_body is not None else self.rfile.read(size))
             if site_build:
-                result = build_project_site(self.server.store, site_build[1], request)
+                if defer_external:
+                    self.deferred_effect = lambda: build_project_site(self.server.store, site_build[1], request)
+                    self.deferred_effect_kind = "site"
+                    result = None
+                else:
+                    result = build_project_site(self.server.store, site_build[1], request)
             elif availability:
                 result = self.server.store.set_availability(availability[1], request)
             elif role_route:
@@ -341,8 +410,13 @@ class Handler(BaseHTTPRequestHandler):
                     result = self.server.store.hand_off_to_backup(workspace, task_id, request)
                     # Opening the backup's session is automatic, once, when the transfer is new.
                     if result.get("created"):
-                        result["launch"] = launch_backup_session(
-                            self.server, workspace, task_id, result["id"], "handoff")
+                        if defer_external:
+                            self.deferred_effect = lambda: launch_backup_session(
+                                self.server, workspace, task_id, result["id"], "handoff")
+                            self.deferred_effect_kind = "handoff"
+                        else:
+                            result["launch"] = launch_backup_session(
+                                self.server, workspace, task_id, result["id"], "handoff")
                 else:
                     item = next((entry for entry in self.server.store.workspace(workspace)["hubWorkItems"]
                                  if entry["id"] == task_id), None)
@@ -351,8 +425,14 @@ class Handler(BaseHTTPRequestHandler):
                     transfer = item["transfers"][-1] if item["transfers"] else None
                     if not transfer or item["owner"] != (item.get("backup") or {}).get("agent"):
                         raise Conflict("This assignment has not been handed off to its backup")
-                    result = launch_backup_session(self.server, workspace, task_id, transfer["id"],
-                                                   "relaunch")
+                    if defer_external:
+                        self.deferred_effect = lambda: launch_backup_session(
+                            self.server, workspace, task_id, transfer["id"], "relaunch")
+                        self.deferred_effect_kind = "relaunch"
+                        result = None
+                    else:
+                        result = launch_backup_session(self.server, workspace, task_id, transfer["id"],
+                                                       "relaunch")
             elif checkpoint_action:
                 workspace, checkpoint_id = checkpoint_action.groups()
                 result = (self.server.store.transfer_checkpoint(workspace, int(checkpoint_id), request)

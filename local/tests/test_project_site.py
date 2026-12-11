@@ -5,6 +5,7 @@ import copy
 import http.client
 import json
 import os
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -90,6 +91,45 @@ class SiteBuild(unittest.TestCase):
         client.request("POST", "/api/projects/mycoquest-undergrowth/site/build", body=json.dumps({"confirm": True}),
                        headers={"Content-Type": "application/json"})
         self.assertEqual(client.getresponse().status, 403)
+
+    def test_keyed_ten_second_build_does_not_hold_database_write_lock(self):
+        marker = self.checkout / 'builder-started'
+        self.builder(f"import pathlib, time\npathlib.Path({str(marker)!r}).write_text('started')\ntime.sleep(10)\n")
+        hub = make_server(0, self.store, 'createxp-hub')
+        Thread(target=hub.serve_forever, daemon=True).start()
+        self.addCleanup(hub.server_close)
+        self.addCleanup(hub.shutdown)
+        def post(path, body, key):
+            client = http.client.HTTPConnection(hub.host, timeout=15)
+            try:
+                client.request('POST', path, json.dumps(body), {
+                    'Content-Type': 'application/json', 'Origin': 'http://' + hub.host,
+                    'X-MycoHub-Session': hub.token, 'Idempotency-Key': key})
+                response = client.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                client.close()
+        build_result = []
+        build = Thread(target=lambda: build_result.append(post(
+            '/api/projects/mycoquest-undergrowth/site/build', {'confirm': True}, 'site-build-slow-001')))
+        build.start()
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(marker.exists(), 'the subprocess did not start')
+        started = time.monotonic()
+        status, response = post('/api/workspaces/mycohub/correspondence', {
+            'kind': 'directive', 'agent': 'codex', 'title': 'Concurrent write',
+            'scope': 'test', 'body': 'test', 'source': 'test'}, 'unrelated-during-build-001')
+        elapsed = time.monotonic() - started
+        build.join(timeout=15)
+        self.assertEqual(status, 201, response)
+        self.assertLess(elapsed, 5, 'a subprocess held the SQLite write lock')
+        self.assertEqual(build_result[0][0], 201, build_result)
+        replay = post('/api/projects/mycoquest-undergrowth/site/build',
+                      {'confirm': True}, 'site-build-slow-001')
+        self.assertEqual(replay[0], 201)
+        self.assertTrue(replay[1]['replayed'])
 
 
 if __name__ == "__main__":

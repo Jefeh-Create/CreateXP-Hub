@@ -128,7 +128,7 @@ export const offlinePanel = () => `<div class="cxp-offline-panel" role="status">
 /** A write whose result is unknown after retries. The same key makes a retry safe. */
 export class SaveFailed extends Error {
   constructor(cause) {
-    super('Create XP Hub did not confirm this save. Your entry is still here. Press Save again to check or retry with the same key.');
+    super('Create XP Hub did not confirm this save. Your entry is still here. Press Save again to check its status safely.');
     this.name = 'SaveFailed';
     this.cause = cause;
   }

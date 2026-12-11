@@ -1,6 +1,7 @@
 """Create XP Hub as an independent service: profile, managed projects, and dispatch-opened assignments."""
 import http.client
 import json
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -245,13 +246,60 @@ class CreateXPHub(unittest.TestCase):
         client.request("GET", "/api/session")
         token = json.loads(client.getresponse().read())["token"]
 
-        def call(method, path, body=None):
+        def call(method, path, body=None, key=None):
             headers = {"Content-Type": "application/json", "Origin": "http://" + server.host,
                        "X-MycoHub-Session": token} if body is not None else {}
+            if key:
+                headers["Idempotency-Key"] = key
             client.request(method, path, json.dumps(body) if body is not None else None, headers)
             response = client.getresponse()
             return response.status, json.loads(response.read())
         return call
+
+    def test_keyed_handoff_launch_is_not_repeated_after_receipt_completion_failure(self):
+        task_id = self.dispatched_to_copilot()
+        self.checkpoint(task_id, limit=True)
+        launches = []
+        call = self.hub_client(lambda command, cwd, env: launches.append(command) or 4242)
+        route = f"/api/workspaces/mycohub/assignments/{task_id}/handoff"
+        with patch("server.shutil.which", side_effect=lambda name: f"C:/fake/{name}.exe"):
+            with patch.object(self.store, "complete_receipt", side_effect=sqlite3.OperationalError("disk full")):
+                status, _ = call("POST", route, {"reason": "Copilot limit"}, key="handoff-effect-0001")
+            self.assertEqual(status, 503)
+            status, reply = call("POST", route, {"reason": "Copilot limit"}, key="handoff-effect-0001")
+        self.assertEqual(status, 409)
+        self.assertIn("outcome is not confirmed", reply["error"])
+        self.assertEqual(len(launches), 1)
+        item = self.store.workspace("mycohub")["hubWorkItems"][0]
+        self.assertEqual(len(item["transfers"]), 1)
+        self.assertEqual(len(item["sessionLaunches"]), 1)
+
+    def test_keyed_launch_failure_is_recorded_and_replayed_without_relaunch(self):
+        task_id = self.dispatched_to_copilot()
+        self.checkpoint(task_id, limit=True)
+        attempts = []
+        def failing_launcher(command, cwd, env):
+            attempts.append(command)
+            # A distinct connection must get the write lock while the launcher runs.
+            db = sqlite3.connect(self.store.path, timeout=0.2, isolation_level=None)
+            try:
+                db.execute('BEGIN IMMEDIATE')
+                db.commit()
+            finally:
+                db.close()
+            raise OSError("window refused")
+        call = self.hub_client(failing_launcher)
+        route = f"/api/workspaces/mycohub/assignments/{task_id}/handoff"
+        with patch("server.shutil.which", side_effect=lambda name: f"C:/fake/{name}.exe"):
+            first = call("POST", route, {"reason": "Copilot limit"}, key="handoff-failed-0001")
+            retry = call("POST", route, {"reason": "Copilot limit"}, key="handoff-failed-0001")
+        self.assertEqual((first[0], retry[0]), (201, 201))
+        self.assertEqual(first[1]["result"]["launch"]["status"], "failed")
+        self.assertTrue(retry[1]["replayed"])
+        self.assertEqual(len(attempts), 1)
+        item = self.store.workspace("mycohub")["hubWorkItems"][0]
+        self.assertEqual(len(item["transfers"]), 1)
+        self.assertEqual(len(item["sessionLaunches"]), 1)
 
     def test_handoff_opens_one_separate_claude_session_with_the_packet(self):
         task_id = self.dispatched_to_copilot()

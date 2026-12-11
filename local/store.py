@@ -1174,6 +1174,14 @@ class Store(OperationsMixin):
                 (key, route, response, recorded, body_hash) VALUES (?,?,?,?,?)""",
                 (key, route, json.dumps(response), datetime.now(timezone.utc).isoformat(), body_hash))
 
+    def complete_receipt(self, key, response):
+        """Finish a reserved external effect without reopening its execution window."""
+        with self.transaction() as db:
+            changed = db.execute("UPDATE request_receipts SET response=? WHERE key=?",
+                                 (json.dumps(response), key)).rowcount
+            if changed != 1:
+                raise sqlite3.IntegrityError("Reserved request receipt disappeared")
+
     def agent_office(self, agent):
         """One agent's office across every project: what it owns, its checkpoints,
         its availability over time, the directives addressed to it, and its history."""
