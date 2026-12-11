@@ -312,8 +312,26 @@ class RemoteReviewAccess(PlatformBase):
         # The local address keeps its own http origin rule.
         self.assertEqual(call("POST", route, server.host, self.directive_body(),
                               f"https://{self.REMOTE}", token)[0], 403)
+        local_token = call("GET", "/api/session", server.host)[1]["token"]
         self.assertEqual(call("POST", route, server.host, self.directive_body(),
-                              f"http://{server.host}", token)[0], 201)
+                              f"http://{server.host}", local_token)[0], 201)
+
+    def test_remote_write_tokens_expire_and_are_not_local_tokens(self):
+        from unittest.mock import patch
+        server, call = self.client([self.REMOTE])
+        route = "/api/workspaces/mycohub/correspondence"
+        with patch("server.time.monotonic", return_value=1000):
+            token = call("GET", "/api/session", self.REMOTE)[1]["token"]
+            self.assertNotEqual(token, server.token)
+            self.assertEqual(call("POST", route, self.REMOTE, self.directive_body(),
+                                  f"https://{self.REMOTE}", token)[0], 201)
+        with patch("server.time.monotonic", return_value=2801):
+            self.assertEqual(call("POST", route, self.REMOTE, self.directive_body(),
+                                  f"https://{self.REMOTE}", token)[0], 403)
+            refreshed = call("GET", "/api/session", self.REMOTE)[1]["token"]
+            self.assertNotEqual(token, refreshed)
+            self.assertEqual(call("POST", route, self.REMOTE, self.directive_body(),
+                                  f"https://{self.REMOTE}", refreshed)[0], 201)
 
     def test_only_exact_tailscale_addresses_are_accepted_as_options(self):
         from argparse import ArgumentTypeError

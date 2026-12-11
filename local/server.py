@@ -164,7 +164,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.friends_preview and (path == "/friends-preview" or path.startswith("/friends-preview/")):
             return self.friends_preview(path)
         if path == "/api/session":
-            return self.json(200, {"token": self.server.token})
+            if self.headers.get("Host") == self.server.host:
+                return self.json(200, {"token": self.server.token})
+            token = secrets.token_urlsafe(32)
+            with self.server.auth_lock:
+                now = time.monotonic()
+                self.server.remote_tokens = {key: expiry for key, expiry in self.server.remote_tokens.items()
+                                             if expiry > now}
+                if len(self.server.remote_tokens) >= 256:
+                    return self.json(503, {"error": "Too many remote sessions"})
+                self.server.remote_tokens[token] = now + 1800
+            return self.json(200, {"token": token})
         if path == "/api/health":
             health = {
                 "service": self.server.profile["service"],
@@ -292,8 +302,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(403, {"error": "Local session required"})
         if not self.remote_authorized():
             return
-        if (not self.host_ok() or not self.origin_ok()
-                or self.headers.get("X-MycoHub-Session") != self.server.token):
+        token = self.headers.get("X-MycoHub-Session")
+        if self.headers.get("Host") == self.server.host:
+            valid_token = bool(token) and secrets.compare_digest(token.encode(), self.server.token.encode())
+        else:
+            with self.server.auth_lock:
+                valid_token = bool(token) and self.server.remote_tokens.get(token, 0) > time.monotonic()
+        if not self.origin_ok() or not valid_token:
             return self.json(403, {"error": "Local session required"})
         path = urlsplit(self.path).path
         key = self.headers.get("Idempotency-Key")
@@ -570,6 +585,11 @@ def _git(path, *args):
 
 def build_identity(root):
     """The checkout's HEAD, branch and a fingerprint of uncommitted changes to tracked files."""
+    # Git searches parent directories. An extracted archive inside another checkout
+    # must never inherit that unrelated checkout's commit as its own identity.
+    top = _git(root, "rev-parse", "--show-toplevel")
+    if not top or Path(top).resolve() != Path(root).resolve():
+        return {"commit": None, "branch": None, "dirty": False, "changes": None}
     head = _git(root, "rev-parse", "HEAD")
     branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
     status = _git(root, "status", "--porcelain", "--untracked-files=no")
@@ -743,6 +763,7 @@ def make_server(port, store, profile_name="mycohub", remote_hosts=(), remote_sec
     server.auth_lock = threading.Lock()
     server.auth_failures = 0
     server.auth_blocked_until = 0
+    server.remote_tokens = {}
     server.friends_preview = None  # a folder to preview the friends' page from (--friends-preview)
     server.token = secrets.token_urlsafe(32)
     server.store = store

@@ -12,10 +12,12 @@ from threading import Thread
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from server import ROOT, build_identity, build_report, load_configs, make_server
 from store import Conflict, Store
+from verify_archive import verify
 from test_platform_phase1 import PlatformBase
 
 
@@ -54,6 +56,30 @@ class BuildReporting(unittest.TestCase):
         self.assertEqual((report["commit"], report["short"], report["branch"]), (head, head[:7], "main"))
         self.assertEqual(report["state"], "clean")
         self.assertFalse(report["dirtyAtStart"])
+
+    def test_archive_inside_checkout_does_not_inherit_parent_commit(self):
+        extracted = self.repo / "extracted"
+        extracted.mkdir()
+        self.assertIsNone(build_identity(str(extracted))["commit"])
+
+    def test_archive_verification_detects_changed_and_added_files(self):
+        head = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        original = self.repo.parent / (self.repo.name + "-original.zip")
+        changed = self.repo.parent / (self.repo.name + "-changed.zip")
+        self.addCleanup(original.unlink, missing_ok=True)
+        self.addCleanup(changed.unlink, missing_ok=True)
+        subprocess.run(["git", "-C", str(self.repo), "archive", "--format=zip",
+                        "--output", str(original), head], check=True)
+        self.assertTrue(verify(self.repo, head, original)["match"])
+        with zipfile.ZipFile(original) as source, zipfile.ZipFile(changed, "w") as target:
+            for item in source.infolist():
+                target.writestr(item, b"changed" if item.filename == "a.js" else source.read(item))
+            target.writestr("extra.txt", "unexpected")
+        result = verify(self.repo, head, changed)
+        self.assertFalse(result["match"])
+        self.assertEqual(result["changed"], ["a.js"])
+        self.assertEqual(result["extra"], ["extra.txt"])
 
     def test_files_changed_after_start_are_stale(self):
         server = self.server()
@@ -124,6 +150,25 @@ class Acknowledgement(PlatformBase):
         workflows = recovered.workspace("mycohub")["directiveWorkflows"]
         self.assertEqual(next(item for item in workflows if item["id"] == directive)["status"],
                          "approved-awaiting-dispatch")
+
+    def test_version_five_backup_can_be_restored_after_version_six_migration(self):
+        legacy = self.folder / "legacy.sqlite3"
+        snapshot = self.folder / "pre-migration.sqlite3"
+        restored = self.folder / "rollback-copy.sqlite3"
+        old_store = Store(legacy, load_configs("mycohub"))
+        old_store.backup(snapshot)
+        with closing(sqlite3.connect(snapshot)) as db:
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
+        Store(legacy, [], assignments_on_dispatch=True)
+        with closing(sqlite3.connect(legacy)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 6)
+        with self.assertRaises(ValueError):
+            Store(legacy, [])
+        shutil.copyfile(snapshot, restored)
+        self.assertTrue(Store(restored, []).projects())
+        with closing(sqlite3.connect(restored)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
 
     def setup_dispatch(self, agent="copilot"):
         directive = self.directive("mycohub", agent)
