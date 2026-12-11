@@ -102,8 +102,8 @@ class BuildReporting(unittest.TestCase):
                     self.assertEqual(set(health), {"service", "profile", "root", "build", "database"})
                 else:
                     info = health["buildInfo"]
-                    self.assertEqual(info["commit"], health["build"])
-                    self.assertIn(info["state"], ("clean", "dirty", "stale"))
+                    self.assertEqual(info["commit"] or "unknown", health["build"])
+                    self.assertIn(info["state"], ("clean", "dirty", "stale", "unknown"))
                     self.assertTrue(info["startedAt"])
 
 

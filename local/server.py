@@ -119,6 +119,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") == self.server.host:
             return True
         value = self.headers.get("Authorization", "")
+        # Tailscale Serve connects from loopback, so the upstream cannot reliably
+        # identify individual remote clients. Apply one shared, bounded cooldown.
+        with self.server.auth_lock:
+            if time.monotonic() < self.server.auth_blocked_until:
+                self.send_response(429)
+                self.send_header("Retry-After", "60")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return False
         try:
             scheme, encoded = value.split(" ", 1)
             decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
@@ -128,6 +138,15 @@ class Handler(BaseHTTPRequestHandler):
                      secrets.compare_digest(password.encode(), self.server.remote_secret.encode()))
         except (ValueError, UnicodeError, binascii.Error):
             valid = False
+        if value:
+            with self.server.auth_lock:
+                if valid:
+                    self.server.auth_failures = 0
+                else:
+                    self.server.auth_failures += 1
+                    if self.server.auth_failures >= 5:
+                        self.server.auth_blocked_until = time.monotonic() + 60
+                        self.server.auth_failures = 0
         if not valid:
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="Create XP Studio", charset="UTF-8"')
@@ -721,6 +740,9 @@ def make_server(port, store, profile_name="mycohub", remote_hosts=(), remote_sec
     # Off unless the operator names a host: the default service answers only its local address.
     server.remote_hosts = frozenset(remote_hosts)
     server.remote_secret = remote_secret
+    server.auth_lock = threading.Lock()
+    server.auth_failures = 0
+    server.auth_blocked_until = 0
     server.friends_preview = None  # a folder to preview the friends' page from (--friends-preview)
     server.token = secrets.token_urlsafe(32)
     server.store = store
