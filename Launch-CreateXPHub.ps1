@@ -20,7 +20,14 @@ $url = "http://127.0.0.1:$Port/"
 $healthUrl = "${url}api/health"
 
 function Get-CreateXPHubHealth {
-    Invoke-RestMethod -UseBasicParsing -Uri $healthUrl -TimeoutSec 2
+    # Remote-enabled Hub profiles protect local requests too, because a proxy
+    # may forward a forged Host header. Keep credentials out of process arguments.
+    $headers = @{}
+    if ($env:CXP_REMOTE_SECRET) {
+        $bytes = [Text.Encoding]::UTF8.GetBytes("director:$($env:CXP_REMOTE_SECRET)")
+        $headers.Authorization = 'Basic ' + [Convert]::ToBase64String($bytes)
+    }
+    Invoke-RestMethod -UseBasicParsing -Uri $healthUrl -TimeoutSec 2 -Headers $headers
 }
 
 function Assert-CreateXPHubTarget($health) {
