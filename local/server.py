@@ -30,6 +30,7 @@ from mimetypes import guess_type
 from github_sync import GitHubUnavailable, list_branches, list_commits
 from manifest import ManifestError, validate_manifests
 from store import Conflict, Store
+from maintenance_lock import DatabaseLease
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTE = re.compile(r"/api/workspaces/([a-z0-9-]+)(?:/tasks/([a-z0-9-]+)/records)?")
@@ -171,7 +172,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.friends_preview(path)
         if path == "/api/session":
             if self.headers.get("Host") == self.server.host:
-                return self.json(200, {"token": self.server.token})
+                token = secrets.token_urlsafe(32)
+                with self.server.auth_lock:
+                    now = time.monotonic()
+                    self.server.local_tokens = {key: expiry for key, expiry in self.server.local_tokens.items()
+                                                if expiry > now}
+                    if len(self.server.local_tokens) >= 256:
+                        return self.json(503, {"error": "Too many local sessions"})
+                    self.server.local_tokens[token] = now + 1800
+                return self.json(200, {"token": token})
             token = secrets.token_urlsafe(32)
             with self.server.auth_lock:
                 now = time.monotonic()
@@ -310,7 +319,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         token = self.headers.get("X-MycoHub-Session")
         if self.headers.get("Host") == self.server.host:
-            valid_token = bool(token) and secrets.compare_digest(token.encode(), self.server.token.encode())
+            with self.server.auth_lock:
+                valid_token = bool(token) and self.server.local_tokens.get(token, 0) > time.monotonic()
         else:
             with self.server.auth_lock:
                 valid_token = bool(token) and self.server.remote_tokens.get(token, 0) > time.monotonic()
@@ -775,11 +785,25 @@ class HubHTTPServer(ThreadingHTTPServer):
     # Serve fans a page's ~20 module requests out at once; those surface as 502s.
     request_queue_size = 64
 
+    def server_close(self):
+        try:
+            super().server_close()
+        finally:
+            if getattr(self, "database_lease", None):
+                self.database_lease.close()
+                self.database_lease = None
 
-def make_server(port, store, profile_name="mycohub", remote_hosts=(), remote_secret=None):
+
+def make_server(port, store, profile_name="mycohub", remote_hosts=(), remote_secret=None, database_lease=None):
     if remote_hosts and (not remote_secret or len(remote_secret) < 32):
         raise ValueError("Remote access requires CXP_REMOTE_SECRET of at least 32 characters")
-    server = HubHTTPServer(("127.0.0.1", port), Handler)
+    lease = database_lease or DatabaseLease(store.path).acquire()
+    try:
+        server = HubHTTPServer(("127.0.0.1", port), Handler)
+    except Exception:
+        lease.close()
+        raise
+    server.database_lease = lease
     server.host = f"127.0.0.1:{server.server_port}"
     # Off unless the operator names a host: the default service answers only its local address.
     server.remote_hosts = frozenset(remote_hosts)
@@ -790,6 +814,7 @@ def make_server(port, store, profile_name="mycohub", remote_hosts=(), remote_sec
     server.remote_tokens = {}
     server.friends_preview = None  # a folder to preview the friends' page from (--friends-preview)
     server.token = secrets.token_urlsafe(32)
+    server.local_tokens = {server.token: time.monotonic() + 1800}
     server.store = store
     server.profile_name = profile_name
     server.profile = PROFILES[profile_name]
@@ -849,23 +874,25 @@ def main():
         configs = load_configs(args.profile)
     except ManifestError as exc:
         raise SystemExit(f"{profile['service']} did not start: {exc}")
-    store = Store(private / profile["database"], configs,
-                  assignments_on_dispatch=profile["assignments_on_dispatch"])
-    if args.backup:
-        with args.backup.open("xb"):
-            pass
-        store.backup(args.backup)
-        return
-    with make_server(args.port or profile["port"], store, args.profile,
-                     args.allow_remote_host, remote_secret) as server:
-        if args.friends_preview:
-            server.friends_preview = args.friends_preview.resolve()
-        if args.profile == "createxp-hub" and not args.no_session_launch:
-            server.session_launcher = start_claude_console
-        print(f"{profile['service']}: http://{server.host}/", flush=True)
-        for host in sorted(server.remote_hosts):
-            print(f"  also answering https://{host}/ (Tailscale Serve, tailnet only)", flush=True)
-        server.serve_forever()
+    database_path = private / profile["database"]
+    with DatabaseLease(database_path) as lease:
+        store = Store(database_path, configs,
+                      assignments_on_dispatch=profile["assignments_on_dispatch"])
+        if args.backup:
+            with args.backup.open("xb"):
+                pass
+            store.backup(args.backup)
+            return
+        with make_server(args.port or profile["port"], store, args.profile,
+                         args.allow_remote_host, remote_secret, database_lease=lease) as server:
+            if args.friends_preview:
+                server.friends_preview = args.friends_preview.resolve()
+            if args.profile == "createxp-hub" and not args.no_session_launch:
+                server.session_launcher = start_claude_console
+            print(f"{profile['service']}: http://{server.host}/", flush=True)
+            for host in sorted(server.remote_hosts):
+                print(f"  also answering https://{host}/ (Tailscale Serve, tailnet only)", flush=True)
+            server.serve_forever()
 
 
 if __name__ == "__main__":

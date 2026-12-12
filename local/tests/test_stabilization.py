@@ -566,7 +566,7 @@ class SafeRetries(HttpBase):
     def test_mycohub_profile_ignores_keys_and_has_no_acknowledge_route(self):
         with TemporaryDirectory() as folder:
             store = Store(Path(folder) / "m.sqlite3", load_configs("mycohub"))
-            _, call = self.client("mycohub", store)
+            other_server, call = self.client("mycohub", store)
             route = "/api/workspaces/undergrowth/correspondence"
             body = dict(self.BODY, agent="claude")
             self.assertEqual(call("POST", route, body, key="k-myco-00001")[0], 201)
@@ -575,6 +575,8 @@ class SafeRetries(HttpBase):
                                  if e["kind"] == "directive" and e["title"] == "TEST retry"), 2)
             self.assertEqual(call("POST", "/api/workspaces/undergrowth/directives/1/acknowledge",
                                   {"revision": 1, "agent": "claude"})[0], 404)
+            other_server.shutdown()
+            other_server.server_close()
 
 
 class AgentOffices(HttpBase):
@@ -622,8 +624,10 @@ class AgentOffices(HttpBase):
         self.assertEqual(call("GET", "/api/agents/Bad%20Id")[0], 404)
         with TemporaryDirectory() as folder:
             store = Store(Path(folder) / "m.sqlite3", load_configs("mycohub"))
-            _, mycohub = self.client("mycohub", store)
+            other_server, mycohub = self.client("mycohub", store)
             self.assertEqual(mycohub("GET", "/api/agents/copilot")[0], 404)
+            other_server.shutdown()
+            other_server.server_close()
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to test the browser route parser")
     def test_office_addresses_route_to_the_agent(self):
@@ -662,7 +666,11 @@ class GracefulRestart(HttpBase):
         self.addCleanup(client.close)
         client.request("GET", path)
         response = client.getresponse()
-        return response.status, response.getheader("Content-Type"), response.read()
+        result = response.status, response.getheader("Content-Type"), response.read()
+        client.close()
+        server.shutdown()
+        server.server_close()
+        return result
 
     def test_hub_page_loads_the_boot_guard_and_serves_the_worker(self):
         self.assertIn(b'<script src="/js/boot-guard.js"></script>', self.get("createxp-hub", "/")[2])

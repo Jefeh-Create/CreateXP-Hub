@@ -232,6 +232,9 @@ class CreateXPHub(unittest.TestCase):
             response = client.getresponse()
             body = json.loads(response.read())
             self.assertEqual(response.status, expected, body)
+            client.close()
+            server.shutdown()
+            server.server_close()
         self.assertEqual(body["result"]["successor"], "claude")
 
     def hub_client(self, launcher=None):

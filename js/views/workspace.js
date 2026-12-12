@@ -648,8 +648,15 @@ async function request(url, options) {
     if (options?.method === 'POST') return net.postJson(url, JSON.parse(options.body), { key: options.key });
     return net.getJson(url);
   }
-  const response = await fetch(url, options);
-  const data = await response.json();
+  let response = await fetch(url, options);
+  let data = await response.json();
+  if (options?.method === 'POST' && response.status === 403 && /session/i.test(data.error || '')) {
+    const session = await fetch('/api/session');
+    if (!session.ok) throw new Error('Could not refresh the session');
+    ({ token } = await session.json());
+    response = await fetch(url, { ...options, headers: { ...options.headers, 'X-MycoHub-Session': token } });
+    data = await response.json();
+  }
   if (!response.ok) throw new Error(data.error || 'Request failed');
   return data;
 }

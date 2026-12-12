@@ -54,6 +54,7 @@ class PlatformBase(unittest.TestCase):
             client.request("GET", path)
             response = client.getresponse()
             return response.status, response.read()
+        get.server = server
         return get
 
 
@@ -154,6 +155,8 @@ class ActivityTimeline(PlatformBase):
         self.assertEqual(get("/api/activity?agent=nobody")[0], 400)
         self.assertEqual(get("/api/activity?project=nope")[0], 404)
         self.assertEqual(json.loads(get("/api/studio")[1])["attention"], 0)
+        get.server.shutdown()
+        get.server.server_close()
         mycohub = self.serve("mycohub")
         self.assertEqual(mycohub("/api/activity")[0], 404)
         self.assertEqual(mycohub("/api/studio")[0], 404)
@@ -226,6 +229,14 @@ class ConnectorManifest(unittest.TestCase):
 class RemoteReviewAccess(PlatformBase):
     """Opt-in private access through Tailscale Serve: exact host, HTTPS origin, token still required."""
     REMOTE = "desktop-test.tailnet-x.ts.net:8444"
+
+    def test_running_server_blocks_receipt_maintenance(self):
+        from maintenance_lock import DatabaseBusy
+        from reconcile_receipt import reconcile
+        server, _ = self.client()
+        with self.assertRaises(DatabaseBusy):
+            reconcile(self.store.path, "fixture-key", "no-effect-confirmed",
+                      "Checked process and runner logs in fixture.", Path(self.store.path).parent)
 
     def client(self, remote_hosts=()):
         server = make_server(0, self.store, "createxp-hub", remote_hosts, "x" * 32)
@@ -355,6 +366,22 @@ class RemoteReviewAccess(PlatformBase):
             self.assertEqual(call("POST", route, self.REMOTE, self.directive_body(),
                                   f"https://{self.REMOTE}", refreshed)[0], 201)
 
+    def test_local_tokens_expire_and_can_be_refreshed(self):
+        from unittest.mock import patch
+        server, call = self.client()
+        route = "/api/workspaces/mycohub/correspondence"
+        with patch("server.time.monotonic", return_value=1000):
+            token = call("GET", "/api/session", server.host)[1]["token"]
+            self.assertEqual(call("POST", route, server.host, self.directive_body(),
+                                  f"http://{server.host}", token)[0], 201)
+        with patch("server.time.monotonic", return_value=2801):
+            self.assertEqual(call("POST", route, server.host, self.directive_body(),
+                                  f"http://{server.host}", token)[0], 403)
+            fresh = call("GET", "/api/session", server.host)[1]["token"]
+            self.assertNotEqual(token, fresh)
+            self.assertEqual(call("POST", route, server.host, self.directive_body(),
+                                  f"http://{server.host}", fresh)[0], 201)
+
     def test_only_exact_tailscale_addresses_are_accepted_as_options(self):
         from argparse import ArgumentTypeError
         from server import remote_host
@@ -383,7 +410,11 @@ class MycoHubProfileUnchanged(unittest.TestCase):
         self.addCleanup(client.close)
         client.request("GET", path)
         response = client.getresponse()
-        return response.status, response.read()
+        result = response.status, response.read()
+        client.close()
+        server.shutdown()
+        server.server_close()
+        return result
 
     def test_index_page_is_byte_identical_to_the_previous_injection(self):
         original = (ROOT / "index.html").read_bytes()

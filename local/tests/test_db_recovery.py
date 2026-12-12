@@ -7,11 +7,31 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from db_recovery import snapshot
+from db_recovery import snapshot, prepare_restore
 from store import Store
 
 
 class RecoverySnapshotTest(unittest.TestCase):
+    def test_guarded_restore_preserves_current_and_demands_downgrade_acknowledgment(self):
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            current, backup, restored, safety, evidence = (folder / p for p in ("current.db", "backup.db", "restore.db", "safety.db", "audit.json"))
+            for path, version in ((current, 6), (backup, 5)):
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute(f"PRAGMA user_version={version}")
+                    db.execute("CREATE TABLE entries (value TEXT)")
+                    db.execute("INSERT INTO entries VALUES (?)", (str(version),))
+            with self.assertRaises(ValueError):
+                prepare_restore(current, backup, restored, safety, evidence, authorize_downgrade=True)
+            self.assertFalse(restored.exists())
+            result = prepare_restore(current, backup, restored, safety, evidence,
+                                     authorize_downgrade=True, acknowledge_later_writes=True)
+            self.assertFalse(result["currentReplaced"])
+            for path, expected in ((current, "6"), (safety, "6"), (restored, "5")):
+                with closing(sqlite3.connect(path)) as db:
+                    self.assertEqual(db.execute("SELECT value FROM entries").fetchone()[0], expected)
+            self.assertTrue(evidence.is_file())
+
     def test_old_build_restores_synthetic_assignment_after_candidate_upgrade(self):
         old_sha = "b2298405419761f7efd3b0d21e2947b475079978"
         root = Path(__file__).resolve().parents[2]
@@ -59,3 +79,5 @@ class RecoverySnapshotTest(unittest.TestCase):
                 snapshot(source, backup, 6)
             with self.assertRaises(ValueError):
                 snapshot(source, Path(directory) / "wrong.db")
+            self.assertFalse((Path(directory) / "wrong.db").exists())
+            self.assertFalse(list(Path(directory).glob(".studio-snapshot-*.tmp")))

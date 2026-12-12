@@ -191,9 +191,11 @@ class Http(HttpBase):
         self.assertEqual(call("POST", "/api/roles/qa", {"lead": "codex", "backups": ["gemini"], "auto": True})[0], 201)
         with TemporaryDirectory() as folder:
             store = Store(Path(folder) / "m.sqlite3", load_configs("mycohub"))
-            _, mycohub = self.client("mycohub", store)
+            other_server, mycohub = self.client("mycohub", store)
             self.assertEqual(mycohub("POST", "/api/agents/codex/availability", {"state": "limit", "note": "x"})[0], 404)
             self.assertEqual(mycohub("GET", "/api/roles")[0], 404)
+            other_server.shutdown()
+            other_server.server_close()
 
 
 if __name__ == "__main__":
