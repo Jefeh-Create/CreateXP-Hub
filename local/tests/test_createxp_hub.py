@@ -268,7 +268,7 @@ class CreateXPHub(unittest.TestCase):
             self.assertEqual(status, 503)
             status, reply = call("POST", route, {"reason": "Copilot limit"}, key="handoff-effect-0001")
         self.assertEqual(status, 409)
-        self.assertIn("outcome is not confirmed", reply["error"])
+        self.assertIn("outcome is unconfirmed", reply["error"])
         self.assertEqual(len(launches), 1)
         item = self.store.workspace("mycohub")["hubWorkItems"][0]
         self.assertEqual(len(item["transfers"]), 1)

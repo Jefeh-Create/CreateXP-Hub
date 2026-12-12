@@ -135,7 +135,9 @@ class Handler(BaseHTTPRequestHandler):
         # Check and update together so concurrent failed attempts cannot all
         # pass a stale cooldown check before any one of them records a failure.
         with self.server.auth_lock:
-            blocked = time.monotonic() < self.server.auth_blocked_until
+            # A shared proxy cannot identify clients. Do not let failed attempts
+            # from one client deny access to a holder of the correct credential.
+            blocked = not valid and time.monotonic() < self.server.auth_blocked_until
             if not blocked and value:
                 if valid:
                     self.server.auth_failures = 0
@@ -379,7 +381,7 @@ class Handler(BaseHTTPRequestHandler):
                         if saved_hash is None or saved_hash != body_hash:
                             return self.json(409, {"error": "This request changed. Check the saved records before taking another action."})
                         if response.get("_external_effect") == "pending":
-                            return self.json(409, {"error": "This action started, but its outcome is not confirmed. Check its status before starting it again."})
+                            return self.json(409, {"error": "This action may or may not have started. Its outcome is unconfirmed; investigate before taking another action."})
                         if response.get("_external_effect") == "finished":
                             status, saved = response["status"], response["body"]
                             return self.json(status, dict(saved, replayed=True) if status == 201 else saved)
@@ -599,6 +601,20 @@ def build_identity(root):
     head = _git(root, "rev-parse", "HEAD")
     branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
     status = _git(root, "status", "--porcelain", "--untracked-files=no")
+    tracked = _git(root, "ls-files")
+    if head is None or status is None or tracked is None:
+        return {"commit": None, "branch": None, "dirty": False, "changes": None}
+    tracked_paths = set(tracked.splitlines())
+    extras = []
+    for folder in ("js", "styles", "data", "assets/brand"):
+        for file in (Path(root) / folder).rglob("*"):
+            if not file.is_file():
+                continue
+            relative = file.relative_to(root).as_posix()
+            path = "/" + relative
+            if relative not in tracked_paths and (ASSET.fullmatch(path) or BRAND_ASSET.fullmatch(path)):
+                extras.append((relative, hashlib.sha256(file.read_bytes()).hexdigest()))
+    extras.sort()
     diff = None
     if status:
         try:
@@ -606,7 +622,9 @@ def build_identity(root):
                                   capture_output=True, timeout=5, check=True).stdout
         except (OSError, subprocess.SubprocessError):
             diff = status.encode()
-    return {"commit": head, "branch": branch, "dirty": bool(status),
+    if extras:
+        diff = (diff or b"") + json.dumps(extras, separators=(",", ":")).encode()
+    return {"commit": head, "branch": branch, "dirty": bool(status or extras),
             "changes": hashlib.sha256(diff).hexdigest() if diff is not None else None}
 
 

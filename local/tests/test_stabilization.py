@@ -108,6 +108,18 @@ class BuildReporting(unittest.TestCase):
         (self.repo / "notes.md").write_text("not ours\n", encoding="utf-8")
         self.assertEqual(self.report(self.server())["state"], "clean")
 
+    def test_untracked_served_asset_changes_build_identity(self):
+        server = self.server()
+        (self.repo / "js").mkdir()
+        extra = self.repo / "js" / "extra.js"
+        (self.repo / ".git" / "info" / "exclude").write_text("js/extra.js\n", encoding="utf-8")
+        extra.write_text("first", encoding="utf-8")
+        self.assertEqual(self.report(server)["state"], "stale")
+        dirty = self.server()
+        self.assertEqual(self.report(dirty)["state"], "dirty")
+        extra.write_text("second", encoding="utf-8")
+        self.assertEqual(self.report(dirty)["state"], "stale")
+
     def test_health_reports_build_info_for_the_hub_only(self):
         with TemporaryDirectory() as folder:
             for profile, configs in (("createxp-hub", load_configs("createxp-hub")),
@@ -367,7 +379,7 @@ class SafeRetries(HttpBase):
         third = next(t for t in self.store.workspace("mycohub")["tasks"] if t["id"] == "third-candidate")
         self.assertEqual((third["author"], third["reviewer"]), ("codex", "claude"))
 
-    def test_completed_transfer_replay_survives_later_acceptance(self):
+    def test_completed_transfer_rejects_new_handoff_after_acceptance(self):
         work_id = self.dispatched()
         checkpoint = self.checkpoint(work_id, limit=True)
         transfer = self.store.hand_off_to_backup("mycohub", work_id, {"reason": "fixture"})
@@ -378,8 +390,8 @@ class SafeRetries(HttpBase):
         for revision, kind, outcome in ((1, "qa", "pass"), (2, "disposition", "accepted")):
             self.store.record("mycohub", "accepted-after-transfer", {"revision": revision,
                 "candidate": "e" * 40, "kind": kind, "outcome": outcome, "note": "fixture"})
-        repeated = self.store.hand_off_to_backup("mycohub", work_id, {"reason": "retry"})
-        self.assertEqual((repeated["id"], repeated["created"]), (transfer["id"], False))
+        with self.assertRaisesRegex(Conflict, "assignment is accepted"):
+            self.store.hand_off_to_backup("mycohub", work_id, {"reason": "retry"})
         self.assertEqual(self.store.transfer_checkpoint("mycohub", checkpoint["id"],
             {"successor": "claude", "reason": "retry"})["id"], transfer["id"])
 

@@ -275,7 +275,7 @@ class RemoteReviewAccess(PlatformBase):
     def directive_body(self):
         return {"kind": "directive", "agent": "codex", "title": "TEST remote", "scope": "s", "body": "b"}
 
-    def test_wrong_credentials_trigger_temporary_shared_cooldown(self):
+    def test_wrong_credentials_cannot_lock_out_valid_credential(self):
         from unittest.mock import patch
         server, call = self.client([self.REMOTE])
         server.remote_secret = "different-secret-which-is-long-enough"
@@ -283,8 +283,8 @@ class RemoteReviewAccess(PlatformBase):
             for _ in range(5):
                 self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 401)
             server.remote_secret = "x" * 32
-            self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 429)
-            self.assertEqual(call("GET", "/api/health", server.host)[0], 429)
+            self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 200)
+            self.assertEqual(call("GET", "/api/health", server.host)[0], 200)
         with patch("server.time.monotonic", return_value=1061):
             self.assertEqual(call("GET", "/api/session", self.REMOTE)[0], 200)
 

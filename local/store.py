@@ -1765,6 +1765,7 @@ class Store(OperationsMixin):
                               (workspace, task_id)).fetchone()
             if not item:
                 raise KeyError("Project task not found")
+            self._require_open_assignment(db, item)
             latest = db.execute("""SELECT * FROM hub_checkpoints WHERE workspace=? AND task_id=?
                 ORDER BY id DESC LIMIT 1""", (workspace, task_id)).fetchone()
             if not latest:
@@ -1773,7 +1774,6 @@ class Store(OperationsMixin):
                                   (latest["id"],)).fetchone()
             if existing and existing["successor"] == backup["agent"]:
                 return dict(existing, created=False)
-            self._require_open_assignment(db, item)
             if item["owner"] == backup["agent"]:
                 raise Conflict("The backup agent already owns this assignment")
             today = datetime.now(timezone.utc).date().isoformat()
