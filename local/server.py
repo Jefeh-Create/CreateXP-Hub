@@ -513,7 +513,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise Conflict("This assignment is accepted; register a new candidate before resuming work")
                     if item.get("runs") and item["runs"][0]["state"] == "running":
                         raise Conflict("An execution is already open for this assignment")
-                    if item["owner"] in data["resources"]["heldAgents"]:
+                    if item["owner"] in self.server.store.workspace(workspace)["resources"]["heldAgents"]:
                         raise Conflict("The backup is at the conservation threshold")
                     transfer = item["transfers"][-1] if item["transfers"] else None
                     if not transfer or item["owner"] != (item.get("backup") or {}).get("agent"):

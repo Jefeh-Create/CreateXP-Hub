@@ -62,7 +62,7 @@ def main(out):
         item=next(x for x in data["hubWorkItems"] if x["id"]==assignment)
         if item["status"]!="accepted" or len(item["checkpoints"])!=1: raise RuntimeError("lifecycle assertion failed")
         health2=call("GET","/api/health")
-        transcript.append({"persistenceAcrossStoreRestart":True,"assignment":assignment,"candidate":registered["result"].get("id"),
+        transcript.append({"persistenceAcrossStoreRestart":True,"assignment":assignment,"candidate":"simulation-cycle-001",
             "status":item["status"],"checkpoints":len(item["checkpoints"]),"candidateHistory":data["tasks"][-1]["history"],
             "decisions":data["decisions"]})
         with (out/"lifecycle-demo.json").open("x",encoding="utf-8") as f: json.dump({"fixtureOnly":True,"candidate":health2["buildInfo"]["commit"],"transcript":transcript},f,indent=2)
