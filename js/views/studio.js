@@ -60,7 +60,8 @@ export function resourcePolicy(resource) {
     <p>Use scripts for test runs, Git checks and evidence collection. Codex handles Studio engineering, Gemini handles research, Duet coordinates planning, and Buffy independently reviews the candidate. Confirm model availability and shared pool headroom before assigning a backup.</p>
     <p>Recorded observations only. Percentages describe the observation time. Stale or expired data cannot establish current headroom.</p>
     <ul>${resource.windows.map(w => `<li><strong>${esc(w.provider)} · ${esc(w.account)}</strong> · ${esc(w.window_label || 'window unknown')} · ${esc(w.model || 'model unknown')}
-      <br>Pool members · ${esc(w.members.join(', '))}<br>${esc(w.kind)} · ${esc(w.freshness)} · ${esc(usageText(w))} · ${esc(w.policy)} · ${esc(w.source)} · ${esc(w.observed_at)} · reset ${esc(w.resets_at || 'unknown')}</li>`).join('')}</ul>
+      <br>Pool members · ${esc(w.members.join(', '))}<br>${esc(w.kind)} · ${esc(w.freshness)} · ${esc(usageText(w))} · ${esc(w.policy)} · ${esc(w.source)} · ${esc(w.observed_at)} · reset ${esc(w.resets_at || 'unknown')}
+      ${(w.reserveEvidence || []).map(e => `<br>Reserve retained from ${esc(e.kind)} · ${esc(e.freshness)} · ${esc(usageText(e))} · ${esc(e.source)} · ${esc(e.observed_at)} · reset ${esc(e.resets_at)}`).join('')}</li>`).join('')}</ul>
     <h4>Models with verified short and weekly headroom</h4>
     ${resource.modelOptions?.length ? `<ul>${resource.modelOptions.map(m => `<li>${esc(m.agent)} · ${esc(m.model)} · ${esc(m.pool)}</li>`).join('')}</ul>` : '<p>None verified. Confirm the model and its account pool before a capacity-based handoff.</p>'}
     <p>Reserve applies to ${esc(resource.heldAgents.join(', ') || 'no recorded threshold breach')}. Missing or expired observations provide no verified headroom.</p>

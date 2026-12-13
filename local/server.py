@@ -769,12 +769,17 @@ def launch_backup_session(server, workspace, task_id, transfer_id, trigger):
                    f"$Host.UI.RawUI.WindowTitle = $env:CXP_SESSION_NAME; "
                    f"& $env:CXP_CLAUDE --name $env:CXP_SESSION_NAME --session-id $env:CXP_SESSION_ID "
                    f"--permission-mode default $env:CXP_PROMPT"]
-        try:
-            pid = launcher(command, working_directory, environment)
-            record.update(status="launched",
-                          detail=f"Opened a new Claude Code window (process {pid}) in {working_directory}")
-        except OSError as exc:
-            record.update(status="failed", detail=f"Could not open the Claude session: {exc}")
+        # A keyed handoff commits before its external effect. Recheck both launch paths
+        # without keeping a database transaction open across process creation.
+        if record["agent"] in store.workspace(workspace)["resources"]["heldAgents"]:
+            record.update(status="failed", detail="Conservation hold before launch. Review capacity.")
+        else:
+            try:
+                pid = launcher(command, working_directory, environment)
+                record.update(status="launched",
+                              detail=f"Opened a new Claude Code window (process {pid}) in {working_directory}")
+            except OSError as exc:
+                record.update(status="failed", detail=f"Could not open the Claude session: {exc}")
     return store.record_session_launch(workspace, task_id, record)
 
 

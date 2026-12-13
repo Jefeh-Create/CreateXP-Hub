@@ -1,0 +1,40 @@
+# CXP-FINAL-01 | Conservation correction and readiness amendment
+
+This amendment supersedes the reserve guidance and deployment steps where they differ from CXP-OPS-ACT-001. Baseline 50bac5219a7a1576f9a99813e68d291f80aec1f7. Use the full SHA from the signed-off submission and verify git rev-parse HEAD and a clean git status --porcelain. The existing preview on 18848 belongs to the baseline. No promotion, network change, pilot, or Director acceptance follows from this correction.
+
+## Resource decisions
+
+A pool is the normalized provider and account. Missing accounts stay agent-specific. All recorded members share each window's hold. Use consistent window names. The newest report retains its actual classification. The reserve line identifies any earlier evidence still controlling the decision. An estimate is informational, including its arithmetic remaining percentage.
+
+At the configured threshold (default 85 percent), a verified breach lasts until its own recorded reset instant or a strictly later, current verified percentage for that pool and window below threshold. A manual breach can also be resolved by a later current manual percentage. Equal times favor the hold. Staleness alone cannot lift an unexpired hold. Unknown, missing-reset, expired, future at entry, non-percentage and estimated reports cannot clear one. A threshold change is still an explicit sourced policy decision. Reset expiry removes that sample's authority and supplies no new headroom. These are reported observations and reset times, without provider polling or identity attestation.
+
+Only current verified short and weekly percentages below threshold support model suggestions. A held agent receives none. Manual dispatch retains the existing documented Director exception for that delivery only. It does not clear a pool. Transfers and automatic or repeated backup launches have no such exception. A hold arriving after transfer but before the final check leaves the transfer intact and records a failed launch. Review ownership and capacity before a deliberate retry. The external process runs outside SQLite locks. The last check cannot cancel a process already starting.
+
+**Pilot gate** — No hold does not prove capacity. Before any real assignment, check role, qualification, actual provider, account, model and every applicable usage window. If capacity is unverified, stop until the Director records a sourced manual confirmation or explicitly authorizes a scoped exception with reason, agent, usage window, expiry and directive revision. This is an operator prerequisite. Studio does not universally block ordinary manual dispatch for missing telemetry. All prior security, independent review, retest and pilot approval gates remain.
+
+## DEP-001 correction 1 | Stop and restart the exact service
+
+1. After separate written authorization, use a local admin session and coordinate downtime. Record authenticated loopback /api/health for 8810, including build, root, profile and actual absolute database. Match Get-NetTCPConnection -State Listen -LocalPort 8810 to one loopback PID. Verify process creation time, executable, arguments, task name, Windows principal and original launch definition locally. Keep secrets out of evidence. Abort on ambiguity. Leave 8812, 18847, 18848 and unrelated services untouched.
+2. Freeze input, drain requests and pending effects, suspend only the recorded automatic starter and other confirmed writers. Recheck the PID and creation time against the listener immediately before stopping. Use the exact owning supervisor's stop procedure. If unmanaged, after quiescence and approval stop only the verified process by PID. Never kill by name. Wait for exit, lease release and an empty 8810 listener query. If respawn, failed stop or another listener occurs, halt and investigate. The launcher cannot replace a running process.
+3. Preserve a consistent offline DB and sidecar set. Confirm schema from the actual file, integrity and zero foreign-key violations. Retain the exact old binary, config, recovery keys and verified backup off-host. Follow the ACT-001 isolated migration and rollback rehearsals. Stop on unexpected schema or loss. Select the authority below before starting.
+4. From the selected clean release use local/Start-SecuredHub.ps1 -Port 8810 -CredentialPath PROTECTED_PATH -DataRoot SELECTED_ROOT under the approved account for the candidate. For rollback use the saved compatible old launcher and a separate verified compatible copy. Verify a new PID, loopback binding, expected absolute database, exact clean build and profile locally and through approved private ingress. Check integrity, FKs, counts, relationships, auth, smoke records and ingress controls. Restore only the selected startup task and confirm restart identity before releasing writers. Repeat the same exact-stop checks for a failed candidate. Never restart the old binary on v6.
+
+## DEP-001 correction 2 | Select one authoritative database
+
+Keep immutable generations in separate roots, each with CreatEXP/CreateXPHub/createxp-hub.sqlite3. Never copy a database over a running file. With writers stopped and automatic startup suspended, record both histories' hashes, high-water records, schema, release, approved Windows principal and chosen data root in a Director-approved cutover manifest. Require a single selection. The live lineage migrated from the final quiesced snapshot is the default proposal. No selection or mismatched hashes means stay stopped.
+
+For an atomic decision, stage the complete new active manifest in the same protected local filesystem directory as the active manifest, flush and close it, retain the previous version and atomically replace the pointer with a same-volume file replace (first publication uses a no-replace rename). Serialize under one operator and verify the expected prior generation immediately before publication. This is an operator-controlled record. The launcher does not read it. Read back the selected root and SHA, pass that exact root explicitly and compare the disabled task definition and health against the selection. On interruption keep writers stopped until all three agree. Never select by newest timestamp. Do not treat task edits and pointer replacement as one atomic OS operation.
+
+Retain any future pilot database as a distinct durable history, including sidecars, submissions, QA, decisions, IDs, receipts and timestamps. Freeze and hash a consistent snapshot, test recovery, seal it off-host with separately tested custody and index the immutable evidence by pilot ID, repository pin, database generation and digest. Link to that archive from the approved authority only with Director approval. Do not union records, reuse IDs, replay effects or discard the pilot. If pilot history must become operational, require explicit per-record reconciliation and a new selection. On rollback freeze and stage the later safety copy and affectedRecords first. Require separate downgrade and later-write acknowledgments and Director disposition of every divergent record before reopening either lineage.
+
+## GPT reproduction on the corrected checkout
+
+Run from a clean Windows checkout in PowerShell with Python and Node available. No live database or agent is needed.
+
+```powershell
+$env:PYTHONPATH='local;local/tests'
+python -B -m unittest -v test_conservation
+python -B -m unittest discover -s local/tests
+```
+
+The first regression inserts verified Codex usage 95 percent followed one minute later by GPT's 1 percent estimate on TEST/shared weekly, resetting two hours ahead. Confirm both held, retained verified evidence, rejected dispatch without directorOverride and no global release after the exception. Check the transfer and launch tests use disposable stores and mocks. Rerun the original independent.Probe.test_estimate_cannot_erase_current_reserve with the review folder appended to PYTHONPATH. Report the full SHA, evidence, deviations and independent verdict. The original synthetic recovery evidence and pinned cold checker refer to the baseline only.

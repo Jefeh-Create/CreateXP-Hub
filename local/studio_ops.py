@@ -121,44 +121,76 @@ def record_run(store, db, workspace, body):
                (workspace,assignment,owner,repository,branch,ref,state,field(body,"evidence",1000),now(),reporter))
 
 
+def _capacity_time(value):
+    """Compare instants, not ISO strings with potentially different offsets."""
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+    except (AttributeError, ValueError):
+        return None
+
+
 def resources(db):
-    from operations import _parse
     threshold = db.execute("SELECT percent FROM studio_thresholds ORDER BY id DESC LIMIT 1").fetchone()
     percent = threshold[0] if threshold else 85
     instant = datetime.now(timezone.utc)
     rows = db.execute("""SELECT o.*, COALESCE(s.kind,'manual') AS kind, COALESCE(s.model,'') AS model
         FROM capacity_observations o LEFT JOIN studio_capacity_sources s ON s.observation=o.id
         ORDER BY o.observed_at DESC,o.id DESC""")
-    latest, memberships = {}, {}
+    latest, memberships, breaches, reductions = {}, {}, {}, {}
+    earliest = datetime.min.replace(tzinfo=timezone.utc)
     for row in rows:
-        pool = (row["provider"].strip().casefold(),row["account"].strip().casefold())
-        if pool[1] in ("","not recorded"):
+        pool = (row["provider"].strip().casefold(), row["account"].strip().casefold())
+        if pool[1] in ("", "not recorded"):
             pool += (row["agent"],)
-        memberships.setdefault(row["agent"],set()).add(pool)
-        key = (pool,(row["window_label"] or "").strip().casefold())
-        if key in latest:
-            continue
-        observed, reset = _parse(row["observed_at"]), _parse(row["resets_at"])
-        current = observed and 0 <= (instant-observed).total_seconds() < 7*86400 and reset and reset > instant
-        used = row["usage_consumed"]
-        valid = current and row["usage_unit"] == "%" and used is not None and bool(key[1])
-        status = "unknown"
-        if valid and row["kind"] in ("verified","manual"):
-            status = "reserve" if used >= percent else "below threshold"
-        freshness = ("unknown" if not observed or observed > instant else
+        memberships.setdefault(row["agent"], set()).add(pool)
+        key = (pool, (row["window_label"] or "").strip().casefold())
+        observed, reset, recorded = map(_capacity_time, (row["observed_at"], row["resets_at"], row["recorded_at"]))
+        valid_time = observed and recorded and observed <= min(instant, recorded)
+        freshness = ("unknown" if not valid_time else
                      "expired" if reset and reset <= instant else
                      "stale" if (instant-observed).days >= 7 else
                      "reset unknown" if not reset else "current")
-        latest[key] = dict(row, policy=status, freshness=freshness)
+        sample = dict(row, policy="unknown", freshness=freshness)
+        # Keep the latest report for display, even if it has no policy authority.
+        rank = (observed or earliest, row["id"])
+        if key not in latest or rank > latest[key][0]:
+            latest[key] = (rank, sample)
+        kind, used = row["kind"], row["usage_consumed"]
+        if (kind not in ("manual", "verified") or not valid_time or not reset or reset <= instant
+                or not key[1] or row["usage_unit"] != "%" or used is None or not 0 <= used <= 100):
+            continue
+        if used >= percent:
+            # An existing breach survives aging until its own reset. Equal times favor the hold.
+            if (key, kind) not in breaches or observed > breaches[key, kind][0]:
+                breaches[key, kind] = (observed, sample)
+        elif freshness == "current":
+            sample["policy"] = "below threshold"
+            # Manual reports can resolve manual holds only. Never upgrade them to verified.
+            levels = ("manual", "verified") if kind == "verified" else ("manual",)
+            for level in levels:
+                reductions[key, level] = max(observed, reductions.get((key, level), earliest))
+
+    latest = {key: sample for key, (_, sample) in latest.items()}
+    guarded = set()
+    for (key, kind), (when, breach) in breaches.items():
+        if reductions.get((key, kind), earliest) > when:
+            continue
+        guarded.add(key[0])
+        window = latest[key]
+        window["policy"] = "reserve"
+        if window["id"] != breach["id"]:
+            window.setdefault("reserveEvidence", []).append(dict(breach, policy="reserve"))
     for (pool, _), window in latest.items():
         window["members"] = sorted(a for a, pools in memberships.items() if pool in pools)
-    guarded = {pool for (pool,_),row in latest.items() if row["policy"]=="reserve"}
     options = []
     for agent, pools in memberships.items():
+        if pools & guarded:
+            continue
         for pool in pools:
             windows = [row for (key,_),row in latest.items() if key == pool]
             verified = {row["window_label"].strip().casefold() for row in windows if row["policy"] == "below threshold" and row["kind"] == "verified"}
-            if pool in guarded or len(pool) != 2 or not verified.intersection({"5h","5-hour","short"}) or "weekly" not in verified:
+            if len(pool) != 2 or not verified.intersection({"5h","5-hour","short"}) or "weekly" not in verified:
                 continue
             for model in sorted({row["model"] for row in windows if row["model"] and row["agent"] == agent and row["policy"] == "below threshold" and row["kind"] == "verified"}):
                 options.append(dict(agent=agent,model=model,pool=" / ".join(pool)))
