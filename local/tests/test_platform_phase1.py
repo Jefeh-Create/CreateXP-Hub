@@ -286,6 +286,14 @@ class RemoteReviewAccess(PlatformBase):
     def directive_body(self):
         return {"kind": "directive", "agent": "codex", "title": "TEST remote", "scope": "s", "body": "b"}
 
+    def test_revision_authorization_is_disabled_even_with_forwarded_local_host(self):
+        server, call = self.client([self.REMOTE])
+        for host, scheme in ((server.host, "http"), (self.REMOTE, "https")):
+            token = call("GET", "/api/session", host)[1]["token"]
+            self.assertFalse(call("GET", "/api/workspaces/mycohub", host)[1]["localPermissions"])
+            self.assertEqual(call("POST", "/api/workspaces/mycohub/studio/permission", host, {},
+                                  origin=f"{scheme}://{host}", token=token)[0], 403)
+
     def test_wrong_credentials_cannot_lock_out_valid_credential(self):
         from unittest.mock import patch
         server, call = self.client([self.REMOTE])

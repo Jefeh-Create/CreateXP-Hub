@@ -257,7 +257,7 @@ function directiveHistory(entry, workflow, revision) {
 function permissionForm(workflow, recipient) {
   const office = offices.find(([id]) => id === recipient);
   if (!office) return '<p>This agent cannot own assignments. Choose a qualified registered recipient.</p>';
-  if (location.hostname !== '127.0.0.1') return '<p>Open this directive on the Studio workstation to authorize this recipient.</p>';
+  if (!workspace.localPermissions) return '<p>Director authorization is disabled on remote-enabled instances. Choose a standing recipient or review on a local-only instance of this database.</p>';
   return `<form class="hub-form" data-hub-form="permission">
     <input type="hidden" name="directiveId" value="${workflow.id}">
     <input type="hidden" name="revision" value="${workflow.currentRevision}">
@@ -320,7 +320,7 @@ function directiveDetails(entry, expanded = false) {
         <dt>Scope</dt><dd>${esc(revision.scope)}</dd>
         <dt>Candidate SHA</dt><dd>${revision.candidate_sha ? `<code>${esc(revision.candidate_sha)}</code>` : 'Not linked'}</dd>
         <dt>Evidence</dt><dd>${evidenceList(revision.evidence)}</dd>
-        <dt>Dispatch mode</dt><dd>${CXP ? 'Manual: copy the packet and send it in the recipient’s own session. No automated runner is connected yet. Recording the dispatch opens the assignment automatically.'
+        <dt>Dispatch mode</dt><dd>${CXP ? 'Assisted delivery. Send only after approval and recipient clearance. Recording delivery opens the assignment.'
           : 'Manual packet; no supported UnderGrowth runner intake is available.'}</dd>
       </dl>
       <h4>Directive instructions</h4><div class="hub-prose">${esc(revision.body)}</div>

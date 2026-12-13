@@ -28,7 +28,7 @@ STATES = {"available": "Available", "busy": "Busy", "limit": "At usage limit", "
 SOURCES = ("director", "agent", "automatic")
 ROUTE_KINDS = ("auto", "director", "undo", "none")
 # The Hub's older status vocabulary (agent_project_status) mapped onto availability states.
-FROM_STATUS = {"available": "available", "busy": "busy", "unavailable": "limit"}
+FROM_STATUS = {"available": "available", "busy": "busy", "unavailable": "offline", "unknown": "unknown"}
 DEFAULT_ROLES = (
     ("engineering", "Engineering", "claude", ["copilot"]),
     ("engineering-support", "Engineering support", "copilot", ["claude"]),
@@ -102,9 +102,11 @@ class OperationsMixin:
         except Exception:  # noqa: BLE001 - a store without the table (never in practice)
             status = None
         if status and status["availability"] in FROM_STATUS:
-            candidates.append({"state": FROM_STATUS[status["availability"]], "until": None,
+            checkpoint_limit = (status["availability"] == "unavailable" and
+                                status["source"].startswith("Usage limit reached; recorded with checkpoint #"))
+            candidates.append({"state": "limit" if checkpoint_limit else FROM_STATUS[status["availability"]], "until": None,
                                "note": status["source"], "source": "automatic", "actor": "hub",
-                               "at": status["observed_at"] or status["recorded_at"]})
+                               "at": status["recorded_at"] if checkpoint_limit else status["observed_at"]})
         if not candidates:
             return {"state": "unknown", "label": "Unknown", "source": None, "note": None, "at": None,
                     "until": None, "stale": False, "expired": False, "available": False}

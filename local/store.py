@@ -1803,7 +1803,7 @@ class Store(OperationsMixin):
                      observed_at,recorded_at) VALUES (?,?,?,?,'unavailable','ineligible',?,?,?)""",
                     (workspace, task_id, owner, item["title"][:300],
                      f"Usage limit reached; recorded with checkpoint #{cursor.lastrowid}",
-                     recorded_at[:10], recorded_at))
+                     recorded_at if self.assignments_on_dispatch else recorded_at[:10], recorded_at))
             return dict(id=cursor.lastrowid, workspace=workspace, task_id=task_id, owner=owner,
                 branch=branch.strip(), revision=revision.strip(), completed=completed.strip(),
                 outstanding=outstanding.strip(), blocker=blocker.strip(),

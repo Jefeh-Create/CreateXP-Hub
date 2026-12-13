@@ -85,9 +85,11 @@ class TheCentreExplainsItself(unittest.TestCase):
         self.assertIn("Oldest: ${esc(oldest.title)}", block)
         self.assertIn("const oldest = studio.needsYou[0] || null;", PLATFORM)
 
-    def test_idle_agents_recede_and_pending_leads(self):
+    def test_available_agents_light_up_and_unknown_or_offline_recede(self):
         css = (ROOT / "styles" / "createxp.css").read_text(encoding="utf-8")
-        self.assertIn(".xp-brand .xp-node.is-idle, .xp-brand .xp-node.is-ready, .xp-brand .xp-node.is-offline { opacity: .42;", css)
+        self.assertIn(".xp-brand .xp-node.is-idle, .xp-brand .xp-node.is-offline { opacity: .42;", css)
+        self.assertIn(".xp-brand .xp-node.is-ready { opacity: 1; }", css)
+        self.assertIn(".xp-brand .xp-node.is-blocked .xp-node-halo { opacity: 0; }", css)
         self.assertIn(".xp-brand .xp-node.is-pending .xp-node-halo { opacity: .5; animation: xpPulse 1.6s", css)
         self.assertIn(".xp-brand .xp-node:hover, .xp-brand .xp-node:focus-visible { opacity: 1; }", css)
 

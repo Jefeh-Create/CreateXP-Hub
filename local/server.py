@@ -248,6 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             except KeyError:
                 return self.json(404, {"error": "Workspace not found"})
             if self.server.profile_name == "createxp-hub":
+                data["localPermissions"] = not self.server.remote_hosts
                 for item in data["hubWorkItems"]:
                     backup = item.get("backup") or {}
                     if item["transfers"] and item["owner"] == backup.get("agent"):
@@ -327,6 +328,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self.origin_ok() or not valid_token:
             return self.json(403, {"error": "Local session required"})
         path = urlsplit(self.path).path
+        # A forwarded Host header cannot establish workstation identity.
+        if self.server.remote_hosts and path.endswith("/studio/permission"):
+            return self.json(403, {"error": "Director authorizations require a local-only Studio instance."})
         key = self.headers.get("Idempotency-Key")
         if key is None or self.server.profile_name != "createxp-hub":
             return self.write(path)
@@ -476,8 +480,6 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     result = build_project_site(self.server.store, site_build[1], request)
             elif studio_action:
-                if studio_action[2] == "permission" and self.headers.get("Host") != self.server.host:
-                    return reply(403, {"error": "Record this Director authorization on the Studio workstation."})
                 result = self.server.store.studio_write(*studio_action.groups(), request)
             elif availability:
                 result = self.server.store.set_availability(availability[1], request)
