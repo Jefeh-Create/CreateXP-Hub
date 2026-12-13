@@ -84,7 +84,7 @@ class OperationsMixin:
     # ------------------------------------------------------------ availability
     def _crew_names(self):
         from store import CREW
-        return dict(CREW)
+        return dict(CREW, buffy="Buffy", duet="Duet")
 
     def _availability(self, db, agent, now=None):
         """The agent's current availability: the newest of its availability events and the
@@ -220,9 +220,18 @@ class OperationsMixin:
         why = f"{names.get(addressed, addressed)} {lead['label'].lower() if lead['state'] != 'unknown' else 'availability unknown'}"
         if lead["at"] and lead["state"] != "unknown":
             why += f" since {lead['at'][:16].replace('T', ' ')} UTC"
+        import studio_ops
+        policy = studio_ops.resources(db)
+        allowed = json.loads(db.execute("SELECT config FROM workspaces WHERE id=?", (workspace,)).fetchone()[0]).get("allowedAgents")
+        capacity_routing = lead["state"] == "limit" and addressed in policy["heldAgents"]
+        verified_backups = {entry["agent"] for entry in policy["modelOptions"]}
         for backup in role["backups"]:
+            if (allowed and backup not in allowed) or backup in policy["heldAgents"]:
+                continue
+            if capacity_routing and backup not in verified_backups:
+                continue
             state = self._availability(db, backup)
-            if state["available"]:
+            if state["available"] and not state["stale"]:
                 return self._add_route(db, workspace, directive_id, revision, role["role"], addressed, backup,
                     "auto", f"{why}; routed to {names.get(backup, backup)} ({role['label']} backup)", "hub")
         return self._add_route(db, workspace, directive_id, revision, role["role"], addressed, None, "none",

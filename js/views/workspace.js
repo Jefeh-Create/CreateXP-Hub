@@ -1,10 +1,11 @@
 import { copyText, day, esc, localDay, stamp, toast, webSvg } from '../core/util.js';
 import { D } from '../core/data.js';
+import {decisionPanel, executionForm, resourcePolicy} from './studio.js';
 import * as net from '../core/net.js';
 
 export const offices = [
   ['claude', 'Claude Code', 'Implementation', 'Build slices, benchmarks and handoffs.'],
-  ['codex', 'Codex', 'Independent review', 'Review a pinned change and record findings.'],
+  ['codex', 'Codex', 'Engineering and architecture', 'Review a pinned change and record findings.'],
   ['gemini', 'Gemini', 'Research', 'Gather sources and propose experiments.'],
   ['copilot', 'GitHub Copilot', 'Engineering support', 'Prepare bounded implementation assignments.'],
   ['gpt', 'GPT', 'Design & critique', 'Draft directives and review design trade-offs.']
@@ -146,6 +147,7 @@ function directiveDispatchForm(id, revision) {
     return `<form data-hub-form="dispatch-directive" class="hub-form hub-dispatch-form">
       <input type="hidden" name="directiveId" value="${id}">
       <input type="hidden" name="revision" value="${revision}">
+      <label>Director override reason if the resource reserve is reached<input name="directorOverride" maxlength="500"></label>
       <label>How was it dispatched?<input name="method" required maxlength="500"
         placeholder="e.g. Packet pasted into the Copilot Chat session in VS Code"></label>
       <label>Working branch, if known<input name="branch" maxlength="200"></label>
@@ -260,6 +262,11 @@ function directiveActions(entry, workflow, revision) {
   } else if (CXP && workflow.status === 'manually-dispatched') {
     controls.push(directiveAcknowledgeForm(entry.id, revision, workflow.recipient || revision.agent));
   }
+  if (CXP && ['draft','needs-approval','approved-awaiting-dispatch'].includes(workflow.status)) {
+    controls.push(`<form data-hub-form="hold" class="hub-form"><input type="hidden" name="directiveId" value="${entry.id}">
+      <input type="hidden" name="revision" value="${revision.revision}"><label>Decision<select name="state"><option value="deferred">Defer</option><option value="rejected">Reject</option></select></label>
+      <label>Director rationale<input required maxlength="1000" name="reason"></label><button class="btn" type="submit">Record directive decision</button></form>`);
+  }
   return `<div class="row hub-directive-actions">${controls.join('')}
     <span class="tiny dim">Copying the packet does not dispatch it. Approval does not accept or authorize a candidate.</span>
   </div>`;
@@ -283,7 +290,9 @@ function directiveDetails(entry, expanded = false) {
       </dl>
       <h4>Directive instructions</h4><div class="hub-prose">${esc(revision.body)}</div>
       ${revision.source ? `<p class="hub-meta">Source · ${esc(revision.source)}</p>` : ''}
+      ${workflow.holdReason ? `<p>Director decision · ${esc(workflow.holdReason)}</p>` : ''}
       ${directiveActions(entry, workflow, revision)}
+      ${workflow.decisions?.length ? `<ul>${workflow.decisions.map(d => `<li>Revision ${d.revision} · ${esc(d.state)} · ${esc(d.reason)}</li>`).join('')}</ul>` : ''}
       <h4>Approval, dispatch, engineering handoff, and QA history</h4>
       ${directiveHistory(entry, workflow, revision)}
       ${directiveEditForm(entry, revision)}
@@ -573,12 +582,14 @@ export function capacityPanel() {
   return `<section class="specimen-plate plate-corner hub-plate hub-capacity" aria-labelledby="team-capacity-title">
     <div class="eyebrow res">Team capacity · manually verified</div><h2 id="team-capacity-title">Agent availability and usage</h2>
     <p>Usage, availability, and task eligibility are separate records. Unknown values stay unknown; observations older than seven days are marked stale.</p>
+    ${CXP && workspace.resources ? resourcePolicy(workspace.resources) : ''}
     <ul class="hub-capacity-list">${items}</ul>
     <details class="hub-capacity-editor"><summary>Record a manual capacity observation</summary>
       <form data-hub-form="capacity" class="hub-form">
         <label>Agent<select name="agent" required>${offices.map(([id, name]) =>
           `<option value="${id}">${esc(id === 'claude' ? 'Claudius · Claude Code' : name)}</option>`).join('')}</select></label>
         <label>Provider<input name="provider" required maxlength="100" value="Not recorded"></label>
+        ${CXP ? '<label>Evidence type<select name="kind"><option value="manual">Manual report</option><option value="verified">Verified measurement</option><option value="estimate">Estimate</option><option value="unknown">Unknown</option></select></label><label>Observed model, if known<input name="model" maxlength="120"></label>' : ''}
         <label>Provider account or billing entity<input name="account" maxlength="200" placeholder="Not recorded"></label>
         <label>Usage consumed<input name="usageConsumed" type="number" min="0" step="any" placeholder="Leave blank if unknown"></label>
         <label>Unit<input name="usageUnit" maxlength="40" placeholder="%, tokens, requests…"></label>
@@ -908,7 +919,7 @@ function candidateRegistrationForm() {
       event.kind === 'approved' && event.revision === revision.revision))
       .map((revision) => ({workflow, revision})));
   return `<section class="specimen-plate plate-corner hub-plate">
-    <h2>Register another pilot candidate</h2>
+    <h2>Register a candidate for independent QA</h2>
     <p class="dim">Add a pinned commit and its handoff and evidence references. Existing candidates and histories remain unchanged.</p>
     <form data-hub-form="candidate" class="hub-form">
       <label>Candidate ID<input name="id" required maxlength="80" pattern="[a-z0-9\\-]+" placeholder="g1d5-functional-anatomy"></label>
@@ -923,13 +934,13 @@ function candidateRegistrationForm() {
       <label>Handoff commit SHA<input name="handoffSha" maxlength="40" pattern="[a-f0-9]{40}"></label>
       <label>Handoff reference<input name="source" required maxlength="500" placeholder="docs/handoff.md#G1D.5"></label>
       <label>Engineering author<input name="author" maxlength="80" placeholder="Assignment owner, or claude by default"></label>
-      <label>Independent reviewer<input name="reviewer" maxlength="80" placeholder="codex (default)"></label>
+      <label>Independent reviewer<input name="reviewer" maxlength="80" placeholder="Independent reviewer" value="${CXP ? 'buffy' : 'codex'}"></label>
       <label>Evidence references<textarea name="evidence" required maxlength="3000" rows="4" placeholder="One reference per line"></textarea></label>
       <label>Director-recorded scope<textarea name="scope" maxlength="4000" rows="3"></textarea></label>
-      <label>UnderGrowth branch<input name="branch" maxlength="200"></label>
+      <label>Candidate branch<input name="branch" maxlength="200"></label>
       <label>Branch status<select name="branchState"><option value="">Not recorded</option><option value="local-only">Local only</option><option value="remote">Remote</option></select></label>
       <label>Engineering result<textarea name="engineeringResult" maxlength="500" rows="2"></textarea></label>
-      <button class="btn pri" type="submit">Register pilot candidate</button>
+      <button class="btn pri" type="submit">Register candidate</button>
     </form>
   </section>`;
 }
@@ -939,7 +950,7 @@ function taskControls(task, desk) {
   if (desk && !dispositions.includes(task.state)) return '<p><a href="#hub-tasks">Record handoff and independent QA in Tasks →</a></p>';
   if (!desk && dispositions.includes(task.state)) return '<p><a href="#hub-desk">Open Director’s Desk →</a></p>';
   const qa = latestQa(task);
-  const qaPassed = qa?.outcome === 'pass';
+  const qaPassed = ['conditional-pass', 'pass'].includes(qa?.outcome);
   const handoff = ['draft', 'awaiting-approval'].includes(task.state);
   const kind = desk ? 'disposition' : handoff ? 'handoff' : 'qa';
   const title = desk ? (task.state === 'needs-disposition' ? 'Record disposition' : 'Amend disposition') :
@@ -947,7 +958,7 @@ function taskControls(task, desk) {
   const outcomes = desk ? [...(qaPassed ? [['accepted','Accept']] : []),
     ['revision-requested','Request revision'], ['rejected','Reject']] :
     handoff ? [['sent','Handoff recorded'], ['permission-required','Human permission required']] :
-    [['pass','Pass'], ['fix-first','Fix before playtest'], ['inconclusive','Inconclusive']];
+    [['pass','Pass'], ['conditional-pass','Conditional pass'], ['fix-first','Fix before playtest'], ['inconclusive','Inconclusive']];
   return `<form data-hub-form="task" class="hub-form">
     <input type="hidden" name="kind" value="${kind}">
     <label>Outcome<select name="outcome" required><option value="">Choose outcome</option>
@@ -956,13 +967,20 @@ function taskControls(task, desk) {
     <label>${desk ? 'Director rationale' : 'Evidence and limitations'}
     <textarea name="note" required maxlength="4000" rows="5">${esc(desk ? '' : handoff ? task.handoff : '')}</textarea></label>
     ${kind === 'qa' ? `<label>QA evidence reference<input name="evidence" required maxlength="500" value="${esc(task.source)}"></label>` : ''}
+    ${kind === 'qa' ? ['scope','results','severity','actions'].map(key => `<label>${esc(({scope:'Verification scope',results:'Test results',severity:'Finding severity',actions:'Outstanding actions'})[key])}<textarea name="${key}" required maxlength="2000"></textarea></label>`).join('') : ''}
+    ${desk && qa?.outcome === 'conditional-pass' ? '<label>Evidence closing QA conditions (required to accept)<input name="conditionsEvidence" maxlength="500"></label>' : ''}
     <button class="btn pri" type="submit">${title}</button></form>`;
 }
 
 function projectTaskPage(desk) {
     const items = workspace.hubWorkItems || [];
+    const candidate = workspace.tasks.find(task => task.id === selectedTaskId) || workspace.tasks[0];
     return `<div class="hub-stack">${page(`${esc(workspace.name)} project`, desk ? 'Director’s Desk' : (CXP ? 'Assignments and checkpoints' : 'Tasks and checkpoints'),
       'Checkpoint Hub work with its exact branch, revision, evidence, blockers, and director-confirmed ownership transfers.')}
+      ${CXP ? `<section class="specimen-plate hub-plate"><h2>Candidate review</h2>${candidate ? `${candidateSelector(candidate)}<h3>${esc(candidate.title)}</h3>${qaSummary(candidate)}
+        <p>Engineering evidence · ${esc(candidate.author)} · ${esc(candidate.engineeringResult || candidate.source)}</p>
+        <p>Current disposition · ${esc(label(candidate.state))}</p>${taskControls(candidate,desk)}` : '<p>No candidates submitted.</p>'}</section>
+        ${desk ? decisionPanel(workspace) : candidateRegistrationForm()}` : ''}
       ${items.length ? items.map((item) => {
         const sourceHref = `?project=${encodeURIComponent(item.source_workspace)}&directive=${item.source_directive_id}#hub-directives`;
         const latest = item.latestCheckpoint;
@@ -978,7 +996,7 @@ function projectTaskPage(desk) {
           </dl>
           ${item.dispatch ? `<p class="hub-meta">Dispatched ${esc(stamp(item.dispatch.recorded))} · ${esc(item.dispatch.detail)}</p>` : ''}
           ${CXP ? backupPanel(item) : ''}
-          ${CXP ? workflowTrail(item) : ''}
+          ${CXP ? workflowTrail(item) + executionForm(item) : ''}
           <h3>Explicit project/task authorizations</h3>
           ${item.authorizations.length ? `<ul class="hub-file-list">${item.authorizations.map((authorization) =>
             `<li>${esc(agentName(authorization.agent))} · ${esc(authorization.role)} · ${esc(authorization.source)}</li>`).join('')}</ul>`
@@ -1059,6 +1077,7 @@ function qaSummary(task) {
       <dt>Exact candidate SHA</dt><dd><code>${esc(task.candidate)}</code></dd>
     </dl>
     ${task.evidence?.length ? `<h4>Candidate handoff evidence</h4><ul>${task.evidence.map((ref) => `<li>${esc(ref)}</li>`).join('')}</ul>` : ''}
+    ${qa ? ['scope','results','severity','actions'].filter(key => qa[key]).map(key => `<p><b>${esc(label(key))}</b> ${esc(qa[key])}</p>`).join('') : ''}
     ${qa ? `<p>${esc(qa.note)}</p>` : ''}
   </section>`;
 }
@@ -1189,7 +1208,8 @@ export async function submit(form, render) {
   const payload = Object.fromEntries(new FormData(form));
   const formType = form.dataset.hubForm;
   const hubRecordRoutes = {
-    capacity: '/api/capacity',
+    decisions: `${base}/studio/decisions`, runs: `${base}/studio/runs`,
+    threshold: `${base}/studio/threshold`, hold: `${base}/studio/hold`, capacity: '/api/capacity',
     'project-status': `${base}/project-status`,
     'authorize-successor': `${base}/authorizations`,
     checkpoint: `${base}/checkpoints`,
@@ -1314,6 +1334,9 @@ export async function submit(form, render) {
       payload.directiveRevision = Number(match[2]);
     }
     delete payload.approvedDirective;
+    for (const optional of ['scope','branch','branchState','handoffSha','engineeringResult','author','reviewer']) {
+      if (!payload[optional]?.trim()) delete payload[optional];
+    }
   } else if (form.dataset.hubForm === 'task') {
     const task = workspace.tasks.find((item) => item.id === selectedTaskId) || workspace.tasks[0];
     url = base + '/tasks/' + encodeURIComponent(task.id) + '/records';

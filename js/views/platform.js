@@ -15,7 +15,7 @@ const CREW_ROLES = {
   copilot: 'Engineering support',
   codex: 'Coordination, architecture & QA',
   gemini: 'Research & development',
-  hydrogen: 'Process coordination',
+  hydrogen: 'Process coordination', buffy: 'Independent QA', duet: 'Planning and resource coordination',
   gpt: 'Design & critique'
 };
 const KIND = {
@@ -534,6 +534,7 @@ function agentsPage() {
       <span class="dim">Switch project at the top to see another project’s offices.</span></div>
       <ul class="cxp-office-list">${hub.offices.map(([id, name, role]) => `<li><a href="#office-${id}">${agentDot(id)}<strong>${esc(agentLabel(id) === name ? name : `${agentLabel(id)} · ${name}`)}</strong><small>${esc(role)}</small><span aria-hidden="true">→</span></a></li>`).join('')}</ul>
     </section>
+    <section class="cxp-panel"><h2>Review and planning offices</h2><a href="#agents/buffy">Buffy · Independent QA</a> · <a href="#agents/duet">Duet · Resource planning</a></section>
     ${hub.getWorkspace() ? hub.capacityPanel() : ''}
   </div>`;
 }
@@ -759,6 +760,7 @@ function officeAssignment(item) {
     <small><code>${esc(item.branch || 'no branch')}</code> @ <code>${esc((item.revision || '—').slice(0, 10))}</code></small>
     ${item.start ? `<small class="cxp-start">Acknowledged at <code>${esc(item.start.branch || '?')}</code> @ <code>${esc((item.start.revision || '?').slice(0, 10))}</code></small>` : ''}
     <small>${item.dispatchedAt ? `Dispatched ${esc(ago(item.dispatchedAt))}` : 'Seeded assignment'}${item.acknowledgedAt ? ` · acknowledged ${esc(ago(item.acknowledgedAt))}` : ''}${item.latestCheckpoint ? ` · checkpoint ${esc(ago(item.latestCheckpoint))}` : ''}</small>
+    ${item.reportedRun ? `<small>Reported execution · ${esc(item.reportedRun.state)} · ${esc(item.reportedRun.run_ref)}</small>` : ''}
     ${item.awaitingAcknowledgement ? ackBadge : ''}${item.handoffReady ? '<span class="cxp-kind tone-handoff">Ready to hand off</span>' : ''}
   </li>`;
 }
@@ -813,7 +815,8 @@ function agentOffice() {
           ${availabilityBadge({ ...row, label: STATE_LABELS[row.state] || row.state, at: row.recorded_at }, { compact: true })}
           <small>${esc(row.note)} · ${esc(SOURCE_LABELS[row.source] || row.source)} · ${esc(stamp(row.recorded_at))}${row.until ? ` · until ${esc(stamp(row.until))}` : ''}</small></li>`).join('')}</ul>` : ''}
       </section>` : ''}
-    ${!office.connected ? '<p class="cxp-empty">Hydrogen has no Hub records yet. It joins the records in a later phase, so this office stays empty until then.</p>' : ''}
+    ${!office.connected ? '<p class="cxp-empty">Direct execution integration is unavailable. This office shows recorded responsibilities and evidence.</p>' : ''}
+    <section class="cxp-panel"><h2>Submissions and reviews</h2>${office.submissions?.length ? `<ul>${office.submissions.map(t => `<li><a href="${esc(t.href)}">${esc(t.title)}</a> · ${esc(t.duty)} · ${esc(t.state)} · <code>${esc(t.candidate)}</code></li>`).join('')}</ul>` : '<p>No submissions linked to this office.</p>'}</section>
     <dl class="cxp-stats wide">
       <div><dt>Assignments</dt><dd>${office.assignments.length}</dd></div>
       <div class="${awaiting ? 'hot' : ''}"><dt>Awaiting acknowledgement</dt><dd>${awaiting}</dd></div>

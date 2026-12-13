@@ -12,6 +12,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from maintenance_lock import DatabaseLease
+from recovery_inventory import affected_records
 
 
 def snapshot(source, destination, expected_version=5):
@@ -78,7 +79,7 @@ def prepare_restore(current, backup, restored, safety, evidence, *, authorize_do
                   "restored": str(restored), "restoredSha256": digest(restored),
                   "downgradeAuthorized": authorize_downgrade,
                   "laterWritesAcknowledged": acknowledge_later_writes,
-                  "currentReplaced": False}
+                  "currentReplaced": False, "affectedRecords": affected_records(restored, safety)}
         with evidence.open("x", encoding="utf-8") as output:
             json.dump(record, output, indent=2)
             output.flush()

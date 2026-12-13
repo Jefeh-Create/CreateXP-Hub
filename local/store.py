@@ -7,6 +7,7 @@ import sqlite3
 import threading
 import uuid
 
+import studio_ops
 import operations
 from operations import OperationsMixin
 
@@ -203,6 +204,7 @@ class Store(OperationsMixin):
                     db.execute("ALTER TABLE request_receipts ADD COLUMN body_hash TEXT")
                 # Agent availability events, role routing and acknowledgement starts (operations.py).
                 operations.create_tables(db)
+                studio_ops.create_tables(db)
             db.execute(f"PRAGMA user_version = {6 if self.assignments_on_dispatch else 5}")
             for config in configs:
                 # Create XP Hub's project registry files are authoritative for project settings
@@ -214,6 +216,8 @@ class Store(OperationsMixin):
                            (config["id"], json.dumps({k:v for k,v in config.items()
                                if k not in ("tasks", "workItems", "authorizations",
                                             "projectStatuses", "capacityObservations")})))
+                if self.assignments_on_dispatch:
+                    studio_ops.seed_decisions(db, config["id"])
                 for task in config.get("tasks", []):
                     self.validate_task(task)
                     db.execute("INSERT OR IGNORE INTO tasks (workspace,id,config) VALUES (?,?,?)",
@@ -339,6 +343,12 @@ class Store(OperationsMixin):
                     "events": events, "legacyDispatches": legacy_dispatches,
                 }
                 if self.assignments_on_dispatch:
+                    hold = db.execute("SELECT state,reason FROM studio_holds WHERE workspace=? AND directive_id=? AND revision=?", (workspace,directive["id"],current["revision"])).fetchone()
+                    workflow["decisions"] = [dict(row) for row in db.execute(
+                        "SELECT revision,state,reason FROM studio_holds WHERE workspace=? AND directive_id=? ORDER BY revision",
+                        (workspace,directive["id"]))]
+                    if hold:
+                        workflow.update(status=hold["state"], holdReason=hold["reason"])
                     workflow["routes"] = [dict(row) for row in db.execute("""SELECT * FROM directive_routes
                         WHERE workspace=? AND directive_id=? ORDER BY id""", (workspace, directive["id"]))]
                     recipient, route = self._recipient(db, workspace, directive["id"], current["revision"], current["agent"])
@@ -348,7 +358,29 @@ class Store(OperationsMixin):
             data["teamCapacity"] = self._team_capacity_view(db)
             data["projectStatuses"] = self._project_status_view(db, workspace)
             data["hubWorkItems"] = self._hub_work_items_view(db, workspace)
+            if self.assignments_on_dispatch:
+                data["decisions"] = [dict(row) for row in db.execute(
+                    "SELECT * FROM studio_decisions WHERE workspace=? ORDER BY id DESC",(workspace,))]
+                data["resources"] = studio_ops.resources(db)
+                for item in data["hubWorkItems"]:
+                    item["runs"] = studio_ops.runs(db, workspace, item["id"])
             return data
+
+    def studio_write(self, workspace, action, request):
+        if not self.assignments_on_dispatch or not isinstance(request, dict):
+            raise ValueError("Expected a Studio record")
+        with self.transaction() as db:
+            if not db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace,)).fetchone():
+                raise KeyError("Workspace not found")
+            if action == "runs":
+                return studio_ops.record_run(self, db, workspace, request)
+            if action == "decisions":
+                return studio_ops.record_decision(db, workspace, request)
+            if action == "threshold":
+                return studio_ops.set_threshold(db, request)
+            if action == "hold":
+                return studio_ops.hold(db, workspace, request)
+            raise KeyError("Unknown Studio action")
 
     def projects(self):
         with self.transaction() as db:
@@ -1023,6 +1055,8 @@ class Store(OperationsMixin):
         if type(revision) is not int or revision < 1:
             raise ValueError("Expected a directive revision")
         with self.transaction() as db:
+            if self.assignments_on_dispatch:
+                studio_ops.ensure_released(db, workspace, directive_id, revision)
             existing = db.execute("""SELECT * FROM directive_events WHERE workspace=?
                 AND directive_id=? AND revision=? AND kind='approved'""",
                 (workspace, directive_id, revision)).fetchone()
@@ -1089,6 +1123,12 @@ class Store(OperationsMixin):
             if route and route["kind"] == "none" and agent == directive["agent"] \
                     and not self._availability(db, agent)["available"] and not request.get("anyway"):
                 raise Conflict(f"No one available for this role: {route['reason']}. Set availability or assign an agent first.")
+            studio_ops.ensure_released(db, workspace, directive_id, revision)
+            allowed = json.loads(db.execute("SELECT config FROM workspaces WHERE id=?", (workspace,)).fetchone()[0]).get("allowedAgents")
+            if allowed and agent not in allowed:
+                raise Conflict("Recipient is outside this project's authorized agent list")
+            if agent in studio_ops.resources(db)["heldAgents"]:
+                method += " (Director reserve override: " + studio_ops.field(request, "directorOverride") + ")"
             routed = f" (routed from {AGENTS.get(directive['agent'], directive['agent'])}: {route['reason']})" \
                 if agent != directive["agent"] and route else ""
             event = self._append_directive_event(db, workspace, directive_id, revision,
@@ -1209,6 +1249,8 @@ class Store(OperationsMixin):
         """One agent's office across every project: what it owns, its checkpoints,
         its availability over time, the directives addressed to it, and its history."""
         names = dict(CREW)
+        if self.assignments_on_dispatch:
+            names.update(buffy="Buffy", duet="Duet")
         if agent not in names and agent not in AGENTS:
             raise KeyError("Agent not found")
         workspaces = self._all_workspaces()
@@ -1227,6 +1269,7 @@ class Store(OperationsMixin):
                         "start": (item["acknowledgement"] or {}).get("start"),
                         "awaitingAcknowledgement": bool(item["dispatch"] and not item["acknowledgement"]),
                         "dispatchedAt": (item["dispatch"] or {}).get("recorded"),
+                        "reportedRun": next(iter(item.get("runs", [])), None),
                         "latestCheckpoint": latest["recorded_at"] if latest else None,
                         "handoffReady": item["handoffReady"],
                         "href": self._href(pid, "hub-tasks", work=item["id"]),
@@ -1269,6 +1312,10 @@ class Store(OperationsMixin):
             "availabilityStale": now["stale"] if now else (current["stale"] if current else None),
             "availabilityNow": now,
             "availabilityEvents": self.availability_history(agent) if now is not None else [],
+            "submissions": [dict(id=t["id"], title=t["title"], candidate=t["candidate"], state=t["state"],
+                                 duty="reviewer" if t["reviewer"] == agent else "author",
+                                 href=self._href(data["id"],"hub-tasks",candidate=t["id"]))
+                            for data in workspaces for t in data["tasks"] if agent in (t["author"],t["reviewer"])],
             "assignments": assignments, "checkpoints": checkpoints,
             "availabilityHistory": availability[:50], "directives": directives,
             "history": self.activity(agent=agent, limit=100) if agent in AGENTS else [],
@@ -1323,6 +1370,11 @@ class Store(OperationsMixin):
             task["handoffSha"] = handoff_sha
         if branch is not None:
             task["branch"] = branch.strip()
+        if self.assignments_on_dispatch and request.get("recordedBy"):
+            reporter = studio_ops.field(request, "recordedBy", 80)
+            if reporter not in ("director", task["author"]):
+                raise ValueError("Submission reporter must be the director or author")
+            task["recordedBy"] = reporter
         if branch_state is not None:
             task["branchState"] = branch_state
         if engineering_result is not None:
@@ -1363,6 +1415,8 @@ class Store(OperationsMixin):
                 owner = db.execute("""SELECT owner FROM hub_work_items WHERE source_workspace=?
                     AND source_directive_id=? AND source_revision=?""",
                     (workspace, directive_id, directive_revision)).fetchone()
+                if owner and self.assignments_on_dispatch and studio_ops.active_run(db, workspace, f"directive-{directive_id}-r{directive_revision}"):
+                    raise Conflict("Record the execution outcome before submitting a candidate")
                 if owner:
                     if request.get("author") and request["author"] != owner["owner"]:
                         raise Conflict("Candidate author must match the recorded assignment owner")
@@ -1374,14 +1428,14 @@ class Store(OperationsMixin):
                     VALUES (?,?,?,'awaiting-response',1)""",
                     (workspace, task["id"], json.dumps(task)))
                 recorded = datetime.now(timezone.utc).isoformat()
-                event = dict(kind="handoff", outcome="sent", actor="director", attributedTo=task["author"],
-                    note=f"Director recorded a handoff for approved directive #{directive_id} revision {directive_revision}.",
+                event = dict(kind="handoff", outcome="sent", actor=task.get("recordedBy","director"), attributedTo=task["author"],
+                    note=f"{task.get('recordedBy','director')} recorded a handoff for approved directive #{directive_id} revision {directive_revision}.",
                     candidate=task["candidate"], source=task["source"])
                 db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?)", (workspace, task["id"], 1,
                     recorded, "draft", "awaiting-response", json.dumps(event)))
                 self._append_directive_event(db, workspace, directive_id, directive_revision,
-                    "engineering-handoff", "director",
-                    f"Director recorded {task['author']}'s candidate {task['candidate']} for independent QA.",
+                    "engineering-handoff", task.get("recordedBy","director"),
+                    f"{task.get('recordedBy','director')} recorded {task['author']}'s candidate {task['candidate']} for independent QA.",
                     candidate_id=task["id"])
             else:
                 self.validate_task(task)
@@ -1465,7 +1519,7 @@ class Store(OperationsMixin):
                 next_state = "awaiting-response" if outcome == "sent" else "awaiting-approval"
                 actor, attributed_to = "director", task["author"]
             elif kind == "qa" and prior == "awaiting-response":
-                if outcome not in ("pass", "fix-first", "inconclusive"):
+                if outcome not in ("pass", "conditional-pass", "fix-first", "inconclusive"):
                     raise ValueError("Choose a QA outcome")
                 next_state = "needs-disposition"
                 actor, attributed_to = "director", task["reviewer"]
@@ -1481,8 +1535,10 @@ class Store(OperationsMixin):
                         if record.get("kind") == "qa":
                             latest_qa = record
                             break
-                    if not latest_qa or latest_qa["outcome"] != "pass":
+                    if not latest_qa or latest_qa["outcome"] not in ("pass", "conditional-pass"):
                         raise Conflict("A passing independent QA is required before acceptance")
+                    if latest_qa["outcome"] == "conditional-pass":
+                        studio_ops.field(request, "conditionsEvidence", 500)
                 next_state = outcome
                 actor = attributed_to = "director"
             else:
@@ -1490,7 +1546,12 @@ class Store(OperationsMixin):
             record = dict(kind=kind, outcome=outcome, actor=actor, attributedTo=attributed_to,
                           note=note.strip(), candidate=task["candidate"], source=task["source"])
             if kind == "qa":
+                for key in ("scope","results","severity","actions"):
+                    if request.get(key):
+                        record[key] = studio_ops.field(request,key,2000)
                 record["evidence"] = evidence.strip() if evidence else task["source"]
+            if kind == "disposition" and outcome == "accepted" and request.get("conditionsEvidence"):
+                record["conditionsEvidence"] = studio_ops.field(request,"conditionsEvidence")
             db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?)", (workspace, task_id, revision + 1,
                 datetime.now(timezone.utc).isoformat(), prior, next_state, json.dumps(record)))
             db.execute("UPDATE tasks SET state=?, revision=? WHERE workspace=? AND id=?",
@@ -1557,6 +1618,12 @@ class Store(OperationsMixin):
                 (agent, provider.strip(), account.strip() or "Not recorded", usage, unit,
                  window.strip() if isinstance(window, str) and window.strip() else None,
                  resets_at, source.strip(), observed_at, recorded_at))
+            if self.assignments_on_dispatch:
+                kind = request.get("kind", "manual")
+                model = request.get("model", "")
+                if kind not in ("verified","manual","estimate","unknown") or not isinstance(model,str) or len(model)>120:
+                    raise ValueError("Choose an observation type and a model of up to 120 characters")
+                db.execute("INSERT INTO studio_capacity_sources VALUES(?,?,?)",(cursor.lastrowid,kind,model.strip()))
             return dict(id=cursor.lastrowid, agent=agent, provider=provider.strip(),
                 account=account.strip() or "Not recorded", usage_consumed=usage,
                 usage_unit=unit, window_label=window, resets_at=resets_at,
@@ -1708,6 +1775,11 @@ class Store(OperationsMixin):
             WHERE workspace=? AND task_id=?""", (workspace, checkpoint["task_id"])).fetchone()[0]:
             raise Conflict("Only the latest checkpoint can be transferred")
         self._require_open_assignment(db, item)
+        if self.assignments_on_dispatch:
+            if studio_ops.active_run(db, workspace, item["id"]):
+                raise Conflict("Record the outcome of the open execution before transferring ownership")
+            if successor in studio_ops.resources(db)["heldAgents"]:
+                raise Conflict("The successor is at the conservation threshold. Review capacity before takeover.")
         if checkpoint["owner"] != item["owner"]:
             raise Conflict("Checkpoint owner is no longer current")
         if checkpoint["owner"] == successor:

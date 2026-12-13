@@ -449,6 +449,7 @@ class Handler(BaseHTTPRequestHandler):
         checkpoint_action = CHECKPOINT_ACTION.fullmatch(path)
         backup_handoff = (BACKUP_HANDOFF.fullmatch(path)
                           if self.server.profile_name == "createxp-hub" else None)
+        studio_action = re.fullmatch(r"/api/workspaces/([a-z0-9-]+)/studio/(decisions|threshold|runs|hold)",path) if self.server.profile_name == "createxp-hub" else None
         capacity = path == "/api/capacity"
         hub = self.server.profile_name == "createxp-hub"
         availability = AGENT_AVAILABILITY.fullmatch(path) if hub else None
@@ -457,7 +458,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not correspondence and not candidates and not directive_action and not github_sync
                 and not project_status and not authorizations and not checkpoint_action
                 and not capacity and not backup_handoff and not availability and not role_route
-                and not site_build
+                and not site_build and not studio_action
                 and (not match or not match[2])):
             return reply(404, {"error": "Route not found"})
         if github_sync and github_sync[2] not in ("apply", "cancel"):
@@ -474,6 +475,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = None
                 else:
                     result = build_project_site(self.server.store, site_build[1], request)
+            elif studio_action:
+                result = self.server.store.studio_write(*studio_action.groups(), request)
             elif availability:
                 result = self.server.store.set_availability(availability[1], request)
             elif role_route:
@@ -508,6 +511,10 @@ class Handler(BaseHTTPRequestHandler):
                         raise KeyError("Project task not found")
                     if item["status"] == "accepted":
                         raise Conflict("This assignment is accepted; register a new candidate before resuming work")
+                    if item.get("runs") and item["runs"][0]["state"] == "running":
+                        raise Conflict("An execution is already open for this assignment")
+                    if item["owner"] in data["resources"]["heldAgents"]:
+                        raise Conflict("The backup is at the conservation threshold")
                     transfer = item["transfers"][-1] if item["transfers"] else None
                     if not transfer or item["owner"] != (item.get("backup") or {}).get("agent"):
                         raise Conflict("This assignment has not been handed off to its backup")
