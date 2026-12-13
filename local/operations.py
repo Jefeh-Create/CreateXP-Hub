@@ -84,7 +84,7 @@ class OperationsMixin:
     # ------------------------------------------------------------ availability
     def _crew_names(self):
         from store import CREW
-        return dict(CREW, buffy="Buffy", duet="Duet")
+        return dict(CREW, gpt="GPT", buffy="Buffy", duet="Duet")
 
     def _availability(self, db, agent, now=None):
         """The agent's current availability: the newest of its availability events and the
@@ -104,16 +104,16 @@ class OperationsMixin:
         if status and status["availability"] in FROM_STATUS:
             candidates.append({"state": FROM_STATUS[status["availability"]], "until": None,
                                "note": status["source"], "source": "automatic", "actor": "hub",
-                               "at": status["recorded_at"] or status["observed_at"]})
+                               "at": status["observed_at"] or status["recorded_at"]})
         if not candidates:
             return {"state": "unknown", "label": "Unknown", "source": None, "note": None, "at": None,
                     "until": None, "stale": False, "expired": False, "available": False}
         current = max(candidates, key=lambda entry: _parse(entry["at"]) or datetime.min.replace(tzinfo=timezone.utc))
         at, until = _parse(current["at"]), _parse(current["until"])
-        stale = bool(at and now - at > timedelta(hours=STALE_HOURS))
+        stale = not at or at > now or now - at > timedelta(hours=STALE_HOURS)
         expired = bool(until and until <= now)
         return dict(current, label=STATES.get(current["state"], current["state"]), stale=stale,
-                    expired=expired, available=current["state"] == "available" and not expired)
+                    expired=expired, available=current["state"] == "available" and not expired and not stale)
 
     def availability(self, agent):
         with self.transaction() as db:
@@ -215,7 +215,7 @@ class OperationsMixin:
         lead = self._availability(db, addressed)
         # Route only when the lead is known to be out (at its usage limit or offline, and not past
         # its "until"). Unknown or busy leads keep the directive: the Hub does not guess.
-        if lead["state"] not in ("limit", "offline") or lead["expired"]:
+        if lead["state"] not in ("limit", "offline") or lead["expired"] or lead["stale"]:
             return None
         why = f"{names.get(addressed, addressed)} {lead['label'].lower() if lead['state'] != 'unknown' else 'availability unknown'}"
         if lead["at"] and lead["state"] != "unknown":

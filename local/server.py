@@ -449,7 +449,7 @@ class Handler(BaseHTTPRequestHandler):
         checkpoint_action = CHECKPOINT_ACTION.fullmatch(path)
         backup_handoff = (BACKUP_HANDOFF.fullmatch(path)
                           if self.server.profile_name == "createxp-hub" else None)
-        studio_action = re.fullmatch(r"/api/workspaces/([a-z0-9-]+)/studio/(decisions|threshold|runs|hold)",path) if self.server.profile_name == "createxp-hub" else None
+        studio_action = re.fullmatch(r"/api/workspaces/([a-z0-9-]+)/studio/(decisions|threshold|runs|hold|permission)",path) if self.server.profile_name == "createxp-hub" else None
         capacity = path == "/api/capacity"
         hub = self.server.profile_name == "createxp-hub"
         availability = AGENT_AVAILABILITY.fullmatch(path) if hub else None
@@ -476,6 +476,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     result = build_project_site(self.server.store, site_build[1], request)
             elif studio_action:
+                if studio_action[2] == "permission" and self.headers.get("Host") != self.server.host:
+                    return reply(403, {"error": "Record this Director authorization on the Studio workstation."})
                 result = self.server.store.studio_write(*studio_action.groups(), request)
             elif availability:
                 result = self.server.store.set_availability(availability[1], request)

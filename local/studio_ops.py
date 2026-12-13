@@ -29,7 +29,12 @@ def create_tables(db):
         observation INTEGER PRIMARY KEY REFERENCES capacity_observations(id), kind TEXT NOT NULL, model TEXT NOT NULL)""")
 
 
-    for table in ("studio_decisions","studio_holds","studio_runs","studio_thresholds","studio_capacity_sources"):
+    db.execute("""CREATE TABLE IF NOT EXISTS studio_permissions (
+        workspace TEXT NOT NULL, directive_id INTEGER NOT NULL, revision INTEGER NOT NULL,
+        agent TEXT NOT NULL, qualification TEXT NOT NULL, actor TEXT NOT NULL, recorded TEXT NOT NULL,
+        PRIMARY KEY(workspace,directive_id,revision,agent),
+        FOREIGN KEY(workspace,directive_id,revision) REFERENCES directive_revisions(workspace,directive_id,revision))""")
+    for table in ("studio_permissions","studio_decisions","studio_holds","studio_runs","studio_thresholds","studio_capacity_sources"):
         for verb in ("UPDATE","DELETE"):
             db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_no_{verb} BEFORE {verb} ON {table}
                 BEGIN SELECT RAISE(ABORT,'Studio history is append-only'); END""")
@@ -140,7 +145,13 @@ def resources(db):
         status = "unknown"
         if valid and row["kind"] in ("verified","manual"):
             status = "reserve" if used >= percent else "below threshold"
-        latest[key] = dict(row, policy=status)
+        freshness = ("unknown" if not observed or observed > instant else
+                     "expired" if reset and reset <= instant else
+                     "stale" if (instant-observed).days >= 7 else
+                     "reset unknown" if not reset else "current")
+        latest[key] = dict(row, policy=status, freshness=freshness)
+    for (pool, _), window in latest.items():
+        window["members"] = sorted(a for a, pools in memberships.items() if pool in pools)
     guarded = {pool for (pool,_),row in latest.items() if row["policy"]=="reserve"}
     options = []
     for agent, pools in memberships.items():

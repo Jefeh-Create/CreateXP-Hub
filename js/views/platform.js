@@ -1,3 +1,4 @@
+import {presence} from './studio.js';
 // Create XP platform shell (Phase 1 "See everything"): Operations Dashboard, Projects, Agents, Builds,
 // Inbox, Activity and each project's Project Space. Read-only views over records the Hub already
 // keeps; every action still happens on the existing record pages (Directives, Assignments, Desk).
@@ -19,6 +20,7 @@ const CREW_ROLES = {
   gpt: 'Design & critique'
 };
 const KIND = {
+  blocker: ['Blocked', 'warn'],
   'approve-directive': ['Approve', 'approval'],
   'dispatch-directive': ['Dispatch', 'dispatch'],
   'dispatch-failed': ['Dispatch failed', 'warn'],
@@ -246,7 +248,7 @@ const SOURCE_LABELS = { director: 'set by the director', agent: 'reported by the
 export function availabilityBadge(now, { compact = false } = {}) {
   if (!now || now.state === 'unknown') return '<span class="cxp-state state-unknown"><span aria-hidden="true"></span>Availability unknown</span>';
   const flags = `${now.expired ? ' <em>expired</em>' : ''}${now.stale ? ' <em>stale</em>' : ''}`;
-  return `<span class="cxp-state state-${esc(now.state)}" title="${esc(now.note || '')}"><span aria-hidden="true"></span><b>${esc(now.label)}</b>${flags}
+  return `<span class="cxp-state state-${esc(now.expired || now.stale ? 'unknown' : now.state)}" title="${esc(now.note || '')}"><span aria-hidden="true"></span><b>${esc(presence(now)[1])}</b>${flags}
     ${compact ? '' : `<small>${esc(SOURCE_LABELS[now.source] || now.source || '')}${now.at ? ` · ${esc(ago(now.at))}` : ''}${now.until ? ` · until ${esc(stamp(now.until))}` : ''}</small>`}</span>`;
 }
 
@@ -270,16 +272,7 @@ function availabilityForm(agent, current) {
 const LAST_SEEN = 'cxp.core.lastAttention';
 
 export function nodeState(member) {
-  const now = member.availabilityNow;
-  if (now?.state === 'offline' && !now.expired) return ['offline', `offline (${SOURCE_LABELS[now.source] || 'recorded'})`];
-  if (now?.state === 'limit' && !now.expired) return ['blocked', `at usage limit (${SOURCE_LABELS[now.source] || 'recorded'})`];
-  if (!member.connected) return ['offline', 'not connected'];
-  if (member.availability === 'unavailable') return ['blocked', 'at limit / unavailable'];
-  if (member.currentAssignment?.awaitingAcknowledgement) return ['pending', `assigned ${member.currentAssignment.title}, awaiting acknowledgement`];
-  if (member.currentAssignment) return ['working', `on ${member.currentAssignment.title}`];
-  if (member.availability === 'available') return ['ready', 'available'];
-  if (member.availability === 'busy') return ['working', 'busy'];
-  return ['idle', 'availability unknown'];
+  return presence(member.availabilityNow);
 }
 
 function xpCore() {
@@ -364,7 +357,7 @@ function kpiStrip(k) {
   return `<nav class="cxp-kpis" aria-label="Key figures">
     ${tile('Needs you', k.needsYou, '#cxp-inbox', { hot: k.needsYou > 0 })}
     ${tile('Active assignments', k.activeAssignments, '#project-board')}
-    ${tile('Crew working', k.crewWorking, '#cxp-agents', { small: ` / ${k.crewConnected} connected` })}
+    ${tile('Crew assigned', k.crewWorking, '#cxp-agents', { small: ` / ${k.crewConnected} connected` })}
     ${tile('Open directives', k.openDirectives, '#cxp-inbox')}
     ${tile('Experiences online', k.online, '#cxp-projects', { small: ` / ${k.experiences}` })}
     ${tile('Hub build', build, '#project-settings', { small: k.build ? ` ${esc(BUILD_KPI[k.build.state] || k.build.state)}` : '', tone: k.build?.state === 'clean' ? 'ok' : 'warn' })}
@@ -392,7 +385,7 @@ function routingControls(item) {
 /** A Needs-you item as a mission card, with an inline action where the Hub supports one. */
 function missionCard(item, index) {
   const [label, tone] = KIND[item.kind] || [item.kind, 'approval'];
-  const data = `data-project="${esc(item.project)}" data-directive="${esc(item.directive)}" data-revision="${esc(item.revision)}" data-title="${esc(item.title)}"`;
+  const data = `data-project="${esc(item.project)}" data-directive="${esc(item.directive)}" data-revision="${esc(item.revision)}" data-recipient="${esc(item.agent)}" data-title="${esc(item.title)}"`;
   let action = `<a class="btn sm" href="${esc(item.href)}">${esc(item.action)} →</a>`;
   const inline = ops.inlineAction(item);
   if (inline?.kind === 'approve') {
@@ -402,7 +395,7 @@ function missionCard(item, index) {
     const id = `dispatch-${esc(item.project)}-${esc(item.directive)}`;
     action = `<span class="cxp-inline-dispatch"><label class="visually-hidden" for="${id}">How was directive #${esc(item.directive)} sent?</label>
         <input id="${id}" type="text" maxlength="500" placeholder="How was it sent? e.g. pasted into the ${esc(agentLabel(item.agent))} session">
-        <button class="btn sm pri" type="button" data-act="cxp-dispatch" ${data}>Record dispatch</button></span>
+        <button class="btn sm pri" type="button" data-act="cxp-dispatch" ${data}>Record manual delivery</button></span>
       <a class="btn sm ghost" href="${esc(item.href)}">Open</a>`;
   }
   return `<li class="cxp-mission" style="--n:${index}">
@@ -498,8 +491,8 @@ function operationsDashboard() {
       </div>
     </div>
     <section class="cxp-section" aria-labelledby="crew-title">
-      <div class="cxp-panel-head"><h2 id="crew-title">Crew roster</h2><span class="dim">Live status and current task from Hub records. Live session state arrives in Phase 2.</span>
-        <a class="cxp-more" href="#cxp-agents">Agents →</a></div>
+      <div class="cxp-panel-head"><h2 id="crew-title">Crew roster</h2><span class="dim">Reported availability and assignments. Opening an assignment does not confirm live execution.</span>
+        <a class="cxp-more" href="#cxp-agents">Agents & resource intelligence →</a></div>
       <div class="cxp-crew-strip">${studio.crew.map(crewCard).join('')}</div>
     </section>
     <section class="cxp-section" aria-labelledby="portfolio-title">
@@ -527,7 +520,7 @@ function projectsPage() {
 }
 
 function agentsPage() {
-  return `<div class="cxp-page">${head('Create XP · Agents', 'Agents',
+  return `<div class="cxp-page">${head('Create XP · Agents', 'Agents & resource intelligence',
     'The crew, their availability and the work they own. Each agent keeps an office in every project for its correspondence.')}
     <div class="cxp-crew-strip">${studio.crew.map(crewCard).join('')}</div>
     <section class="cxp-panel"><div class="cxp-panel-head"><h2>Agent offices in ${esc(hub.getWorkspace()?.name || 'this project')}</h2>
@@ -892,7 +885,7 @@ export const actions = {
     button.disabled = true;
     try {
       const action = ops.inlineAction({ kind: 'dispatch-directive', project, directive, revision });
-      await net.postJson(action.url, { ...action.payload, method });
+      await net.postJson(action.url, { ...action.payload, method, recipient: button.dataset.recipient });
       await afterWrite(`Dispatch recorded for directive #${directive}. Awaiting acknowledgement.`);
     } catch (error) {
       button.disabled = false;

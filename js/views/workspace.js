@@ -1,6 +1,6 @@
 import { copyText, day, esc, localDay, stamp, toast, webSvg } from '../core/util.js';
 import { D } from '../core/data.js';
-import {decisionPanel, executionForm, resourcePolicy} from './studio.js';
+import {decisionPanel, deskBlockers, executionForm, presence, resourcePolicy, usageText} from './studio.js';
 import * as net from '../core/net.js';
 
 export const offices = [
@@ -142,17 +142,18 @@ function directiveApprovalForm(id, revision) {
   </form>`;
 }
 
-function directiveDispatchForm(id, revision) {
+function directiveDispatchForm(id, revision, recipient, start) {
   if (CXP) {
     return `<form data-hub-form="dispatch-directive" class="hub-form hub-dispatch-form">
       <input type="hidden" name="directiveId" value="${id}">
       <input type="hidden" name="revision" value="${revision}">
-      <label>Director override reason if the resource reserve is reached<input name="directorOverride" maxlength="500"></label>
-      <label>How was it dispatched?<input name="method" required maxlength="500"
+      <input type="hidden" name="recipient" value="${esc(recipient)}">
+      ${workspace.resources.heldAgents.includes(recipient) ? '<label>Reserve reached · only send with a Director exception. Record the reason<input required name="directorOverride" maxlength="500"></label>' : ''}
+      <label>Where did you send the approved packet?<input name="method" required maxlength="500"
         placeholder="e.g. Packet pasted into the Copilot Chat session in VS Code"></label>
       <label>Working branch, if known<input name="branch" maxlength="200"></label>
-      <label>Starting revision, if known<input name="startRevision" maxlength="160"></label>
-      <button class="btn" type="submit">Record manual dispatch</button>
+      <label>Starting code commit (optional, confirm any linked SHA)<input name="startRevision" value="${esc(start)}" maxlength="160"></label>
+      <button class="btn" type="submit">Record manual delivery and open assignment</button>
     </form>`;
   }
   return `<form data-hub-form="dispatch-directive" class="hub-action-form">
@@ -163,6 +164,7 @@ function directiveDispatchForm(id, revision) {
 }
 
 function directiveAcknowledgeForm(id, revision, recipient = revision.agent) {
+  const assigned = workspace.hubWorkItems?.find(i => i.source_directive_id === id && i.source_revision === revision.revision);
   return `<form data-hub-form="acknowledge-directive" class="hub-form hub-ack-form">
     <input type="hidden" name="directiveId" value="${id}">
     <input type="hidden" name="revision" value="${revision.revision}">
@@ -170,8 +172,8 @@ function directiveAcknowledgeForm(id, revision, recipient = revision.agent) {
     <p class="hub-ack-wait"><strong>Sent, not yet delivered.</strong> Waiting for ${esc(agentName(recipient))} to confirm it received this revision${recipient !== revision.agent ? ` (routed from ${esc(agentName(revision.agent))})` : ''}.</p>
     <label>How did it confirm? (optional)<input name="note" maxlength="500"
       placeholder="e.g. Replied in its session: “Received, starting now”"></label>
-    ${CXP ? `<label>Starting branch (optional)<input name="startBranch" maxlength="200" placeholder="e.g. fix/hollow-wood"></label>
-    <label>Starting revision (optional)<input name="startRevision" maxlength="160" placeholder="commit SHA the agent starts from"></label>` : ''}
+    ${CXP ? `<label>Starting branch (optional)<input name="startBranch" value="${esc(assigned?.branch)}" maxlength="200" placeholder="e.g. fix/hollow-wood"></label>
+    <label>Starting code commit (optional)<input name="startRevision" value="${esc(assigned?.revision)}" maxlength="160" placeholder="commit SHA the agent starts from"></label>` : ''}
     <button class="btn pri" type="submit">Acknowledged by ${esc(agentName(recipient))}</button>
   </form>`;
 }
@@ -252,20 +254,53 @@ function directiveHistory(entry, workflow, revision) {
   return `<ol class="hub-directive-history">${history.map((item) => item.markup).join('') || '<li>Draft filed; no approval or dispatch yet.</li>'}</ol>`;
 }
 
+function permissionForm(workflow, recipient) {
+  const office = offices.find(([id]) => id === recipient);
+  if (!office) return '<p>This agent cannot own assignments. Choose a qualified registered recipient.</p>';
+  if (location.hostname !== '127.0.0.1') return '<p>Open this directive on the Studio workstation to authorize this recipient.</p>';
+  return `<form class="hub-form" data-hub-form="permission">
+    <input type="hidden" name="directiveId" value="${workflow.id}">
+    <input type="hidden" name="revision" value="${workflow.currentRevision}">
+    <input type="hidden" name="agent" value="${esc(recipient)}">
+    <p>${esc(office[1])} · ${esc(office[2])}. Confirm the work fits this role. Otherwise revise the recipient.</p>
+    <label>Director qualification evidence and reason<input required name="qualification" maxlength="500"></label>
+    <button class="btn" type="submit">Authorize only this recipient and revision</button></form>`;
+}
+
 function directiveActions(entry, workflow, revision) {
+  const recipient = workflow.recipient || revision.agent;
+  const approved = workflow.status === 'approved-awaiting-dispatch';
+  const restricted = CXP && workflow.restricted;
+  const next = {
+    draft: 'Check the scope and approve this version to allow delivery.',
+    'needs-approval': 'Changes require fresh approval.',
+    'approved-awaiting-dispatch': restricted ? 'Check qualifications and authorize the recipient before sending.'
+      : workspace.resources?.heldAgents.includes(recipient) ? 'Reserve reached. Review capacity before sending.'
+      : 'Copy once, send in the recipient’s session, then record delivery here. No automated launch.',
+    'manually-dispatched': 'Wait for confirmation. Record acknowledgment only when received.',
+    acknowledged: 'Follow the assignment for execution reports and checkpoints.',
+    deferred: 'Paused. File a new revision to resume.',
+    rejected: 'Closed for this revision. Revise only if the scope changes.',
+    'dispatch-failed': 'Check delivery before retrying.'
+  };
   const controls = [];
-  controls.push(`<button class="btn res sm" type="button" data-act="hub-copy-packet" data-id="${entry.id}">Copy directive packet</button>`);
+  if (CXP) controls.push(`<div class="cxp-step"><strong>${esc(workspace.name)} · #${entry.id} r${revision.revision} · ${esc(label(workflow.status))}</strong>
+    <p>${esc(agentName(recipient))} · ${esc(presence(workspace.availability?.[recipient])[1])}</p>
+    <p>Next · ${esc(next[workflow.status])}</p>
+    ${restricted ? '<p>Outside the project’s standing list. The Director must authorize this exact recipient after approval or select an allowed agent in a new revision.</p>' : ''}
+    </div>`);
+  if (!CXP || (approved && !restricted)) controls.push(`<button class="btn res sm" type="button" data-act="hub-copy-packet" data-id="${entry.id}">Copy directive packet</button>`);
   if (workflow.status === 'draft' || workflow.status === 'needs-approval') {
     controls.push(directiveApprovalForm(entry.id, revision.revision));
   } else if (workflow.status === 'approved-awaiting-dispatch') {
-    controls.push(directiveDispatchForm(entry.id, revision.revision));
+    controls.push(restricted ? permissionForm(workflow, recipient) : directiveDispatchForm(entry.id, revision.revision, recipient, revision.candidate_sha));
   } else if (CXP && workflow.status === 'manually-dispatched') {
     controls.push(directiveAcknowledgeForm(entry.id, revision, workflow.recipient || revision.agent));
   }
   if (CXP && ['draft','needs-approval','approved-awaiting-dispatch'].includes(workflow.status)) {
-    controls.push(`<form data-hub-form="hold" class="hub-form"><input type="hidden" name="directiveId" value="${entry.id}">
-      <input type="hidden" name="revision" value="${revision.revision}"><label>Decision<select name="state"><option value="deferred">Defer</option><option value="rejected">Reject</option></select></label>
-      <label>Director rationale<input required maxlength="1000" name="reason"></label><button class="btn" type="submit">Record directive decision</button></form>`);
+    controls.push(`<details><summary>Pause or reject this revision</summary><form data-hub-form="hold" class="hub-form"><input type="hidden" name="directiveId" value="${entry.id}">
+      <input type="hidden" name="revision" value="${revision.revision}"><label>Decision<select required name="state"><option value="">Choose a decision</option><option value="deferred">Defer until revised</option><option value="rejected">Reject this revision</option></select></label>
+      <label>Why should this revision stop?<input required maxlength="1000" name="reason"></label><button class="btn" type="submit">Record decision without sending</button></form></details>`);
   }
   return `<div class="row hub-directive-actions">${controls.join('')}
     <span class="tiny dim">Copying the packet does not dispatch it. Approval does not accept or authorize a candidate.</span>
@@ -281,7 +316,7 @@ function directiveDetails(entry, expanded = false) {
       <small>${esc(agentName(revision.agent))} · revision ${revision.revision} · ${esc(label(workflow.status))}</small></span></summary>
     <div class="hub-directive-content">
       <dl class="hub-references">
-        <dt>Recipient</dt><dd>${esc(agentName(revision.agent))}</dd>
+        <dt>Recipient</dt><dd>${esc(agentName(workflow.recipient || revision.agent))}</dd>
         <dt>Scope</dt><dd>${esc(revision.scope)}</dd>
         <dt>Candidate SHA</dt><dd>${revision.candidate_sha ? `<code>${esc(revision.candidate_sha)}</code>` : 'Not linked'}</dd>
         <dt>Evidence</dt><dd>${evidenceList(revision.evidence)}</dd>
@@ -292,6 +327,7 @@ function directiveDetails(entry, expanded = false) {
       ${revision.source ? `<p class="hub-meta">Source · ${esc(revision.source)}</p>` : ''}
       ${workflow.holdReason ? `<p>Director decision · ${esc(workflow.holdReason)}</p>` : ''}
       ${directiveActions(entry, workflow, revision)}
+      ${workflow.permissions?.map(p => `<p>Director authorization · revision ${p.revision} · ${esc(p.agent)} · ${esc(stamp(p.recorded))} · ${esc(p.qualification)}</p>`).join('') || ''}
       ${workflow.decisions?.length ? `<ul>${workflow.decisions.map(d => `<li>Revision ${d.revision} · ${esc(d.state)} · ${esc(d.reason)}</li>`).join('')}</ul>` : ''}
       <h4>Approval, dispatch, engineering handoff, and QA history</h4>
       ${directiveHistory(entry, workflow, revision)}
@@ -306,7 +342,7 @@ function directiveHomeCard(entry) {
   if (!workflow || !revision) return '';
   return `<article class="hub-directive-card">
     <div class="row"><strong>${esc(revision.title)}</strong><span class="chip ${workflow.status === 'approved-awaiting-dispatch' ? 'amber' : 'pending'}">${esc(label(workflow.status))}</span></div>
-    <p><b>Recipient:</b> ${esc(agentName(revision.agent))}</p>
+    <p><b>Recipient:</b> ${esc(agentName(workflow.recipient || revision.agent))}</p>
     <p><b>Scope:</b> ${esc(revision.scope)}</p>
     <p><b>Candidate SHA:</b> ${revision.candidate_sha ? `<code>${esc(revision.candidate_sha)}</code>` : 'Not linked'}</p>
     <div><b>Evidence:</b> ${evidenceList(revision.evidence)}</div>
@@ -553,9 +589,9 @@ export function capacityPanel() {
     const assignment = statuses.find((item) => item.agent === agent &&
       item.task_id && workItems.some((task) => task.id === item.task_id)) ||
       statuses.find((item) => item.agent === agent && !item.task_id);
-    const usage = !observation || observation.usage_consumed == null
+    const usage = CXP && observation ? usageText(observation) : !observation || observation.usage_consumed == null
       ? 'Unknown' : `${observation.usage_consumed}${observation.usage_unit === '%' ? '%' : ` ${observation.usage_unit}`} consumed`;
-    const freshness = !observation ? 'No observation' : status === 'stale'
+    const freshness = CXP && observation ? `${observation.kind} · ${workspace.resources.windows.find(w => w.id === observation.id)?.freshness || 'superseded in pool'}` : !observation ? 'No observation' : status === 'stale'
       ? 'Stale · older than 7 days' : observation.usage_consumed == null ? 'Usage unknown' : 'Current observation';
     const assignmentFreshness = assignment?.stale ? ' · stale observation' : '';
     const window = observation?.window_label || 'Not reported';
@@ -564,9 +600,9 @@ export function capacityPanel() {
       <div><strong>${esc(agent === 'claude' ? 'Claudius · Claude Code' : agentName(agent))}</strong>
         <small>${esc(observation?.provider || providers[agent])} · ${esc(account)}</small></div>
       <div><span class="hub-capacity-value">Usage consumed: ${esc(usage)}</span>
-        <small>Remaining quota: Unknown · ${esc(window)} · ${esc(freshness)}</small></div>
+        <small>${CXP ? esc(observation?.model || 'Model unknown') : 'Remaining quota: Unknown'} · ${esc(window)} · ${esc(freshness)}</small></div>
       <div><span>Assignment: ${esc(assignment?.assignment || 'Not recorded')}</span>
-        <small>Availability: ${esc(assignment?.availability || 'unknown')}${assignmentFreshness} ·
+        <small>Availability: ${CXP ? esc(presence(workspace.availability[agent])[1]) : esc(assignment?.availability || 'unknown') + assignmentFreshness} ·
           Task eligibility: ${esc(assignment?.eligibility || 'unknown')}${assignmentFreshness}</small></div>
       <div class="hub-capacity-source">
         <small>Usage source: ${esc(observation?.source || 'Not recorded')}</small>
@@ -580,7 +616,7 @@ export function capacityPanel() {
     </li>`;
   }).join('');
   return `<section class="specimen-plate plate-corner hub-plate hub-capacity" aria-labelledby="team-capacity-title">
-    <div class="eyebrow res">Team capacity · manually verified</div><h2 id="team-capacity-title">Agent availability and usage</h2>
+    <div class="eyebrow res">Team capacity · recorded observations</div><h2 id="team-capacity-title">Agent availability and usage</h2>
     <p>Usage, availability, and task eligibility are separate records. Unknown values stay unknown; observations older than seven days are marked stale.</p>
     ${CXP && workspace.resources ? resourcePolicy(workspace.resources) : ''}
     <ul class="hub-capacity-list">${items}</ul>
@@ -595,7 +631,7 @@ export function capacityPanel() {
         <label>Unit<input name="usageUnit" maxlength="40" placeholder="%, tokens, requests…"></label>
         <label>Quota window<input name="window" maxlength="100" placeholder="Not reported"></label>
         <label>Reset time, if known<input name="resetsAt" type="datetime-local"></label>
-        <label>Observed date<input name="observedAt" type="date" required value="${today}"></label>
+        ${CXP ? '<label>Observed at (local time)<input name="observedAt" type="datetime-local" required></label>' : `<label>Observed date<input name="observedAt" type="date" required value="${today}"></label>`}
         <label>Source<input name="source" required maxlength="500"></label>
         <button class="btn pri" type="submit">Save observation</button>
       </form>
@@ -613,7 +649,7 @@ export function capacityPanel() {
         <label>Task eligibility<select name="eligibility" required>
           <option value="unknown">Unknown</option><option value="eligible">Eligible</option>
           <option value="ineligible">Not eligible</option></select></label>
-        <label>Observed date<input name="observedAt" type="date" required value="${today}"></label>
+        ${CXP ? '<label>Observed at (local time)<input name="observedAt" type="datetime-local" required></label>' : `<label>Observed date<input name="observedAt" type="date" required value="${today}"></label>`}
         <label>Source<input name="source" required maxlength="500"></label>
         <button class="btn" type="submit">Save assignment status</button>
       </form>
@@ -845,10 +881,13 @@ function home() {
 }
 
 function directiveForm(agent = '') {
+  const restricted = id => CXP && workspace.allowedAgents?.length && !workspace.allowedAgents.includes(id);
   return `<form data-hub-form="directive" class="hub-form">
+    ${CXP ? `<p>${esc(workspace.name)} · Filing saves a draft. Approval permits the exact revision. Dispatch records delivery and opens an assignment.</p>
+    <small>Standing recipients · ${esc(workspace.allowedAgents?.map(agentName).join(', '))}. Other recipients require Director qualification and authorization after approval.</small>` : ''}
     ${agent ? `<input type="hidden" name="agent" value="${agent}">` :
       `<label>Recipient<select name="agent" required><option value="">Choose an agent</option>
-        ${offices.map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>`}
+        ${offices.map(([id, name]) => `<option value="${id}">${name}${restricted(id) ? ' · authorization required' : ''}</option>`).join('')}</select></label>`}
     <label>Directive title<input name="title" required maxlength="160"></label>
     <label>Scope<textarea name="scope" required maxlength="4000" rows="3"></textarea></label>
     <label>Candidate SHA (if applicable)<input name="candidateSha" maxlength="40" pattern="[a-f0-9]{40}"></label>
@@ -900,7 +939,7 @@ function office(agent) {
   const [, name, role, description] = offices.find(([id]) => id === agent);
   const records = workspace.correspondence.filter((entry) => entry.kind !== 'dispatch' &&
     (entry.kind === 'directive' ? directiveWorkflow(entry.id)?.agent === agent : entry.agent === agent));
-  return `<div class="hub-stack">${page(role, name, description)}
+  return `<div class="hub-stack">${page(role, name, description)}${CXP ? `<p>Availability · ${esc(presence(workspace.availability?.[agent])[1])}</p>` : ''}
     <section class="specimen-plate plate-corner hub-plate"><h2>Correspondence</h2>${ledger(records)}</section>
     <div class="hub-spread"><section class="specimen-plate plate-corner hub-plate"><h2>Draft for ${name}</h2>${directiveForm(agent)}</section>
     <section class="specimen-plate plate-corner hub-plate"><h2>File a return</h2>${returnForm(agent, records)}</section></div></div>`;
@@ -977,10 +1016,11 @@ function projectTaskPage(desk) {
     const candidate = workspace.tasks.find(task => task.id === selectedTaskId) || workspace.tasks[0];
     return `<div class="hub-stack">${page(`${esc(workspace.name)} project`, desk ? 'Director’s Desk' : (CXP ? 'Assignments and checkpoints' : 'Tasks and checkpoints'),
       'Checkpoint Hub work with its exact branch, revision, evidence, blockers, and director-confirmed ownership transfers.')}
+      ${CXP && desk ? deskBlockers(workspace) : ''}
       ${CXP ? `<section class="specimen-plate hub-plate"><h2>Candidate review</h2>${candidate ? `${candidateSelector(candidate)}<h3>${esc(candidate.title)}</h3>${qaSummary(candidate)}
         <p>Engineering evidence · ${esc(candidate.author)} · ${esc(candidate.engineeringResult || candidate.source)}</p>
         <p>Current disposition · ${esc(label(candidate.state))}</p>${taskControls(candidate,desk)}` : '<p>No candidates submitted.</p>'}</section>
-        ${desk ? decisionPanel(workspace) : candidateRegistrationForm()}` : ''}
+        ${desk ? decisionPanel(workspace, candidateRecordHref) : candidateRegistrationForm()}` : ''}
       ${items.length ? items.map((item) => {
         const sourceHref = `?project=${encodeURIComponent(item.source_workspace)}&directive=${item.source_directive_id}#hub-directives`;
         const latest = item.latestCheckpoint;
@@ -1076,7 +1116,7 @@ function qaSummary(task) {
       ${qa ? `<dt>QA report</dt><dd>${reportUrl ? 'Linked' : 'Report URL needed'}</dd>` : ''}
       <dt>Exact candidate SHA</dt><dd><code>${esc(task.candidate)}</code></dd>
     </dl>
-    ${task.evidence?.length ? `<h4>Candidate handoff evidence</h4><ul>${task.evidence.map((ref) => `<li>${esc(ref)}</li>`).join('')}</ul>` : ''}
+    ${task.evidence?.length ? `<h4>Candidate handoff evidence</h4>${evidenceList(task.evidence)}` : ''}
     ${qa ? ['scope','results','severity','actions'].filter(key => qa[key]).map(key => `<p><b>${esc(label(key))}</b> ${esc(qa[key])}</p>`).join('') : ''}
     ${qa ? `<p>${esc(qa.note)}</p>` : ''}
   </section>`;
@@ -1123,6 +1163,13 @@ export const views = {
 };
 
 const pendingSaves = new Map();
+
+function keepDirectiveOpen(id) {
+  if (!CXP || !id) return;
+  const url = new URL(location.href);
+  url.searchParams.set('directive', id);
+  history.replaceState(history.state, '', url);
+}
 
 function pendingId(form) {
   if (form.dataset.pendingId) return form.dataset.pendingId;
@@ -1209,7 +1256,7 @@ export async function submit(form, render) {
   const formType = form.dataset.hubForm;
   const hubRecordRoutes = {
     decisions: `${base}/studio/decisions`, runs: `${base}/studio/runs`,
-    threshold: `${base}/studio/threshold`, hold: `${base}/studio/hold`, capacity: '/api/capacity',
+    permission: `${base}/studio/permission`, threshold: `${base}/studio/threshold`, hold: `${base}/studio/hold`, capacity: '/api/capacity',
     'project-status': `${base}/project-status`,
     'authorize-successor': `${base}/authorizations`,
     checkpoint: `${base}/checkpoints`,
@@ -1217,7 +1264,14 @@ export async function submit(form, render) {
   };
   if (hubRecordRoutes[formType] || formType === 'transfer') {
     let url = hubRecordRoutes[formType];
-    if (formType === 'backup-handoff') {
+    if (formType === 'permission') {
+      if (!confirm(`Confirm as Director that ${agentName(payload.agent)} is qualified for ${workspace.name} #${payload.directiveId} revision ${payload.revision}? This does not send work or grant standing access.`)) return;
+      Object.assign(payload, {directiveId: Number(payload.directiveId), revision: Number(payload.revision), confirmed: true, recordedBy: 'director'});
+    } else if (formType === 'hold') {
+      if (!confirm(`Mark directive #${payload.directiveId} revision ${payload.revision} as ${payload.state}? Continuing will require a new revision.`)) return;
+    } else if (['capacity', 'project-status'].includes(formType) && CXP) {
+      for (const k of ['observedAt', 'resetsAt']) if (payload[k]) payload[k] = new Date(payload[k]).toISOString();
+    } else if (formType === 'backup-handoff') {
       delete payload.taskId;
     } else if (formType === 'checkpoint') {
       payload.limitReached = payload.limitReached === 'on';
@@ -1240,6 +1294,7 @@ export async function submit(form, render) {
       workspace = await request(base);
       if (CXP) assignments = await request('/api/assignments');
       if (CXP) clearPending(form);
+      if (formView === location.hash && form.isConnected) keepDirectiveOpen(payload.directiveId);
       toast(reply?.replayed ? 'Already saved on an earlier attempt' : formType === 'transfer' ? 'Director-confirmed transfer recorded'
         : formType === 'backup-handoff' ? 'Handed off · opening the backup’s Claude session' : 'Hub record saved', 6500);
       render();
@@ -1374,7 +1429,7 @@ export async function submit(form, render) {
       toast('Directive revision changed. Reload before recording the acknowledgement.', 6500);
       return;
     }
-    if (!confirm(`Record that ${agentName(revision.agent)} acknowledged directive revision ${revision.revision}?\n\nOnly record this once the agent has confirmed it received the packet.${readPending(form) ? '\nA previous save may already be recorded. Check current records before continuing.' : ''}`)) return;
+    if (!confirm(`Record that ${agentName(workflow.recipient || revision.agent)} acknowledged directive revision ${revision.revision}?\n\nOnly record this once the agent has confirmed it received the packet.${readPending(form) ? '\nA previous save may already be recorded. Check current records before continuing.' : ''}`)) return;
     actionConfirmed = true;
     url = `${base}/directives/${workflow.id}/acknowledge`;
     payload.revision = Number(payload.revision);
@@ -1386,7 +1441,7 @@ export async function submit(form, render) {
       toast('Directive revision changed. Reload before recording dispatch.', 6500);
       return;
     }
-    if (!confirm(`Have you manually sent directive revision ${revision.revision} to ${agentName(revision.agent)}?\n\nThis records a manual dispatch ID; it does not record ${CXP ? 'the recipient’s' : 'Claudius'} acknowledgement.${CXP ? '\nCreate XP Hub will open the assignment automatically.' : ''}${readPending(form) ? '\nA previous save may already be recorded. Check current records before continuing.' : ''}`)) return;
+    if (!confirm(`Have you manually sent directive revision ${revision.revision} to ${agentName(workflow.recipient || revision.agent)}?\n\nThis records a manual dispatch ID; it does not record ${CXP ? 'the recipient’s' : 'Claudius'} acknowledgement.${CXP ? '\nCreate XP Hub will open the assignment automatically.' : ''}${readPending(form) ? '\nA previous save may already be recorded. Check current records before continuing.' : ''}`)) return;
     actionConfirmed = true;
     url = `${base}/directives/${directive.id}/dispatch`;
     payload.revision = Number(payload.revision);
@@ -1409,6 +1464,7 @@ export async function submit(form, render) {
     if (CXP) assignments = await request('/api/assignments');
     if (CXP) clearPending(form);
     if (formView === location.hash && form.isConnected) {
+      keepDirectiveOpen(formType === 'directive' ? reply.result : payload.directiveId);
       render();
       document.querySelector('#main').focus({preventScroll: true});
     }
@@ -1458,7 +1514,7 @@ export const actions = {
     const workflow = entry && directiveWorkflow(entry.id);
     const revision = currentDirectiveRevision(workflow);
     if (!entry || !revision) return;
-    const packet = `# ${revision.title}\n${CXP ? 'Create XP Hub' : 'MycoHub'} · ${workspace.name} · Directive #${entry.id} · Revision ${revision.revision}\nFor ${agentName(revision.agent)}\nCandidate SHA: ${revision.candidate_sha || 'Not linked'}\nScope: ${revision.scope}\nEvidence:\n${(revision.evidence || []).map((reference) => '- ' + reference).join('\n') || '- None recorded'}\nSource: ${revision.source || 'Not recorded'}\n\n${revision.body}\n`;
+    const packet = `# ${revision.title}\n${CXP ? 'Create XP Hub' : 'MycoHub'} · ${workspace.name} · Directive #${entry.id} · Revision ${revision.revision}\nFor ${agentName(workflow.recipient || revision.agent)}\nCandidate SHA: ${revision.candidate_sha || 'Not linked'}\nScope: ${revision.scope}\nEvidence:\n${(revision.evidence || []).map((reference) => '- ' + reference).join('\n') || '- None recorded'}\nSource: ${revision.source || 'Not recorded'}\n\n${revision.body}\n`;
     toast(await copyText(packet) ? 'Directive packet copied' : 'Clipboard unavailable');
   }
 };

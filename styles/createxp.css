@@ -955,8 +955,18 @@ html.createxp-hub {
 .cxp-core-label.is-clear .cxp-core-dot { background: #6ee7a0; box-shadow: 0 0 8px #6ee7a0; animation: none; }
 @media (pointer: coarse) { .cxp-core-label a { min-height: 44px; } .cxp-core-what { line-height: 44px; } }
 .xp-brand .xp-word-sub { font: 400 13.5px/1 var(--sans); letter-spacing: .06em; fill: #dbe6f7; text-transform: none; }
-/* idle agents recede; working shows, pending (awaiting acknowledgement) and blocked lead; hover/focus highlights */
-.xp-brand .xp-node.is-idle, .xp-brand .xp-node.is-ready, .xp-brand .xp-node.is-offline { opacity: .42; transition: opacity .25s; }
+.cxp-step { flex: 1 0 100%; min-width: 0; padding: .75rem; border-left: 3px solid var(--cxp-info); background: #ffffff08; overflow-wrap: anywhere; }
+.cxp-step p { margin: .3rem 0 0; }
+.createxp-hub .hub-directive-actions { flex-wrap: wrap; }
+.createxp-hub .hub-directive-actions > * { max-width: 100%; min-width: 0; }
+.createxp-hub .hub-capacity, .createxp-hub .hub-plate { overflow-wrap: anywhere; }
+/* Reserve illumination for reported availability and work. */
+.xp-brand .xp-node.is-ready { opacity: 1; }
+.xp-brand .xp-node.is-ready .xp-node-halo { opacity: .65; }
+.xp-brand .xp-node.is-ready .xp-node-dot { fill: #95ffd2; filter: drop-shadow(0 0 4px #68f6ac); }
+.xp-brand .xp-node.is-blocked .xp-node-dot, .xp-brand .xp-node.is-blocked .xp-node-halo { opacity: 0; }
+.xp-brand .xp-node.is-blocked .xp-node-ring { stroke: #ffc170; filter: none; stroke-dasharray: 4 2; }
+.xp-brand .xp-node.is-idle, .xp-brand .xp-node.is-offline { opacity: .42; transition: opacity .25s; }
 .xp-brand .xp-node.is-working { opacity: .8; }
 .xp-brand .xp-node.is-pending .xp-node-halo { opacity: .5; animation: xpPulse 1.6s ease-out infinite; }
 .xp-brand .xp-node.is-pending .xp-node-ring { stroke-width: 2.4; }

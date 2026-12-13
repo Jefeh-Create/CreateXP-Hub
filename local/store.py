@@ -353,6 +353,11 @@ class Store(OperationsMixin):
                         WHERE workspace=? AND directive_id=? ORDER BY id""", (workspace, directive["id"]))]
                     recipient, route = self._recipient(db, workspace, directive["id"], current["revision"], current["agent"])
                     workflow["recipient"], workflow["routing"] = recipient, route
+                    workflow["permissions"] = [dict(r) for r in db.execute(
+                        "SELECT * FROM studio_permissions WHERE workspace=? AND directive_id=? ORDER BY revision,recorded",
+                        (workspace, directive["id"]))]
+                    workflow["restricted"] = bool(data.get("allowedAgents") and recipient not in data["allowedAgents"]
+                        and not self._permission(db, workspace, directive["id"], current["revision"], recipient))
                 data["directiveWorkflows"].append(workflow)
             data["githubSync"] = self._github_sync_view(db, workspace, data)
             data["teamCapacity"] = self._team_capacity_view(db)
@@ -362,9 +367,49 @@ class Store(OperationsMixin):
                 data["decisions"] = [dict(row) for row in db.execute(
                     "SELECT * FROM studio_decisions WHERE workspace=? ORDER BY id DESC",(workspace,))]
                 data["resources"] = studio_ops.resources(db)
+                data["availability"] = {agent: self._availability(db, agent) for agent in AGENTS}
+                for entry in data["teamCapacity"]:
+                    observation = entry["observation"]
+                    if observation:
+                        source = db.execute("SELECT kind,model FROM studio_capacity_sources WHERE observation=?",
+                                            (observation["id"],)).fetchone()
+                        observation.update(dict(source) if source else {"kind": "manual", "model": ""})
                 for item in data["hubWorkItems"]:
                     item["runs"] = studio_ops.runs(db, workspace, item["id"])
             return data
+
+    @staticmethod
+    def _permission(db, workspace, did, rev, agent):
+        return db.execute("""SELECT 1 FROM studio_permissions
+            WHERE workspace=? AND directive_id=? AND revision=? AND agent=?""",
+            (workspace, did, rev, agent)).fetchone()
+
+    @staticmethod
+    def _check_qualification(db, workspace, did, rev, agent):
+        for task in (None, f"directive-{did}-r{rev}"):
+            status = db.execute("""SELECT eligibility FROM agent_project_status
+                WHERE workspace=? AND task_id IS ? AND agent=?
+                ORDER BY observed_at DESC,id DESC LIMIT 1""", (workspace, task, agent)).fetchone()
+            if status and status["eligibility"] == "ineligible":
+                raise Conflict("Recipient marked ineligible. Review the project qualification record in Agents first.")
+
+    def _authorize_recipient(self, db, workspace, request):
+        did, rev = request.get("directiveId"), request.get("revision")
+        agent = request.get("agent")
+        if type(did) is not int or type(rev) is not int or not isinstance(agent, str) or agent not in AGENTS:
+            raise ValueError("Select a registered agent and an exact directive revision")
+        if request.get("confirmed") is not True or request.get("recordedBy") != "director":
+            raise ValueError("Director confirmation and qualification evidence are required")
+        reason = studio_ops.field(request, "qualification")
+        workflow = next((w for w in self.workspace(workspace)["directiveWorkflows"] if w["id"] == did), None)
+        if not workflow or workflow["currentRevision"] != rev or workflow["recipient"] != agent:
+            raise Conflict("Recipient or revision changed. Review the current directive.")
+        if workflow["status"] != "approved-awaiting-dispatch" or not workflow["restricted"]:
+            raise Conflict("Only an approved, restricted and unsent revision can be authorized")
+        self._check_qualification(db, workspace, did, rev, agent)
+        db.execute("INSERT INTO studio_permissions VALUES(?,?,?,?,?,?,?)",
+                   (workspace, did, rev, agent, reason, "director", studio_ops.now()))
+        return {"directiveId": did, "revision": rev, "agent": agent}
 
     def studio_write(self, workspace, action, request):
         if not self.assignments_on_dispatch or not isinstance(request, dict):
@@ -372,6 +417,8 @@ class Store(OperationsMixin):
         with self.transaction() as db:
             if not db.execute("SELECT 1 FROM workspaces WHERE id=?", (workspace,)).fetchone():
                 raise KeyError("Workspace not found")
+            if action == "permission":
+                return self._authorize_recipient(db, workspace, request)
             if action == "runs":
                 return studio_ops.record_run(self, db, workspace, request)
             if action == "decisions":
@@ -471,6 +518,10 @@ class Store(OperationsMixin):
                                                          else "Approve the new revision")
                     since = revision["recorded"]
                 detail = f"Directive #{workflow['id']}, revision {revision['revision']} for {AGENTS.get(recipient, recipient)}"
+                if kind == "dispatch-directive" and workflow.get("restricted"):
+                    kind, action = "permission", "Check qualifications and authorize this recipient"
+                elif kind == "dispatch-directive" and recipient in data.get("resources", {}).get("heldAgents", []):
+                    kind, action = "permission", "Review conservation hold before sending"
                 if routing and recipient != revision["agent"]:
                     detail += f" (addressed to {AGENTS.get(revision['agent'], revision['agent'])})"
                 items.append({
@@ -483,6 +534,14 @@ class Store(OperationsMixin):
                     "directive": workflow["id"], "revision": revision["revision"],
                 })
             for item in data["hubWorkItems"]:
+                cp = item["latestCheckpoint"]
+                if (self.assignments_on_dispatch and item["status"] != "accepted" and cp and cp["blocker"]
+                        and cp["owner"] == item["owner"] and not item["handoffReady"]
+                        and not any(t["checkpoint_id"] == cp["id"] for t in item["transfers"])):
+                    items.append(dict(kind="blocker", project=project, projectName=name, agent=item["owner"],
+                                      title=item["title"], detail=cp["blocker"], since=cp["recorded_at"],
+                                      action="Review next step: " + cp["next_action"],
+                                      href=self._href(project, "hub-desk", work=item["id"])))
                 if not item["handoffReady"]:
                     continue
                 backup = item["backup"] or {}
@@ -533,7 +592,7 @@ class Store(OperationsMixin):
             legacy = {"available": "available", "busy": "busy", "limit": "unavailable", "offline": "unavailable"}
             crew.append({
                 "agent": agent, "name": name, "connected": agent in AGENTS,
-                "availability": legacy.get(now["state"], "unknown") if now else (status["availability"] if status else "unknown"),
+                "availability": ("unknown" if now["expired"] or now["stale"] else legacy.get(now["state"], "unknown")) if now else (status["availability"] if status else "unknown"),
                 "availabilitySource": now["note"] if now else (status["source"] if status else None),
                 "availabilityObserved": now["at"] if now else (status["observed_at"] if status else None),
                 "availabilityStale": now["stale"] if now else (status["stale"] if status else None),
@@ -1125,8 +1184,12 @@ class Store(OperationsMixin):
                 raise Conflict(f"No one available for this role: {route['reason']}. Set availability or assign an agent first.")
             studio_ops.ensure_released(db, workspace, directive_id, revision)
             allowed = json.loads(db.execute("SELECT config FROM workspaces WHERE id=?", (workspace,)).fetchone()[0]).get("allowedAgents")
+            if request.get("recipient", agent) != agent:
+                raise Conflict("Recipient changed. Check the route before recording delivery.")
+            if allowed and agent not in allowed and not self._permission(db, workspace, directive_id, revision, agent):
+                raise Conflict("Recipient is outside this project's authorized agent list. Open the approved directive and record Director authorization for this revision.")
             if allowed and agent not in allowed:
-                raise Conflict("Recipient is outside this project's authorized agent list")
+                self._check_qualification(db, workspace, directive_id, revision, agent)
             if agent in studio_ops.resources(db)["heldAgents"]:
                 method += " (Director reserve override: " + studio_ops.field(request, "directorOverride") + ")"
             routed = f" (routed from {AGENTS.get(directive['agent'], directive['agent'])}: {route['reason']})" \
@@ -1250,7 +1313,7 @@ class Store(OperationsMixin):
         its availability over time, the directives addressed to it, and its history."""
         names = dict(CREW)
         if self.assignments_on_dispatch:
-            names.update(buffy="Buffy", duet="Duet")
+            names.update(buffy="Buffy", duet="Duet", gpt="GPT")
         if agent not in names and agent not in AGENTS:
             raise KeyError("Agent not found")
         workspaces = self._all_workspaces()
@@ -1307,7 +1370,7 @@ class Store(OperationsMixin):
         return {
             "agent": agent, "name": names.get(agent, AGENTS.get(agent)),
             "connected": agent in AGENTS,
-            "availability": legacy.get(now["state"], "unknown") if now else (current["availability"] if current else "unknown"),
+            "availability": ("unknown" if now["expired"] or now["stale"] else legacy.get(now["state"], "unknown")) if now else (current["availability"] if current else "unknown"),
             "availabilityObserved": now["at"] if now else (current["observed_at"] if current else None),
             "availabilityStale": now["stale"] if now else (current["stale"] if current else None),
             "availabilityNow": now,
