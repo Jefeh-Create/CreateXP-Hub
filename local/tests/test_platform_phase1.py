@@ -221,7 +221,7 @@ class ConnectorManifest(unittest.TestCase):
         with TemporaryDirectory() as folder:
             store = Store(Path(folder) / "h.sqlite3", hub_configs(), assignments_on_dispatch=True)
             project = store.projects()[0]
-        self.assertEqual(project["manifest"]["tracker"]["label"], "MycoHub")
+        self.assertIsNone(project["manifest"].get("tracker"))
         self.assertIn("claude", project["manifest"]["allowedAgents"])
         self.assertTrue(project["manifest"]["workRules"])
 

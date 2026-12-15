@@ -155,7 +155,7 @@ html.createxp-hub {
 .cxp-need-main strong { font-size: 14px; overflow-wrap: anywhere; }
 .cxp-need-main small { color: var(--cxp-muted); font-size: 12.5px; }
 .cxp-need-top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.cxp-need-action { font: 600 12.5px/1.2 var(--sans); color: var(--cxp-accent); white-space: nowrap; }
+.cxp-need-action { font: 600 12.5px/1.2 var(--sans); color: var(--cxp-accent); white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .cxp-need-link { grid-template-columns: 1fr; } .cxp-need-age { text-align: left; } }
 .cxp-kind { display: inline-block; padding: 2px 8px; border-radius: 99px; font: 700 10.5px/1.5 var(--mono); letter-spacing: .04em; text-transform: uppercase;
   background: var(--cxp-accent-soft); color: var(--cxp-accent); }
@@ -769,7 +769,7 @@ html.createxp-hub {
   .cxp-ticker ul[aria-hidden="true"] { display: none; }
 }
 
-.cxp-need-link { grid-template-columns: 84px minmax(0, 1fr) auto; }
+.cxp-need-link { grid-template-columns: 84px minmax(0, 1fr) minmax(0, 36%); }
 @media (max-width: 720px) { .cxp-need-link { grid-template-columns: 1fr; } .cxp-need-age { grid-auto-flow: column; justify-content: start; align-items: baseline; gap: 10px; } }
 .xp-tele { font-size: 9px; }
 /* a stronger back-glow for the corner mark (director: "more pronounced" than the Needs-you glow) */
@@ -1061,3 +1061,13 @@ html.createxp-hub {
 .cxp-site-state { font: 600 12px/1 var(--mono, ui-monospace, Consolas, monospace); letter-spacing: .06em; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); }
 .cxp-site-state.on { color: #3fd6a4; border-color: rgba(63,214,164,.45); }
 .cxp-site-state.off { color: #ff9a6b; border-color: rgba(255,122,61,.45); }
+
+/* Project Space can be narrow even in a desktop viewport with a sidebar. */
+.cxp-needs { grid-template-columns: minmax(0, 1fr); }
+.cxp-need { container-type: inline-size; min-width: 0; }
+.cxp-need-main, .cxp-need-top > *, .hub-work-item { overflow-wrap: anywhere; }
+@container (max-width: 620px) {
+  .cxp-need-link { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 9px; }
+  .cxp-need-age { display: flex; align-items: baseline; gap: 8px; }
+  .cxp-need-action { line-height: 1.45; }
+}

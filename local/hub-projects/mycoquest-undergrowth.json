@@ -14,10 +14,6 @@
     "gemini",
     "copilot"
   ],
-  "tracker": {
-    "url": "http://127.0.0.1:8792/#overview",
-    "label": "MycoHub"
-  },
   "workRules": [
     "Never touch the Hollow Wood worktree or the Claudius PowerShell session working on it.",
     "A candidate is accepted only after the director playtests that exact revision."
@@ -29,9 +25,7 @@
         "label": "Hollow Wood living terrain (Claudius, PowerShell)",
         "path": "~/MycoQuest-Overnight/agent-worktrees/hollow-wood-living-terrain-20261208"
       }
-    ],
-    "service": "http://127.0.0.1:8792/",
-    "serviceLabel": "MycoHub (port 8792)"
+    ]
   },
   "backup": {
     "agent": "claude",

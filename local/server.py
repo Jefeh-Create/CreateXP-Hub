@@ -453,7 +453,7 @@ class Handler(BaseHTTPRequestHandler):
         checkpoint_action = CHECKPOINT_ACTION.fullmatch(path)
         backup_handoff = (BACKUP_HANDOFF.fullmatch(path)
                           if self.server.profile_name == "createxp-hub" else None)
-        studio_action = re.fullmatch(r"/api/workspaces/([a-z0-9-]+)/studio/(decisions|threshold|runs|hold|permission)",path) if self.server.profile_name == "createxp-hub" else None
+        studio_action = re.fullmatch(r"/api/workspaces/([a-z0-9-]+)/studio/(decisions|threshold|runs|hold|permission|complete)",path) if self.server.profile_name == "createxp-hub" else None
         capacity = path == "/api/capacity"
         hub = self.server.profile_name == "createxp-hub"
         availability = AGENT_AVAILABILITY.fullmatch(path) if hub else None
@@ -513,6 +513,8 @@ class Handler(BaseHTTPRequestHandler):
                                  if entry["id"] == task_id), None)
                     if not item:
                         raise KeyError("Project task not found")
+                    if item["status"] == "completed":
+                        raise Conflict("Operational work is complete. File a new directive to resume.")
                     if item["status"] == "accepted":
                         raise Conflict("This assignment is accepted; register a new candidate before resuming work")
                     if item.get("runs") and item["runs"][0]["state"] == "running":

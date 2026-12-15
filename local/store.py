@@ -419,6 +419,8 @@ class Store(OperationsMixin):
                 raise KeyError("Workspace not found")
             if action == "permission":
                 return self._authorize_recipient(db, workspace, request)
+            if action == "complete":
+                return self._complete_operations(db, workspace, request)
             if action == "runs":
                 return studio_ops.record_run(self, db, workspace, request)
             if action == "decisions":
@@ -428,6 +430,34 @@ class Store(OperationsMixin):
             if action == "hold":
                 return studio_ops.hold(db, workspace, request)
             raise KeyError("Unknown Studio action")
+
+    def _complete_operations(self, db, workspace, request):
+        task_id = studio_ops.field(request, "taskId", 160)
+        outcome = studio_ops.field(request, "outcome", 2000)
+        evidence = studio_ops.field(request, "evidence", 1000)
+        checkpoint = request.get("checkpointId")
+        if (type(checkpoint) is not int or request.get("confirmed") is not True
+                or request.get("recordedBy") != "director" or request.get("noDeliverable") is not True):
+            raise ValueError("Director confirmation of operational work with no software deliverable is required")
+        item = next((i for i in self._hub_work_items_view(db, workspace) if i["id"] == task_id), None)
+        if not item:
+            raise KeyError("Assignment not found")
+        latest = item["latestCheckpoint"]
+        if item.get("candidateId"):
+            raise Conflict("Use the candidate QA and Director review workflow")
+        if (item["status"] != "checkpointed" or not latest or latest["id"] != checkpoint
+                or latest["owner"] != item["owner"] or item["owner"] != request.get("owner")):
+            raise Conflict("Reload and review the latest checkpoint and owner")
+        if not item["acknowledgement"] or latest["blocker"] or item["handoffReady"]:
+            raise Conflict("Resolve pending acknowledgment, blocker or handoff first")
+        if studio_ops.active_run(db, workspace, task_id):
+            raise Conflict("Record the execution outcome first")
+        recorded = studio_ops.now()
+        db.execute("""INSERT INTO studio_completions
+            (workspace,task_id,checkpoint_id,outcome,evidence,actor,recorded)
+            VALUES (?,?,?,?,?,'director',?)""", (workspace, task_id, checkpoint, outcome, evidence, recorded))
+        db.execute("UPDATE hub_work_items SET status='completed' WHERE workspace=? AND id=?", (workspace, task_id))
+        return {"taskId": task_id, "status": "completed", "recorded": recorded}
 
     def projects(self):
         with self.transaction() as db:
@@ -535,7 +565,7 @@ class Store(OperationsMixin):
                 })
             for item in data["hubWorkItems"]:
                 cp = item["latestCheckpoint"]
-                if (self.assignments_on_dispatch and item["status"] != "accepted" and cp and cp["blocker"]
+                if (self.assignments_on_dispatch and item["status"] not in ("accepted", "completed") and cp and cp["blocker"]
                         and cp["owner"] == item["owner"] and not item["handoffReady"]
                         and not any(t["checkpoint_id"] == cp["id"] for t in item["transfers"])):
                     items.append(dict(kind="blocker", project=project, projectName=name, agent=item["owner"],
@@ -582,7 +612,7 @@ class Store(OperationsMixin):
 
         crew = []
         for agent, name in CREW:
-            owned = sorted((item for item in work if item["owner"] == agent and item["status"] != "accepted"), key=last_touched, reverse=True)
+            owned = sorted((item for item in work if item["owner"] == agent and item["status"] not in ("accepted", "completed")), key=last_touched, reverse=True)
             checkpoints = [checkpoint["recorded_at"] for item in work for checkpoint in item["checkpoints"]
                            if checkpoint["owner"] == agent]
             status = max((entry for entry in statuses if entry["agent"] == agent),
@@ -614,7 +644,7 @@ class Store(OperationsMixin):
         for data in workspaces:
             items = data["hubWorkItems"]
             portfolio.append({
-                "project": data["id"], "activeAssignments": sum(item["status"] != "accepted" for item in items),
+                "project": data["id"], "activeAssignments": sum(item["status"] not in ("accepted", "completed") for item in items),
                 "handoffReady": sum(1 for item in items if item["handoffReady"]),
                 "openDirectives": sum(1 for workflow in data["directiveWorkflows"]
                                       if workflow["status"] in OPEN_DIRECTIVE_STATES),
@@ -630,7 +660,7 @@ class Store(OperationsMixin):
             })
         return {"needsYou": needs, "attention": len(needs), "crew": crew, "portfolio": portfolio}
 
-    ACTIVITY_CATEGORIES = ("directive", "approval", "dispatch", "checkpoint", "handoff", "session",
+    ACTIVITY_CATEGORIES = ("directive", "approval", "dispatch", "checkpoint", "completion", "handoff", "session",
                            "availability", "qa", "return")
 
     def activity(self, project=None, agent=None, limit=200):
@@ -695,6 +725,11 @@ class Store(OperationsMixin):
                         event.get("actor"), self._href(pid, "hub-desk", candidate=task["id"]))
             for item in data["hubWorkItems"]:
                 href = self._href(pid, "hub-tasks", work=item["id"])
+                if item.get("completion"):
+                    receipt = item["completion"]
+                    add(data, f"completion:{item['id']}", "completion", receipt["recorded"],
+                        f"Operational work completed: {item['title']}",
+                        f"{receipt['outcome']} · {receipt['evidence']}", [item["owner"], "director"], "director", href)
                 for checkpoint in item["checkpoints"]:
                     add(data, f"checkpoint:{checkpoint['id']}", "checkpoint", checkpoint["recorded_at"],
                         f"Checkpoint: {item['title']}",
@@ -762,6 +797,8 @@ class Store(OperationsMixin):
 
     @classmethod
     def _require_open_assignment(cls, db, item):
+        if item["status"] == "completed":
+            raise Conflict("Operational work is complete. File a new directive to resume.")
         candidate = cls._latest_assignment_candidate(db, item)
         if candidate and candidate["state"] == "accepted":
             raise Conflict("This assignment is accepted; register a new candidate before resuming work")
@@ -779,11 +816,16 @@ class Store(OperationsMixin):
                                   "needs-disposition": "awaiting-director",
                                   "accepted": "accepted", "revision-requested": "revision-requested",
                                   "rejected": "rejected"}.get(linked["state"], item["status"])
+            if item["status"] == "completed":
+                item["completion"] = dict(db.execute(
+                    "SELECT * FROM studio_completions WHERE workspace=? AND task_id=?",
+                    (workspace, item["id"])).fetchone())
             item["checkpoints"] = []
             for checkpoint in db.execute("""SELECT * FROM hub_checkpoints
                     WHERE workspace=? AND task_id=? ORDER BY id""", (workspace, item["id"])):
                 record = dict(checkpoint)
                 record["evidence"] = json.loads(record["evidence"])
+                record["blocker"] = cls._normalize_blocker(record["blocker"])
                 item["checkpoints"].append(record)
             item["latestCheckpoint"] = item["checkpoints"][-1] if item["checkpoints"] else None
             dispatch = db.execute("""SELECT * FROM directive_events WHERE workspace=?
@@ -820,7 +862,7 @@ class Store(OperationsMixin):
                 (workspace, item["id"]))]
             latest = item["latestCheckpoint"]
             item["handoffReady"] = bool(
-                item["status"] != "accepted" and backup and latest and backup["agent"] != item["owner"] and latest["owner"] == item["owner"]
+                item["status"] not in ("accepted", "completed") and backup and latest and backup["agent"] != item["owner"] and latest["owner"] == item["owner"]
                 and not any(t["checkpoint_id"] == latest["id"] for t in item["transfers"])
                 and owner_status and owner_status["availability"] == "unavailable")
             item["eligibleSuccessors"] = []
@@ -1475,9 +1517,11 @@ class Store(OperationsMixin):
                     raise Conflict("Record manual dispatch before filing an engineering handoff")
                 if linked_revision["candidate_sha"] == task["candidate"]:
                     raise Conflict("The engineering handoff must use a separate candidate SHA")
-                owner = db.execute("""SELECT owner FROM hub_work_items WHERE source_workspace=?
+                owner = db.execute("""SELECT owner,status FROM hub_work_items WHERE source_workspace=?
                     AND source_directive_id=? AND source_revision=?""",
                     (workspace, directive_id, directive_revision)).fetchone()
+                if owner and owner["status"] == "completed":
+                    raise Conflict("Operational assignment closed. File a new directive for engineering work.")
                 if owner and self.assignments_on_dispatch and studio_ops.active_run(db, workspace, f"directive-{directive_id}-r{directive_revision}"):
                     raise Conflict("Record the execution outcome before submitting a candidate")
                 if owner:
@@ -1739,6 +1783,9 @@ class Store(OperationsMixin):
             if not db.execute("SELECT 1 FROM hub_work_items WHERE workspace=? AND id=?",
                               (workspace, task_id)).fetchone():
                 raise KeyError("Project task not found")
+            if db.execute("SELECT 1 FROM hub_work_items WHERE workspace=? AND id=? AND status='completed'",
+                          (workspace, task_id)).fetchone():
+                raise Conflict("Operational assignment closed")
             existing = db.execute("""SELECT * FROM task_authorizations WHERE
                 workspace=? AND task_id=? AND agent=? AND role='successor'""",
                 (workspace, task_id, agent)).fetchone()
@@ -1750,6 +1797,11 @@ class Store(OperationsMixin):
                 (workspace, task_id, agent, source.strip(), datetime.now(timezone.utc).isoformat()))
             return dict(db.execute("SELECT * FROM task_authorizations WHERE id=?",
                                    (cursor.lastrowid,)).fetchone())
+
+    @staticmethod
+    def _normalize_blocker(value):
+        text = (value or "").strip()
+        return "" if text.casefold().rstrip(".") in {"none", "n/a", "no blocker", "no blockers"} else text
 
     def create_checkpoint(self, workspace, request):
         if not isinstance(request, dict):
@@ -1767,6 +1819,8 @@ class Store(OperationsMixin):
                                     (next_action, "Next action", 1000)):
             if not isinstance(value, str) or not value.strip() or len(value) > limit:
                 raise ValueError(f"{label} must be 1 to {limit} characters")
+        if isinstance(blocker, str):
+            blocker = self._normalize_blocker(blocker)
         if not isinstance(blocker, str) or len(blocker) > 1000:
             raise ValueError("Blocker must be 1000 characters or fewer")
         limit_reached = request.get("limitReached") in (True, "on", "true")
@@ -1935,6 +1989,8 @@ class Store(OperationsMixin):
         item = next((entry for entry in data["hubWorkItems"] if entry["id"] == task_id), None)
         if not item:
             raise KeyError("Project task not found")
+        if item["status"] == "completed":
+            raise Conflict("Operational work is complete. File a new directive to resume.")
         if item["status"] == "accepted":
             raise Conflict("This assignment is accepted; register a new candidate before resuming work")
         backup = item["backup"] or {}

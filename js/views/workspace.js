@@ -36,6 +36,7 @@ const label = (value) => ({
   'permission-required': 'Human permission required',
   'sent': 'Handoff recorded',
   'pass': 'Pass',
+  'completed': 'Completed',
   'accepted': 'Accepted',
   'revision-requested': 'Revision requested',
   'rejected': 'Rejected',
@@ -412,6 +413,7 @@ const backupName = (backup) => (backup?.agent === 'claude' ? 'Claudius' : agentN
 
 function backupPanel(item) {
   if (!item.backup) return '';
+  if (item.status === 'completed') return '';
   if (item.status === 'accepted') return '<p class="dim">Accepted assignment. Register a new candidate to resume work.</p>';
   const name = backupName(item.backup);
   const handedOff = item.owner === item.backup.agent && item.transfers.some((t) => t.successor === item.backup.agent);
@@ -1024,7 +1026,7 @@ function projectTaskPage(desk) {
       ${items.length ? items.map((item) => {
         const sourceHref = `?project=${encodeURIComponent(item.source_workspace)}&directive=${item.source_directive_id}#hub-directives`;
         const latest = item.latestCheckpoint;
-        const canTransfer = item.status !== 'accepted' && latest && latest.owner === item.owner &&
+        const canTransfer = !['completed', 'accepted'].includes(item.status) && latest && latest.owner === item.owner &&
           !item.transfers.some((transfer) => transfer.checkpoint_id === latest.id);
         return `<section class="specimen-plate plate-corner hub-plate hub-work-item" id="work-${esc(item.id)}">
           <div class="eyebrow res">${esc(label(item.status))} · Current owner: ${esc(agentName(item.owner))}</div>
@@ -1041,6 +1043,7 @@ function projectTaskPage(desk) {
           ${item.authorizations.length ? `<ul class="hub-file-list">${item.authorizations.map((authorization) =>
             `<li>${esc(agentName(authorization.agent))} · ${esc(authorization.role)} · ${esc(authorization.source)}</li>`).join('')}</ul>`
             : '<p class="dim">No project/task authorizations recorded.</p>'}
+          ${CXP ? operationalCompletion(item) : ''}
           <h3>Checkpoint history</h3>
           ${item.checkpoints.length ? `<ol class="hub-file-list">${item.checkpoints.map((checkpoint) => {
             const transfer = item.transfers.find((record) => record.checkpoint_id === checkpoint.id);
@@ -1069,7 +1072,7 @@ function projectTaskPage(desk) {
             <label>Director’s transfer reason<textarea name="reason" required maxlength="1000" rows="2"></textarea></label>
             <button class="btn pri" type="submit">Confirm transfer and resume</button>
           </form>` : ''}` : ''}
-          ${item.status !== 'accepted' ? `<div class="hub-spread">
+          ${!['completed', 'accepted'].includes(item.status) ? `<div class="hub-spread">
             <details class="hub-capacity-editor"><summary>Authorize a task successor</summary>
               <form data-hub-form="authorize-successor" class="hub-form">
                 <input type="hidden" name="taskId" value="${esc(item.id)}">
@@ -1087,7 +1090,7 @@ function projectTaskPage(desk) {
                 <label>Exact revision<input name="revision" required maxlength="160" value="${esc(item.revision || '')}"></label>
                 <label>Completed work<textarea name="completed" required maxlength="4000" rows="3"></textarea></label>
                 <label>Outstanding checks<textarea name="outstanding" required maxlength="4000" rows="3"></textarea></label>
-                <label>Blocker, if any<textarea name="blocker" maxlength="1000" rows="2"></textarea></label>
+                <label>Blocker, if any<textarea placeholder="Leave blank if there is no blocker" name="blocker" maxlength="1000" rows="2"></textarea></label>
                 <label>Next action<textarea name="nextAction" required maxlength="1000" rows="2"></textarea></label>
                 <label>Evidence references<textarea name="evidence" required maxlength="3000" rows="3"
                   placeholder="One reference per line"></textarea></label>
@@ -1096,7 +1099,7 @@ function projectTaskPage(desk) {
                 <button class="btn pri" type="submit">Record checkpoint</button>
               </form>
             </details>
-          </div>` : '<p class="dim">This assignment is accepted. Register a new candidate to resume work.</p>'}
+          </div>` : item.status === 'completed' ? '' : '<p class="dim">This assignment is accepted. Register a new candidate to resume work.</p>'}
         </section>`;
       }).join('') : '<section class="specimen-plate hub-plate"><p class="dim">No Hub work items are registered.</p></section>'}
       ${capacityPanel()}
@@ -1249,6 +1252,30 @@ export function keyForSave(form, route, body, alreadyConfirmed = false) {
   return key;
 }
 
+function operationalCompletion(item) {
+  const cp = item.latestCheckpoint;
+  const receipt = item.completion;
+  if (receipt) return `<h3>Operational work completed</h3>
+    <p>Director · ${esc(stamp(receipt.recorded))} · checkpoint #${receipt.checkpoint_id}</p>
+    <p>${esc(receipt.outcome)}</p><p>Evidence · ${esc(receipt.evidence)}</p>
+    <p class="dim">No software candidate was accepted. File a new directive for further work.</p>`;
+  if (item.status !== 'checkpointed' || item.candidateId || !cp || !item.acknowledgement ||
+      cp.owner !== item.owner || cp.blocker || item.handoffReady || item.runs?.[0]?.state === 'running') return '';
+  return `<details class="hub-capacity-editor"><summary>Complete non-development work</summary>
+    <p>Director only. Review checkpoint #${cp.id} and its remaining checks before closing this assignment.</p>
+    <p><b>Outstanding at checkpoint</b> ${esc(cp.outstanding)}</p>
+    <form data-hub-form="complete" class="hub-form">
+      <input type="hidden" name="taskId" value="${esc(item.id)}">
+      <input type="hidden" name="owner" value="${esc(item.owner)}">
+      <input type="hidden" name="checkpointId" value="${cp.id}">
+      <label>Final outcome and any follow-up<textarea name="outcome" required maxlength="2000"></textarea></label>
+      <label>Evidence reference<textarea name="evidence" required maxlength="1000"></textarea></label>
+      <label class="hub-check"><input name="noDeliverable" type="checkbox" required>
+        I confirm this assignment has no software deliverable requiring QA or acceptance.</label>
+      <button type="submit" class="btn pri">Complete assignment</button>
+    </form></details>`;
+}
+
 export async function submit(form, render) {
   const button = form.querySelector('button[type="submit"]');
   const formView = location.hash;
@@ -1259,6 +1286,7 @@ export async function submit(form, render) {
     permission: `${base}/studio/permission`, threshold: `${base}/studio/threshold`, hold: `${base}/studio/hold`, capacity: '/api/capacity',
     'project-status': `${base}/project-status`,
     'authorize-successor': `${base}/authorizations`,
+    complete: `${base}/studio/complete`,
     checkpoint: `${base}/checkpoints`,
     'backup-handoff': `${base}/assignments/${encodeURIComponent(payload.taskId || '')}/handoff`,
   };
@@ -1273,6 +1301,10 @@ export async function submit(form, render) {
       for (const k of ['observedAt', 'resetsAt']) if (payload[k]) payload[k] = new Date(payload[k]).toISOString();
     } else if (formType === 'backup-handoff') {
       delete payload.taskId;
+    } else if (formType === 'complete') {
+      if (!confirm('Close this assignment as Director? Further work requires a new directive. This does not accept a build.')) return;
+      Object.assign(payload, {confirmed: true, recordedBy: 'director', checkpointId: Number(payload.checkpointId),
+        noDeliverable: payload.noDeliverable === 'on'});
     } else if (formType === 'checkpoint') {
       payload.limitReached = payload.limitReached === 'on';
       payload.evidence = payload.evidence.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);

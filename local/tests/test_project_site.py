@@ -29,7 +29,7 @@ class SiteManifest(unittest.TestCase):
         site = manifest["site"]
         self.assertEqual((site["name"], site["url"]), ("MycoHub", "http://127.0.0.1:8792/"))
         self.assertTrue(site["checkout"].startswith(os.path.expanduser("~")))
-        self.assertEqual(manifest["tracker"]["label"], "MycoHub")
+        self.assertNotIn("tracker", manifest)
 
     def test_the_hub_project_is_the_platform_and_mycoquest_comes_first(self):
         projects = {c["id"]: c for c in load_configs("createxp-hub")}

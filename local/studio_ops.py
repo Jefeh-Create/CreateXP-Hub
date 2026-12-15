@@ -34,7 +34,13 @@ def create_tables(db):
         agent TEXT NOT NULL, qualification TEXT NOT NULL, actor TEXT NOT NULL, recorded TEXT NOT NULL,
         PRIMARY KEY(workspace,directive_id,revision,agent),
         FOREIGN KEY(workspace,directive_id,revision) REFERENCES directive_revisions(workspace,directive_id,revision))""")
-    for table in ("studio_permissions","studio_decisions","studio_holds","studio_runs","studio_thresholds","studio_capacity_sources"):
+    db.execute("""CREATE TABLE IF NOT EXISTS studio_completions (
+        workspace TEXT NOT NULL, task_id TEXT NOT NULL, checkpoint_id INTEGER NOT NULL UNIQUE
+        REFERENCES hub_checkpoints(id), outcome TEXT NOT NULL, evidence TEXT NOT NULL,
+        actor TEXT NOT NULL CHECK(actor='director'), recorded TEXT NOT NULL,
+        PRIMARY KEY(workspace,task_id),
+        FOREIGN KEY(workspace,task_id) REFERENCES hub_work_items(workspace,id))""")
+    for table in ("studio_completions","studio_permissions","studio_decisions","studio_holds","studio_runs","studio_thresholds","studio_capacity_sources"):
         for verb in ("UPDATE","DELETE"):
             db.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_no_{verb} BEFORE {verb} ON {table}
                 BEGIN SELECT RAISE(ABORT,'Studio history is append-only'); END""")

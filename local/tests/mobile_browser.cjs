@@ -1,0 +1,47 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+(async () => {
+  const browser = await chromium.launch({channel:'chrome', headless:true});
+  try {
+    const page = await browser.newPage({isMobile:true, hasTouch:true});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.setDefaultTimeout(6000);
+    const project = process.argv[2] + '/?project=';
+    await page.goto(project + 'mycohub#project-overview');
+    const card = page.locator('.cxp-need-link').first();
+    await card.waitFor();
+    for (const width of [360,412,915,980,1280]) {
+      await page.setViewportSize({width, height:800});
+      const sizes = await card.evaluate(el => [document.documentElement.scrollWidth, innerWidth,
+        el.querySelector('.cxp-need-main').clientWidth, el.clientWidth, el.scrollWidth]);
+      console.log(width, sizes);
+      assert(sizes[0] <= sizes[1]+1 && sizes[2] >= 160 && sizes[4] <= sizes[3]+1);
+    }
+    await page.setViewportSize({width:412,height:860});
+    await page.goto(project + 'mycoquest-undergrowth#project-overview');
+    await page.getByText('Managed in Studio').first().waitFor();
+    assert(!/8792|MycoHub not running/.test(await page.locator('body').innerText()));
+    await page.goto(project + 'mycohub#hub-tasks');
+    const cp = page.locator('form[data-hub-form="checkpoint"]').first();
+    await page.getByText('Record a verified checkpoint',{exact:true}).first().click();
+    for (const [name,value] of Object.entries({completed:'Mobile checks',outstanding:'Review',blocker:'None',
+        nextAction:'Close',evidence:'Browser fixture'})) await cp.locator('[name='+name+']').fill(value);
+    await cp.locator('button[type=submit]').click();
+    await page.getByText('Complete non-development work',{exact:true}).first().click();
+    const form = page.locator('form[data-hub-form="complete"]').first();
+    await form.locator('[name=outcome]').fill('Fixture closed');
+    await form.locator('[name=evidence]').fill('Browser fixture');
+    await form.locator('[name=noDeliverable]').check();
+    page.once('dialog', dialog => dialog.accept());
+    await form.locator('button[type=submit]').click();
+    await page.getByText('Operational work completed',{exact:true}).waitFor();
+    await page.reload();
+    await page.getByText('Fixture closed',{exact:true}).waitFor();
+    assert.equal(await cp.count(),0);
+    await page.goto(project + 'mycohub#project-overview');
+    await page.getByText('Operational work completed: Mobile operation readiness test',{exact:true}).first().waitFor();
+    assert.deepEqual(errors,[]);
+    console.log('Browser checks passed');
+  } finally { await browser.close(); }
+})().catch(e => {console.error(e); process.exitCode=1;});

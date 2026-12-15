@@ -30,7 +30,7 @@ const KIND = {
   permission: ['Permission', 'warn']
 };
 const CATEGORY = {
-  directive: 'Directive', approval: 'Approval', dispatch: 'Dispatch', checkpoint: 'Checkpoint',
+  directive: 'Directive', approval: 'Approval', dispatch: 'Dispatch', checkpoint: 'Checkpoint', completion: 'Completed',
   handoff: 'Handoff', session: 'Session', availability: 'Availability', qa: 'QA', return: 'Return'
 };
 
@@ -163,6 +163,7 @@ function crewCard(member) {
 
 function health(project) {
   const status = project.workspaceStatus;
+  if (!status?.service && project.manifest?.site) return '<span class="cxp-health none">Managed in Studio</span>';
   if (!status?.service) return '<span class="cxp-health none">No linked service</span>';
   const online = status.serviceStatus?.online;
   return `<span class="cxp-health ${online ? 'up' : 'down'}"><span aria-hidden="true"></span>${esc(status.serviceLabel || 'Service')} · ${online ? 'online' : 'not responding'}</span>`;
@@ -179,6 +180,9 @@ function checkout(status) {
 function siteActions(project) {
   const site = project.manifest?.site;
   if (!site) return '';
+  if (!project.workspaceLink?.service) {
+    return `<button class="btn ghost" type="button" data-act="cxp-build-site" data-project="${esc(project.id)}" data-site="${esc(site.name)}">Build friends' copy</button>`;
+  }
   const online = project.workspaceStatus?.serviceStatus?.online;
   return `<span class="cxp-site-state ${online ? 'on' : 'off'}">${esc(site.name)} ${online ? 'running' : 'not running'}</span>
     <a class="btn" href="${esc(site.url)}#overview" target="_blank" rel="noopener noreferrer">Open ${esc(site.name)} ${icon('ext')}</a>

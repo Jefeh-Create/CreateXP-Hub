@@ -15,7 +15,7 @@ export function usageText(row) {
 }
 
 export function deskBlockers(workspace) {
-  const rows = workspace.hubWorkItems.filter(item => item.status !== 'accepted' &&
+  const rows = workspace.hubWorkItems.filter(item => !['completed', 'accepted'].includes(item.status) &&
     item.latestCheckpoint?.blocker && item.latestCheckpoint.owner === item.owner &&
     !item.transfers.some(t => t.checkpoint_id === item.latestCheckpoint.id));
   if (!rows.length) return '';
@@ -34,7 +34,7 @@ export function executionForm(item) {
     <p>These are operator reports. A dispatch receipt records delivery separately.</p>
     <ol>${history.map(row => `<li>${esc(row.state)} · ${esc(row.owner)} · recorded by ${esc(row.reporter)} · ${esc(row.run_ref)} · ${esc(stamp(row.recorded))}
       <p>${esc(row.repository)} · ${esc(row.branch)}</p><p>${esc(row.evidence)}</p></li>`).join('')}</ol>
-    ${item.status === 'accepted' ? '' : `<form class="hub-form" data-hub-form="runs">
+    ${['completed', 'accepted'].includes(item.status) ? '' : `<form class="hub-form" data-hub-form="runs">
     <input type="hidden" name="taskId" value="${esc(item.id)}"><input type="hidden" name="owner" value="${esc(item.owner)}">
     ${open ? `<input type="hidden" name="expectedRun" value="${history[0].id}"><label>Outcome<select name="state"><option>finished</option><option>interrupted</option><option>failed</option></select></label>` :
       `<input type="hidden" name="state" value="running"><label>Run or session reference<input required name="runRef" maxlength="200"></label><label>Working branch<input required name="branch" maxlength="200" value="${esc(item.branch || '')}"></label>`}

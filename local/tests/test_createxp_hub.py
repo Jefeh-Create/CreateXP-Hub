@@ -46,7 +46,7 @@ class CreateXPHub(unittest.TestCase):
         for project in projects:
             self.assertTrue(project["workspaceLink"]["path"])
             self.assertTrue(project["repository"].startswith("https://github.com/Jefeh-Create/"))
-        self.assertEqual(projects[0]["workspaceLink"]["service"], "http://127.0.0.1:8792/")
+        self.assertNotIn("service", projects[0]["workspaceLink"])
 
     def test_dispatch_requires_a_recorded_method(self):
         directive_id = self.file_and_approve()
@@ -209,7 +209,8 @@ class CreateXPHub(unittest.TestCase):
         self.assertIn(b'name="createxp-hub"', get("/")[1])
         with patch("server.urlopen", side_effect=OSError("offline")):
             projects = json.loads(get("/api/projects")[1])
-        self.assertEqual(projects[0]["workspaceStatus"]["serviceStatus"], {"online": False})
+        self.assertIsNone(projects[0]["workspaceStatus"]["serviceStatus"])
+        self.assertEqual(projects[1]["workspaceStatus"]["serviceStatus"], {"online": False})
         self.assertIn("activeWorkspaces", projects[1]["workspaceStatus"])
         self.assertEqual(json.loads(get("/api/assignments")[1]), [])
 
