@@ -26,7 +26,7 @@ export function kpis(data, health, projectList) {
     crewConnected: crew.filter((member) => member.connected).length,
     crewWorking: crew.filter((member) => member.currentAssignment).length,
     crewTotal: crew.length,
-    experiences: projectList.length,
+    services: projectList.filter(project => project.workspaceLink?.service || project.workspaceStatus?.serviceStatus).length,
     online: projectList.filter((project) => project.workspaceStatus?.serviceStatus?.online).length,
     build: health?.buildInfo ? { short: health.buildInfo.short, state: health.buildInfo.state } : null
   };

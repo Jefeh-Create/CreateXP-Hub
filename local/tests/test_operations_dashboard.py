@@ -47,11 +47,16 @@ class Figures(unittest.TestCase):
     }
     PROJECTS = [{"workspaceStatus": {"serviceStatus": {"online": True}}}, {"workspaceStatus": None}]
 
+    def test_offline_links_count_but_internal_projects_do_not(self):
+        projects = self.PROJECTS + [{"workspaceLink": {"service": "http://127.0.0.1:8810/"}}]
+        k = run(f"ops.kpis({json.dumps(self.STUDIO)}, null, {json.dumps(projects)})")
+        self.assertEqual((k["online"], k["services"]), (1, 2))
+
     def test_kpis_are_sums_of_what_the_hub_reports(self):
         args = json.dumps([self.STUDIO, {"buildInfo": {"short": "abc1234", "state": "clean"}}, self.PROJECTS])
         k = run(f"ops.kpis(...{args})")
         self.assertEqual(k, {"needsYou": 3, "activeAssignments": 6, "openDirectives": 2, "crewConnected": 2,
-                             "crewWorking": 1, "crewTotal": 3, "experiences": 2, "online": 1,
+                             "crewWorking": 1, "crewTotal": 3, "services": 1, "online": 1,
                              "build": {"short": "abc1234", "state": "clean"}})
         self.assertIsNone(run(f"ops.kpis({json.dumps(self.STUDIO)}, null, [])")["build"])
 

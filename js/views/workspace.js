@@ -451,16 +451,26 @@ function backupPanel(item) {
     <p class="hub-meta">Standing backup: ${esc(item.backup.label || name)}</p>${body}</section>`;
 }
 
+function dispatchSummary(event) {
+  // Preserve the historical dispatch record without presenting an old state as current.
+  return event.detail.replace(/ Acknowledgement is pending[.]$/, '');
+}
+
 function workflowTrail(item) {
   const workflow = directiveWorkflow(item.source_directive_id);
   if (!workflow) return '';
   const steps = [];
+  if (item.acknowledgement) {
+    const ack = item.acknowledgement;
+    steps.push(['Manual', `Acknowledged by ${agentName(ack.actor)} · ${ack.detail}`, ack.recorded]);
+  }
+  if (item.completion) steps.push(['Manual', 'Director completed operational work', item.completion.recorded]);
   const first = workflow.revisions[0];
   steps.push(['Manual', `Directive #${workflow.id} filed by the director`, first?.recorded]);
   for (const event of workflow.events.filter((entry) => entry.revision === item.source_revision)) {
     if (event.kind === 'approved') steps.push(['Manual', `Revision ${event.revision} approved by the director`, event.recorded]);
     if (event.kind === 'manual-dispatch') {
-      steps.push(['Manual', `Packet sent outside the Hub and recorded: ${event.detail}`, event.recorded]);
+      steps.push(['Manual', `Packet sent outside the Hub and recorded: ${dispatchSummary(event)}`, event.recorded]);
       steps.push(['Automatic', `Assignment opened with an owner authorization citing ${event.dispatch_id}`, event.recorded]);
       const backupAuth = item.authorizations.find((entry) => entry.role === 'successor' && entry.source.startsWith('Standing backup'));
       if (backupAuth) steps.push(['Automatic', `${backupName(item.backup)} authorized as standing backup`, backupAuth.recorded_at]);
@@ -1036,7 +1046,10 @@ function projectTaskPage(desk) {
             <dt>Branch</dt><dd><code>${esc(item.branch || 'Not recorded')}</code></dd>
             <dt>Revision</dt><dd><code>${esc(item.revision || 'Not recorded')}</code></dd>
           </dl>
-          ${item.dispatch ? `<p class="hub-meta">Dispatched ${esc(stamp(item.dispatch.recorded))} · ${esc(item.dispatch.detail)}</p>` : ''}
+          ${item.dispatch ? `<p class="hub-meta">Dispatched ${esc(stamp(item.dispatch.recorded))} · ${esc(dispatchSummary(item.dispatch))}</p>
+            <p class="hub-meta">${item.acknowledgement
+              ? `Delivered · Acknowledged by ${esc(agentName(item.acknowledgement.actor))} · ${esc(stamp(item.acknowledgement.recorded))}`
+              : 'Awaiting acknowledgment'}</p>` : ''}
           ${CXP ? backupPanel(item) : ''}
           ${CXP ? workflowTrail(item) + executionForm(item) : ''}
           <h3>Explicit project/task authorizations</h3>

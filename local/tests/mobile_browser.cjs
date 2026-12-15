@@ -27,6 +27,8 @@ const assert = require('node:assert/strict');
     await page.getByText('Record a verified checkpoint',{exact:true}).first().click();
     for (const [name,value] of Object.entries({completed:'Mobile checks',outstanding:'Review',blocker:'None',
         nextAction:'Close',evidence:'Browser fixture'})) await cp.locator('[name='+name+']').fill(value);
+    const work = await page.locator('.hub-work-item').first().innerText();
+    assert(work.includes('Delivered · Acknowledged by') && !work.includes('Acknowledgement is pending'));
     await cp.locator('button[type=submit]').click();
     await page.getByText('Complete non-development work',{exact:true}).first().click();
     const form = page.locator('form[data-hub-form="complete"]').first();

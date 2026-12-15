@@ -363,7 +363,7 @@ function kpiStrip(k) {
     ${tile('Active assignments', k.activeAssignments, '#project-board')}
     ${tile('Crew assigned', k.crewWorking, '#cxp-agents', { small: ` / ${k.crewConnected} connected` })}
     ${tile('Open directives', k.openDirectives, '#cxp-inbox')}
-    ${tile('Experiences online', k.online, '#cxp-projects', { small: ` / ${k.experiences}` })}
+    ${tile('Services online', k.online, '#cxp-projects', { small: ` / ${k.services}` })}
     ${tile('Hub build', build, '#project-settings', { small: k.build ? ` ${esc(BUILD_KPI[k.build.state] || k.build.state)}` : '', tone: k.build?.state === 'clean' ? 'ok' : 'warn' })}
   </nav>`;
 }
