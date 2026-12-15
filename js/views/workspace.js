@@ -210,12 +210,13 @@ function directiveHistory(entry, workflow, revision) {
     recorded: item.recorded, markup: `<li><strong>Revision ${item.revision} filed</strong>
       · ${esc(item.actor === 'director' ? 'Director' : item.actor)} · ${esc(stamp(item.recorded))}</li>`
   }));
+  const delivered = new Set(workflow.events.filter(e => e.kind === 'acknowledged').map(e => e.revision));
   for (const event of workflow.events) {
     const actor = actorName(event.actor);
     let text;
     if (event.kind === 'approved') text = `Approved by ${actor} · revision ${event.revision}`;
     else if (event.kind === 'manual-dispatch') text = CXP
-      ? `Manually dispatched by ${actor} · revision ${event.revision} · ${event.detail} · dispatch ID ${event.dispatch_id}`
+      ? `Manually dispatched by ${actor} · revision ${event.revision} · ${delivered.has(event.revision) ? dispatchSummary(event) : event.detail} · dispatch ID ${event.dispatch_id}`
       : `Manually dispatched by ${actor} · revision ${event.revision} · dispatch ID ${event.dispatch_id} · awaiting Claudius acknowledgement`;
     else if (event.kind === 'acknowledged') text = CXP
       ? `Delivered · acknowledged by ${actor} · revision ${event.revision} · ${event.detail}`
@@ -462,7 +463,8 @@ function workflowTrail(item) {
   const steps = [];
   if (item.acknowledgement) {
     const ack = item.acknowledgement;
-    steps.push(['Manual', `Acknowledged by ${agentName(ack.actor)} · ${ack.detail}`, ack.recorded]);
+    const mode = ack.recordedBy === 'director' ? 'Manual' : ack.recordedBy === ack.actor ? 'Agent' : 'Unspecified';
+    steps.push([mode, `Acknowledged by ${agentName(ack.actor)} · ${ack.detail}`, ack.recorded]);
   }
   if (item.completion) steps.push(['Manual', 'Director completed operational work', item.completion.recorded]);
   const first = workflow.revisions[0];
@@ -1267,6 +1269,7 @@ export function keyForSave(form, route, body, alreadyConfirmed = false) {
 
 function operationalCompletion(item) {
   const cp = item.latestCheckpoint;
+  if (item.completionIssue) return `<p class="hub-meta" role="alert"><b>Record needs review</b> ${esc(item.completionIssue)}</p>`;
   const receipt = item.completion;
   if (receipt) return `<h3>Operational work completed</h3>
     <p>Director · ${esc(stamp(receipt.recorded))} · checkpoint #${receipt.checkpoint_id}</p>

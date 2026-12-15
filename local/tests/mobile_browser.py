@@ -12,7 +12,8 @@ def main():
     fixture = MobileCompletion()
     fixture.setUp()
     try:
-        fixture.ack()
+        fixture.store.acknowledge_directive(fixture.project, fixture.did,
+            dict(revision=1, agent="copilot", recordedBy="copilot"))
         with fixture.store.transaction() as db:
             db.execute("UPDATE hub_work_items SET title=?", ("Mobile operation readiness test",))
         fixture.record("Waiting for a verified phone check")

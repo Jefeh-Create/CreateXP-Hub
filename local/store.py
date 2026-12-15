@@ -565,6 +565,12 @@ class Store(OperationsMixin):
                 })
             for item in data["hubWorkItems"]:
                 cp = item["latestCheckpoint"]
+                if item.get("completionIssue"):
+                    items.append(dict(kind="blocker", project=project, projectName=name, agent=item["owner"],
+                                      title=item["title"], detail=item["completionIssue"],
+                                      since=cp["recorded_at"] if cp else None, action="Review completion history",
+                                      href=self._href(project, "hub-tasks", work=item["id"])))
+                    continue
                 if (self.assignments_on_dispatch and item["status"] not in ("accepted", "completed") and cp and cp["blocker"]
                         and cp["owner"] == item["owner"] and not item["handoffReady"]
                         and not any(t["checkpoint_id"] == cp["id"] for t in item["transfers"])):
@@ -697,7 +703,11 @@ class Store(OperationsMixin):
                              "none": f"Directive #{did}: no one available"}[route["kind"]]
                     add(data, f"route:{route['id']}", "dispatch", route["recorded"], title, route["reason"],
                         [route["from_agent"], route["to_agent"]], route["actor"] if route["actor"] != "hub" else "hub", href)
+                acknowledged = {e["revision"] for e in workflow["events"] if e["kind"] == "acknowledged"}
                 for event in workflow["events"]:
+                    detail = event["detail"]
+                    if event["kind"] == "manual-dispatch" and event["revision"] in acknowledged:
+                        detail = detail.removesuffix(" Acknowledgement is pending.")
                     recipient = by_revision.get(event["revision"], {}).get("agent")
                     category, title = {
                         "approved": ("approval", "Directive approved"),
@@ -707,7 +717,7 @@ class Store(OperationsMixin):
                         "dispatch-failed": ("dispatch", "Dispatch failed"),
                     }[event["kind"]]
                     add(data, f"directive-event:{event['id']}", category, event["recorded"],
-                        f"{title}: #{did}, revision {event['revision']}", event["detail"],
+                        f"{title}: #{did}, revision {event['revision']}", detail,
                         [recipient, event["actor"]], event["actor"], href)
             for entry in data["correspondence"]:
                 if entry["kind"] in ("research", "review", "implementation", "dispatch"):
@@ -803,6 +813,19 @@ class Store(OperationsMixin):
         if candidate and candidate["state"] == "accepted":
             raise Conflict("This assignment is accepted; register a new candidate before resuming work")
 
+    @staticmethod
+    def _ack_reporter(event):
+        # The immutable event stores the reporter in the server-generated prefix.
+        # Never infer attribution from a free-text note.
+        agent = event["actor"]
+        name = AGENTS.get(agent)
+        if name:
+            prefix = f"{name} confirmed it received revision {event['revision']}. Entered by "
+            for who, label in (("director", "the director"), (agent, name)):
+                if event["detail"].startswith(prefix + label + "."):
+                    return who
+        return None
+
     @classmethod
     def _hub_work_items_view(cls, db, workspace):
         items = []
@@ -817,9 +840,15 @@ class Store(OperationsMixin):
                                   "accepted": "accepted", "revision-requested": "revision-requested",
                                   "rejected": "rejected"}.get(linked["state"], item["status"])
             if item["status"] == "completed":
-                item["completion"] = dict(db.execute(
-                    "SELECT * FROM studio_completions WHERE workspace=? AND task_id=?",
-                    (workspace, item["id"])).fetchone())
+                receipt = db.execute("""SELECT c.* FROM studio_completions c
+                    JOIN hub_checkpoints p ON p.id=c.checkpoint_id
+                      AND p.workspace=c.workspace AND p.task_id=c.task_id
+                    WHERE c.workspace=? AND c.task_id=?""", (workspace, item["id"])).fetchone()
+                # Never fabricate evidence or reopen a closed item on a partial restore.
+                if receipt is None:
+                    item["completionIssue"] = "Completion receipt missing or inconsistent. Review the backup before trusting this assignment."
+                else:
+                    item["completion"] = dict(receipt)
             item["checkpoints"] = []
             for checkpoint in db.execute("""SELECT * FROM hub_checkpoints
                     WHERE workspace=? AND task_id=? ORDER BY id""", (workspace, item["id"])):
@@ -839,6 +868,8 @@ class Store(OperationsMixin):
                 (item["source_workspace"], item["source_directive_id"],
                  item["source_revision"])).fetchone() if item["source_directive_id"] else None
             item["acknowledgement"] = dict(acknowledgement) if acknowledgement else None
+            if acknowledgement:
+                item["acknowledgement"]["recordedBy"] = cls._ack_reporter(acknowledgement)
             if acknowledgement and db.execute("""SELECT name FROM sqlite_master
                     WHERE type='table' AND name='acknowledgement_starts'""").fetchone():
                 item["acknowledgement"]["start"] = OperationsMixin._start(None, db, item["source_workspace"],
