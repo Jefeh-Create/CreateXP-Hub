@@ -1071,3 +1071,22 @@ html.createxp-hub {
   .cxp-need-age { display: flex; align-items: baseline; gap: 8px; }
   .cxp-need-action { line-height: 1.45; }
 }
+
+/* Phones using a wide browser viewport still need room for assignment text. */
+@media screen and (max-width: 1024px) {
+  .createxp-hub .layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .createxp-hub .side { display: none; position: static; max-height: none; }
+  .createxp-hub .side.open { display: block; }
+  .createxp-hub .nav-toggle { display: inline-flex; }
+  .createxp-hub .side a, .createxp-hub .nav-toggle, .createxp-hub .btn,
+  .createxp-hub .cxp-tabs a, .createxp-hub select { min-height: 44px; }
+  .createxp-hub .hub-work-item :is(summary, .hub-check) { min-height: 44px; padding-block: 12px; cursor: pointer; }
+  .createxp-hub .hub-work-item :is(p, li, dd, label, summary, input, select, textarea, .btn) {
+    font-size: 1rem; line-height: 1.55; overflow-wrap: anywhere;
+  }
+  .createxp-hub .hub-work-item :is(code, .hub-meta, .hub-references dt) { font-size: .9375rem; }
+  .createxp-hub .hub-work-item .hub-directive-history { gap: .85rem; }
+  .createxp-hub .hub-work-item .hub-check input { width: 22px; height: 22px; flex-shrink: 0; }
+  .createxp-hub .hub-work-item .hub-spread { grid-template-columns: minmax(0, 1fr); }
+  .createxp-hub .hub-work-item textarea { min-height: 6rem; }
+}

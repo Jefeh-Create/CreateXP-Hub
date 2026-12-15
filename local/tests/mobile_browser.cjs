@@ -24,7 +24,21 @@ const assert = require('node:assert/strict');
     assert(!/8792|MycoHub not running/.test(await page.locator('body').innerText()));
     await page.goto(project + 'mycohub#hub-tasks');
     const cp = page.locator('form[data-hub-form="checkpoint"]').first();
-    await page.getByText('Record a verified checkpoint',{exact:true}).first().click();
+    const summary = page.getByText('Record a verified checkpoint',{exact:true}).first();
+    await summary.waitFor();
+    for (const width of [360,412,915,980]) {
+      await page.setViewportSize({width, height:800});
+      const nav = page.locator('#navToggle');
+      await nav.click();
+      await page.locator('#nav.open').waitFor();
+      await nav.click();
+      const metrics = await summary.evaluate(el => [el.offsetHeight, parseFloat(getComputedStyle(el).fontSize),
+        document.documentElement.scrollWidth, innerWidth]);
+      console.log(width, 'assignment', metrics);
+      assert(metrics[0] >= 44 && metrics[1] >= 16 && metrics[2] <= metrics[3]+1);
+    }
+    await page.setViewportSize({width:412,height:860});
+    await summary.click();
     for (const [name,value] of Object.entries({completed:'Mobile checks',outstanding:'Review',blocker:'None',
         nextAction:'Close',evidence:'Browser fixture'})) await cp.locator('[name='+name+']').fill(value);
     const work = await page.locator('.hub-work-item').first().innerText();
