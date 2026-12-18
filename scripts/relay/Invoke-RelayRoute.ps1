@@ -145,7 +145,7 @@ function Assert-Job($Job, [string]$FileName) {
     if ($Job.hop -gt $limit) { throw 'hop exceeds hop_limit.' }
 
     $counters = @('tokens_used', 'run_count', 'wall_clock_seconds')
-    Assert-Fields $Job.usage 'usage' (@('agent', 'model', 'cap_tokens', 'cap_runs', 'cap_minutes') + $counters)
+    Assert-Fields $Job.usage 'usage' (@('agent', 'model', 'cap_tokens', 'cap_runs', 'cap_minutes') + $counters) @('cap_budget_usd', 'cap_turns')
     if ($Job.usage.agent -isnot [string] -or $Job.usage.agent -cnotin $agents -or
         $Job.usage.model -isnot [string]) {
         throw 'usage requires a valid agent and a string model.'
@@ -159,6 +159,13 @@ function Assert-Job($Job, [string]$FileName) {
         $minutes -lt 0 -or [double]::IsInfinity($minutes)) {
         throw 'usage.cap_minutes must be a finite nonnegative number.'
     }
+    if ($Job.usage.PSObject.Properties['cap_budget_usd']) {
+        $budget = $Job.usage.cap_budget_usd
+        if (($budget -isnot [int] -and $budget -isnot [long] -and $budget -isnot [decimal] -and $budget -isnot [double]) -or $budget -le 0 -or [double]::IsInfinity($budget)) {
+            throw 'usage.cap_budget_usd must be a finite positive number.'
+        }
+    }
+    if ($Job.usage.PSObject.Properties['cap_turns']) { Assert-Count $Job.usage.cap_turns 'usage.cap_turns'; if ($Job.usage.cap_turns -lt 1) { throw 'usage.cap_turns must be positive.' } }
     if ($Job.hop -eq 0) {
         foreach ($name in $counters) {
             if ($Job.usage.$name -ne 0) { throw "usage.$name must start at zero." }

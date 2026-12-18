@@ -1,13 +1,15 @@
-# Directive 118 · Relay R1 handoff
+# Directive 119 · R2 handoff
 
-- Implemented the UTF-8 job contract and a PowerShell file router in `Invoke-RelayRoute.ps1`. Test cases are in `Test-RelayRoute.ps1`.
-- Stage complete `<job_id>.json` files directly in `C:\Users\jeyma\MycoQuest-Overnight\schedules\Relay` or use `-RelayRoot` for an isolated queue. Publish by renaming a temporary file after writing it.
-- The router creates the four agent inboxes, `outbox`, `done` and `needs-jeffry`. It routes by `for` and records each action in `relay.log`.
-- Rejected jobs move to `needs-jeffry` with a filename-based `.reason.txt` sidecar. Name collisions get numbered suffixes. Secret-pattern screening is heuristic and logs omit rejected field names and values.
-- An omitted `hop_limit` defaults to 4. Counters start at zero. Usage caps, `gate` and `next_for` are metadata in R1.
-- Agents can create `outbox/<job_id>/handoff.md` with what changed, files, tests and results, and the next step in 20 lines or fewer.
-- Windows PowerShell 5.1 passed 12 routing cases and the repeat-run check. Grep and PowerShell command inspection found no agent CLI or model invocation.
-- Hub regression suite passed 170 of 171. The failure reproduced with the baseline Hub code and fixtures, where a dated Copilot observation returns `stale` and the test expects `unknown`.
-- Queue validation used a temporary root inside `C:\Users\jeyma\CreateXP-Hub-relay-r1`.
-- Branch `relay/r1-job-format` remains at `b229840`. Git staging was blocked by the sandbox and the approval request failed.
-- Next step is Jeffry's review of the R1 format and local commit before R2.
+- Implemented the opt-in R2 watcher; it only auto-wakes review, research and sort jobs. Build/docs and unverified plan terms route to `needs-jeffry`.
+- Watcher: `Invoke-RelayAutoWake.ps1`; it uses `relay-state.json` for daily caps, a per-project exclusive lock, `relay-usage.jsonl`, and `outbox/<job_id>/` partial/final output.
+- Fake tests: `Test-RelayAutoWake.ps1` and `Test-FakeRelayAgent.ps1`; no real agent command was started.
+- Updated `Invoke-RelayRoute.ps1` to accept optional usage fields `cap_budget_usd` and `cap_turns` for Claude’s native limits; existing R1 fields and routing remain intact.
+- R1 router test: PASS (12 routing decisions, rerun idempotence). R2 fake watcher test: PASS (review, build/docs refusal, used cap_runs, time/token stops, daily cap, JSONL and duplicate prevention). `git diff --check`: PASS.
+- Claude: [`--max-budget-usd`, `--max-turns`, and plan mode](https://code.claude.com/docs/en/cli-reference) documented; subscription terms for unattended scripted use not verified; keep manual.
+- Codex: installed CLI/help unavailable here; no spend/turn flag verified. [Read-only exec and output-file options](https://developers.openai.com/cookbook/examples/codex/build_iterative_repair_loops) documented, but subscription terms unverified; keep manual.
+- Gemini: [plan mode and JSON output](https://geminicli.com/docs/cli/plan-mode/) documented, but unattended plan terms unverified; keep manual.
+- Qwen: not enabled in R2; manual.
+- No plan terms or account-level permission were confirmed for any provider. Watcher defaults to refusing real runs unless terms are explicitly marked verified; Jeffry must review and start any first live run.
+- Next: director reviews R2 and independently verifies each provider’s plan terms before enabling a live run.
+- Worktree: `C:\Users\jeyma\CreateXP-Hub-relay-r2`, branch `relay/r2-autowake`, based on `e444e5541ff53f7a32edf6458edf1420e94d28f4`.
+- Commit was authorized after passing tests, but Git could not create the shared worktree index lock outside the writable workspace; commit remains pending approval. No push or merge occurred.
