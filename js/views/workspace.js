@@ -1554,6 +1554,16 @@ export async function submit(form, render) {
       : 'Filed in Create XP Hub') : 'Filed in MycoHub');
   } catch (error) {
     const message = posted ? 'Saved, but refresh failed. Retry to reconnect without creating another entry.' : error.message;
+    if (form.dataset.hubForm === 'launch-gemini' && /Gemini did not complete the directive/.test(error.message)) {
+      clearPending(form);
+      try {
+        workspace = await request(base);
+        if (formView === location.hash) {
+          keepDirectiveOpen(Number(form.elements.namedItem('directiveId')?.value));
+          render();
+        }
+      } catch { /* The failed run receipt remains available after refresh. */ }
+    }
     formStatus(form, {message});
     toast(message, 6500);
   } finally {

@@ -53,10 +53,13 @@ def launch(store, workspace, directive_id, revision):
     prompt = (f"Create XP Studio directive #{directive_id}, revision {revision}. "
               "Follow the approved instructions below. Do not write to Studio.\n\n"
               f"{packet['body']}")
+    message = json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
     try:
         result = subprocess.run(
-            [executable, "--mode", "plan", "--output-format", "json", "--print", prompt],
-            cwd=project, capture_output=True, text=True, encoding="utf-8", timeout=900,
+            [executable, "--mode", "plan", "--input-format", "stream-json",
+             "--output-format", "stream-json"],
+            cwd=project, input=message, capture_output=True, text=True,
+            encoding="utf-8", timeout=900,
             check=False,
         )
     except subprocess.TimeoutExpired as error:
@@ -64,19 +67,23 @@ def launch(store, workspace, directive_id, revision):
     except OSError as error:
         result = subprocess.CompletedProcess([executable], 1, "", f"Could not start Gemini: {error}")
     try:
-        answer = json.loads(result.stdout.lstrip("\ufeff"))
-    except json.JSONDecodeError as error:
-        answer = {"status": "ERROR", "response": "", "error": str(error)}
+        events = [json.loads(line.lstrip("\ufeff")) for line in result.stdout.splitlines() if line.strip()]
+        answer = next(event["result"] for event in reversed(events) if event.get("event") == "result")
+    except (json.JSONDecodeError, KeyError, StopIteration) as error:
+        answer = {"status": "ERROR", "response": "", "error": f"Missing result event: {error}"}
     if not isinstance(answer, dict):
         answer = {"status": "ERROR", "response": "", "error": "Invalid CLI result"}
     run_id = uuid.uuid4().hex
+    diagnostic = result.stderr[-4000:]
+    if "Authentication required" in diagnostic or "authentication failed or timed out" in diagnostic:
+        diagnostic = "Antigravity sign-in required. Run 'agy login' on the Studio host."
     receipt = {
         "runId": run_id, "workspace": workspace, "directiveId": directive_id,
         "revision": revision, "recorded": datetime.now(timezone.utc).isoformat(),
         "exitCode": result.returncode,
         "conversationId": answer.get("conversation_id"),
         "usage": answer.get("usage"), "deniedActions": answer.get("denied_actions") or [],
-        "response": answer.get("response") or "", "stderr": result.stderr[-4000:],
+        "response": answer.get("response") or "", "stderr": diagnostic,
     }
     receipt["status"] = ("completed" if result.returncode == 0 and
                          answer.get("status") == "SUCCESS" and

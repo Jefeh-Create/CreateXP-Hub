@@ -9,7 +9,7 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
-from gemini_launch import launch
+from gemini_launch import launch, runs
 from server import make_server
 from store import Conflict, Store
 
@@ -30,11 +30,15 @@ class GeminiLaunchTests(unittest.TestCase):
         self.store.approve_directive("mycohub", self.directive_id, {"revision": 1})
 
     def run_with(self, response):
-        completed = subprocess.CompletedProcess(["agy"], 0, json.dumps(response), "")
+        completed = subprocess.CompletedProcess(
+            ["agy"], 0, json.dumps({"event": "result", "result": response}) + "\n", "")
         with patch("gemini_launch.shutil.which", return_value="agy"), patch(
             "gemini_launch.subprocess.run", return_value=completed
-        ):
-            return launch(self.store, "mycohub", self.directive_id, 1)
+        ) as runner:
+            receipt = launch(self.store, "mycohub", self.directive_id, 1)
+            self.assertNotIn("Produce an R3 plan", " ".join(runner.call_args.args[0]))
+            self.assertIn("Produce an R3 plan", runner.call_args.kwargs["input"])
+            return receipt
 
     def test_success_dispatches_once(self):
         receipt = self.run_with({
@@ -52,6 +56,20 @@ class GeminiLaunchTests(unittest.TestCase):
             self.run_with({
                 "status": "SUCCESS", "response": "", "denied_actions": [{"action": "command"}],
             })
+        self.assertEqual(self.store.workspace("mycohub")["directiveWorkflows"][0]["status"],
+                         "approved-awaiting-dispatch")
+
+    def test_authentication_failure_redacts_sign_in_url(self):
+        completed = subprocess.CompletedProcess(
+            ["agy"], 1, "", "Authentication required. Please visit https://accounts.google.com/private-code")
+        with patch("gemini_launch.shutil.which", return_value="agy"), patch(
+            "gemini_launch.subprocess.run", return_value=completed
+        ):
+            with self.assertRaisesRegex(Conflict, "did not complete"):
+                launch(self.store, "mycohub", self.directive_id, 1)
+        receipt = runs(self.store, "mycohub")[str(self.directive_id)][0]
+        self.assertEqual(receipt["stderr"],
+                         "Antigravity sign-in required. Run 'agy login' on the Studio host.")
         self.assertEqual(self.store.workspace("mycohub")["directiveWorkflows"][0]["status"],
                          "approved-awaiting-dispatch")
 
