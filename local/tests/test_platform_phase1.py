@@ -102,6 +102,25 @@ class NeedsYou(PlatformBase):
         self.assertEqual(portfolio["mycoquest-undergrowth"]["openDirectives"], 1)
         self.assertEqual([card["id"] for card in portfolio["mycohub"]["board"]["checkpointed"]], [task_id])
 
+    def test_dashboard_distinguishes_open_checkpoint_from_director_completion(self):
+        task_id = self.dispatched()
+        directive_id = self.store.assignments()[0]["sourceDirectiveId"]
+        self.store.acknowledge_directive("mycohub", directive_id,
+                                         {"revision": 1, "agent": "copilot"})
+        checkpoint = self.checkpoint(task_id)
+        current = next(item for item in self.store.studio()["assignments"] if item["id"] == task_id)
+        self.assertFalse(current["finalized"])
+        self.assertEqual(current["checkpoint"]["next_action"], "n")
+        self.store.studio_write("mycohub", "complete", {
+            "taskId": task_id, "owner": "copilot", "checkpointId": checkpoint["id"],
+            "recordedBy": "director", "confirmed": True, "noDeliverable": True,
+            "outcome": "Planning work complete", "evidence": "Reviewed checkpoint",
+        })
+        closed = next(item for item in self.store.studio()["assignments"] if item["id"] == task_id)
+        self.assertTrue(closed["finalized"])
+        self.assertEqual(closed["completion"]["actor"], "director")
+        self.assertEqual(closed["completion"]["outcome"], "Planning work complete")
+
     def test_platform_views_write_nothing(self):
         self.dispatched()
         before = self.path_bytes()

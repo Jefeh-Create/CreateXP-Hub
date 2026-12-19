@@ -614,7 +614,32 @@ class Store(OperationsMixin):
         def last_touched(item):
             moments = [item["dispatch"]["recorded"] if item.get("dispatch") else ""]
             moments += [entry["recorded_at"] for entry in item["checkpoints"] + item["transfers"]]
+            if item.get("completion"):
+                moments.append(item["completion"]["recorded"])
             return max(moments)
+
+        assignments = []
+        for item in work:
+            checkpoint = item["latestCheckpoint"]
+            completion = item.get("completion")
+            finalized = (item["status"] == "completed" and bool(completion)
+                         or item["status"] == "accepted" and bool(item.get("candidateId")))
+            assignments.append({
+                "project": item["project"], "projectName": item["projectName"],
+                "id": item["id"], "title": item["title"], "owner": item["owner"],
+                "status": item["status"], "finalized": finalized,
+                "recordIssue": item.get("completionIssue"),
+                "branch": item["branch"], "revision": item["revision"],
+                "candidateId": item.get("candidateId"),
+                "awaitingAcknowledgement": bool(item["dispatch"] and not item["acknowledgement"]),
+                "checkpoint": ({key: checkpoint[key] for key in
+                               ("completed", "outstanding", "blocker", "next_action", "recorded_at")}
+                               if checkpoint else None),
+                "completion": ({"outcome": completion["outcome"], "recorded": completion["recorded"],
+                                "actor": completion["actor"]} if completion else None),
+                "updatedAt": last_touched(item),
+                "href": self._href(item["project"], "hub-tasks", work=item["id"]),
+            })
 
         crew = []
         for agent, name in CREW:
@@ -664,7 +689,8 @@ class Store(OperationsMixin):
                                    for item in items if item["status"] == status]
                           for status in sorted({item["status"] for item in items})},
             })
-        return {"needsYou": needs, "attention": len(needs), "crew": crew, "portfolio": portfolio}
+        return {"needsYou": needs, "attention": len(needs), "crew": crew,
+                "portfolio": portfolio, "assignments": assignments}
 
     ACTIVITY_CATEGORIES = ("directive", "approval", "dispatch", "checkpoint", "completion", "handoff", "session",
                            "availability", "qa", "return")

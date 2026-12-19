@@ -425,6 +425,60 @@ function assignmentBar(totals) {
     <ul class="cxp-status-legend">${entries.map(([status, count]) => `<li class="status-${esc(status)}"><span aria-hidden="true"></span><b>${count}</b> ${esc(hub.taskLabel(status))}</li>`).join('')}</ul>`;
 }
 
+function assignmentCard(item) {
+  const checkpoint = item.checkpoint;
+  const state = item.recordIssue ? 'Record needs review'
+    : item.awaitingAcknowledgement ? 'Awaiting acknowledgement'
+    : checkpoint?.blocker ? 'Blocked'
+    : item.status === 'checkpointed' ? 'Checkpoint recorded'
+    : item.status === 'awaiting-qa' ? 'Awaiting QA'
+    : 'Assigned · no checkpoint';
+  const next = item.recordIssue || checkpoint?.blocker || checkpoint?.next_action
+    || (item.awaitingAcknowledgement ? 'Confirm the agent received the directive.'
+      : 'Record a checkpoint to show what has started and what comes next.');
+  return `<li class="cxp-focus-card agent-${esc(item.owner)}">
+    <div class="cxp-focus-meta">${projectTag(item.project, item.projectName)}
+      <span class="cxp-focus-state">${esc(state)}</span></div>
+    <a class="cxp-focus-title" href="${esc(item.href)}">${esc(item.title)}</a>
+    <p class="cxp-focus-next"><b>Next</b> ${esc(next)}</p>
+    ${checkpoint?.completed ? `<p class="cxp-focus-done"><b>Recorded progress</b> ${esc(checkpoint.completed)}</p>` : ''}
+    <div class="cxp-focus-foot"><span>${agentDot(item.owner)}${esc(agentLabel(item.owner))}</span>
+      <span>${item.updatedAt ? `Updated ${esc(ago(item.updatedAt))}` : 'No update recorded'}</span></div>
+  </li>`;
+}
+
+function focusBoard() {
+  const assignments = studio.assignments || [];
+  const open = assignments.filter((item) => !item.finalized && item.status === 'active');
+  const review = assignments.filter((item) => !item.finalized && item.status !== 'active');
+  const finalized = assignments.filter((item) => item.finalized);
+  const byUpdate = (a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '');
+  open.sort(byUpdate);
+  review.sort(byUpdate);
+  finalized.sort(byUpdate);
+  return `<section class="cxp-section cxp-focus" aria-labelledby="focus-title">
+    <div class="cxp-panel-head"><h2 id="focus-title">Work in focus</h2>
+      <span class="dim">Recorded assignments and checkpoints. Assignment alone does not mean an agent is running.</span>
+      <a class="cxp-more" href="#project-board">Project boards →</a></div>
+    <div class="cxp-focus-columns">
+      <div class="cxp-focus-group"><h3>Assigned <span>${open.length}</span></h3>
+        ${open.length ? `<ul class="cxp-focus-list">${open.map(assignmentCard).join('')}</ul>`
+          : '<p class="cxp-empty">No assignments waiting for a first checkpoint.</p>'}</div>
+      <div class="cxp-focus-group"><h3>Review and next steps <span>${review.length}</span></h3>
+        ${review.length ? `<ul class="cxp-focus-list">${review.map(assignmentCard).join('')}</ul>`
+          : '<p class="cxp-empty">No work awaiting a recorded next step.</p>'}</div>
+    </div>
+    <details class="cxp-finalized"><summary>Finalized work <b>${finalized.length}</b></summary>
+      ${finalized.length ? `<ul>${finalized.map((item) => `<li>${projectTag(item.project, item.projectName)}
+        <a href="${esc(item.href)}">${esc(item.title)}</a>
+        <small>${esc(item.status === 'accepted' ? 'Director accepted the candidate'
+          : item.completion?.outcome || 'Director completion recorded')}${item.completion?.recorded
+          ? ` · ${esc(stamp(item.completion.recorded))}` : ''}</small></li>`).join('')}</ul>`
+        : '<p class="cxp-empty">No assignments have a final acceptance or completion receipt yet.</p>'}
+    </details>
+  </section>`;
+}
+
 function quickActions() {
   const current = hub.getProject();
   return `<div class="cxp-quick">
@@ -475,6 +529,7 @@ function operationsDashboard() {
       </div>
     </section>
     ${ticker(activity.slice(0, 10))}
+    ${focusBoard()}
     <div class="cxp-ops-grid">
       <section class="cxp-panel cxp-queue" aria-labelledby="needs-title">
         <div class="cxp-panel-head"><h2 id="needs-title">Needs you</h2><span class="dim">Mission queue, oldest first, across all projects</span>
