@@ -28,6 +28,7 @@ from urllib.request import urlopen
 from mimetypes import guess_type
 
 from github_sync import GitHubUnavailable, list_branches, list_commits
+from gemini_launch import launch as launch_gemini, runs as gemini_runs
 from manifest import ManifestError, validate_manifests
 from store import Conflict, Store
 from maintenance_lock import DatabaseLease
@@ -37,7 +38,7 @@ ROUTE = re.compile(r"/api/workspaces/([a-z0-9-]+)(?:/tasks/([a-z0-9-]+)/records)
 CORRESPONDENCE = re.compile(r"/api/workspaces/([a-z0-9-]+)/correspondence")
 CANDIDATES = re.compile(r"/api/workspaces/([a-z0-9-]+)/candidates")
 DIRECTIVE_ACTION = re.compile(
-    r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch|acknowledge|routing)")
+    r"/api/workspaces/([a-z0-9-]+)/directives/(\d+)/(revisions|approve|dispatch|acknowledge|routing|launch-gemini)")
 AGENT_OFFICE = re.compile(r"/api/agents/([a-z0-9-]{1,40})")
 AGENT_AVAILABILITY = re.compile(r"/api/agents/([a-z0-9-]{1,40})/availability")
 ROLE_ROUTE = re.compile(r"/api/roles/([a-z0-9-]{1,40})")
@@ -249,6 +250,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(404, {"error": "Workspace not found"})
             if self.server.profile_name == "createxp-hub":
                 data["localPermissions"] = not self.server.remote_hosts
+                data["geminiRuns"] = gemini_runs(self.server.store, match[1])
                 for item in data["hubWorkItems"]:
                     backup = item.get("backup") or {}
                     if item["transfers"] and item["owner"] == backup.get("agent"):
@@ -344,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(400, {"error": str(error)})
         body = self.rfile.read(size)
         body_hash = hashlib.sha256(body).hexdigest()
-        if SITE_BUILD.fullmatch(path) or BACKUP_HANDOFF.fullmatch(path):
+        if SITE_BUILD.fullmatch(path) or BACKUP_HANDOFF.fullmatch(path) or path.endswith("/launch-gemini"):
             return self.write_external(path, key, body, body_hash)
         # A retried write (same key) returns the first result instead of recording it twice.
         # Writes with the same key are serialised, so a retry that overlaps the first waits for it.
@@ -557,6 +559,16 @@ class Handler(BaseHTTPRequestHandler):
                     if self.server.profile_name != "createxp-hub":
                         return reply(404, {"error": "Route not found"})
                     result = self.server.store.route_directive(workspace, directive_id, request)
+                elif action == "launch-gemini":
+                    if self.server.profile_name != "createxp-hub" or not defer_external:
+                        return reply(400, {"error": "A Studio idempotency key is required"})
+                    revision = request.get("revision")
+                    if type(revision) is not int or revision < 1:
+                        raise ValueError("Expected a directive revision")
+                    self.deferred_effect = lambda: launch_gemini_locked(
+                        self.server, workspace, directive_id, revision)
+                    self.deferred_effect_kind = "gemini"
+                    result = None
                 else:
                     result = self.server.store.record_manual_dispatch(workspace, directive_id, request)
             else:
@@ -727,6 +739,11 @@ def start_claude_console(command, working_directory, environment):
     process = subprocess.Popen(command, cwd=working_directory, env=environment,
                                creationflags=flags, startupinfo=startup)
     return process.pid
+
+
+def launch_gemini_locked(server, workspace, directive_id, revision):
+    with server.key_lock(f"gemini-directive-{workspace}-{directive_id}"):
+        return launch_gemini(server.store, workspace, directive_id, revision)
 
 
 def launch_backup_session(server, workspace, task_id, transfer_id, trigger):

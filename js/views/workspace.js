@@ -252,6 +252,17 @@ function directiveHistory(entry, workflow, revision) {
     history.push({ recorded: route.recorded, markup: `<li><strong>${esc(label)}</strong> · revision ${route.revision}
       ${route.to_agent ? `· to ${esc(agentName(route.to_agent))}` : ''} · ${esc(route.reason)} · ${esc(stamp(route.recorded))}</li>` });
   }
+  for (const run of (CXP && workspace.geminiRuns?.[String(entry.id)]) || []) {
+    const state = run.status === 'completed' ? 'Gemini returned a response' : 'Gemini run failed';
+    const usage = run.usage?.total_tokens == null ? 'usage unavailable' : `${run.usage.total_tokens} tokens`;
+    history.push({recorded: run.recorded, markup: `<li><strong>${esc(state)}</strong>
+      · revision ${esc(run.revision)} · ${esc(usage)} · run <code>${esc(run.runId)}</code>
+      <details><summary>Run receipt</summary>
+        ${run.deniedActions?.length ? `<p>Denied actions: ${esc(JSON.stringify(run.deniedActions))}</p>` : ''}
+        ${run.stderr ? `<p>CLI output: ${esc(run.stderr)}</p>` : ''}
+        <pre>${esc(run.response || 'No response')}</pre>
+      </details></li>`});
+  }
   history.sort((a, b) => (a.recorded || '').localeCompare(b.recorded || ''));
   return `<ol class="hub-directive-history">${history.map((item) => item.markup).join('') || '<li>Draft filed; no approval or dispatch yet.</li>'}</ol>`;
 }
@@ -278,7 +289,8 @@ function directiveActions(entry, workflow, revision) {
     'needs-approval': 'Changes require fresh approval.',
     'approved-awaiting-dispatch': restricted ? 'Check qualifications and authorize the recipient before sending.'
       : workspace.resources?.heldAgents.includes(recipient) ? 'Reserve reached. Review capacity before sending.'
-      : 'Copy once, send in the recipient’s session, then record delivery here. No automated launch.',
+      : recipient === 'gemini' ? 'Run the approved packet with local Gemini, or send it manually and record delivery.'
+        : 'Copy once, send in the recipient’s session, then record delivery here. No automated launch.',
     'manually-dispatched': 'Wait for confirmation. Record acknowledgment only when received.',
     acknowledged: 'Follow the assignment for execution reports and checkpoints.',
     deferred: 'Paused. File a new revision to resume.',
@@ -296,6 +308,13 @@ function directiveActions(entry, workflow, revision) {
     controls.push(directiveApprovalForm(entry.id, revision.revision));
   } else if (workflow.status === 'approved-awaiting-dispatch') {
     controls.push(restricted ? permissionForm(workflow, recipient) : directiveDispatchForm(entry.id, revision.revision, recipient, revision.candidate_sha));
+    if (CXP && !restricted && recipient === 'gemini') {
+      controls.push(`<form data-hub-form="launch-gemini" class="hub-action-form">
+        <input type="hidden" name="directiveId" value="${entry.id}">
+        <input type="hidden" name="revision" value="${revision.revision}">
+        <button class="btn pri" type="submit">Run with Gemini</button>
+      </form>`);
+    }
   } else if (CXP && workflow.status === 'manually-dispatched') {
     controls.push(directiveAcknowledgeForm(entry.id, revision, workflow.recipient || revision.agent));
   }
@@ -1295,7 +1314,7 @@ function operationalCompletion(item) {
 export async function submit(form, render) {
   const button = form.querySelector('button[type="submit"]');
   const formView = location.hash;
-  const payload = Object.fromEntries(new FormData(form));
+  let payload = Object.fromEntries(new FormData(form));
   const formType = form.dataset.hubForm;
   const hubRecordRoutes = {
     decisions: `${base}/studio/decisions`, runs: `${base}/studio/runs`,
@@ -1493,6 +1512,18 @@ export async function submit(form, render) {
     actionConfirmed = true;
     url = `${base}/directives/${directive.id}/dispatch`;
     payload.revision = Number(payload.revision);
+  } else if (form.dataset.hubForm === 'launch-gemini') {
+    const workflow = directiveWorkflow(Number(payload.directiveId));
+    const revision = currentDirectiveRevision(workflow);
+    if (!revision || revision.revision !== Number(payload.revision) ||
+        workflow.status !== 'approved-awaiting-dispatch' || (workflow.recipient || revision.agent) !== 'gemini') {
+      toast('Gemini directive changed. Reload before running it.', 6500);
+      return;
+    }
+    if (!confirm(`Run approved directive #${workflow.id}, revision ${revision.revision}, with local Gemini?\n\nStudio will record dispatch after Gemini returns a response without denied actions. This may take several minutes.`)) return;
+    actionConfirmed = true;
+    url = `${base}/directives/${workflow.id}/launch-gemini`;
+    payload = {revision: revision.revision};
   } else {
     payload.parent = payload.parent ? Number(payload.parent) : null;
   }
@@ -1517,6 +1548,7 @@ export async function submit(form, render) {
       document.querySelector('#main').focus({preventScroll: true});
     }
     toast(CXP ? (reply?.replayed ? 'Already saved on an earlier attempt'
+      : form.dataset.hubForm === 'launch-gemini' ? 'Gemini returned a response · dispatch recorded'
       : form.dataset.hubForm === 'dispatch-directive' ? 'Dispatch recorded · awaiting the agent’s acknowledgement'
       : form.dataset.hubForm === 'acknowledge-directive' ? 'Acknowledgement recorded · directive delivered'
       : 'Filed in Create XP Hub') : 'Filed in MycoHub');
