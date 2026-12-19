@@ -33,11 +33,12 @@ class GeminiLaunchTests(unittest.TestCase):
         completed = subprocess.CompletedProcess(
             ["agy"], 0, json.dumps({"event": "result", "result": response}) + "\n", "")
         with patch("gemini_launch.shutil.which", return_value="agy"), patch(
-            "gemini_launch.subprocess.run", return_value=completed
+            "gemini_launch.subprocess.run", side_effect=[
+                subprocess.CompletedProcess(["agy", "login", "--status"], 0, "", ""), completed]
         ) as runner:
             receipt = launch(self.store, "mycohub", self.directive_id, 1)
-            self.assertNotIn("Produce an R3 plan", " ".join(runner.call_args.args[0]))
-            self.assertIn("Produce an R3 plan", runner.call_args.kwargs["input"])
+            self.assertNotIn("Produce an R3 plan", " ".join(runner.call_args_list[-1].args[0]))
+            self.assertIn("Produce an R3 plan", runner.call_args_list[-1].kwargs["input"])
             return receipt
 
     def test_success_dispatches_once(self):
@@ -63,13 +64,25 @@ class GeminiLaunchTests(unittest.TestCase):
         completed = subprocess.CompletedProcess(
             ["agy"], 1, "", "Authentication required. Please visit https://accounts.google.com/private-code")
         with patch("gemini_launch.shutil.which", return_value="agy"), patch(
-            "gemini_launch.subprocess.run", return_value=completed
+            "gemini_launch.subprocess.run", side_effect=[
+                subprocess.CompletedProcess(["agy", "login", "--status"], 0, "", ""), completed]
         ):
             with self.assertRaisesRegex(Conflict, "did not complete"):
                 launch(self.store, "mycohub", self.directive_id, 1)
         receipt = runs(self.store, "mycohub")[str(self.directive_id)][0]
         self.assertEqual(receipt["stderr"],
                          "Antigravity sign-in required. Run 'agy login' on the Studio host.")
+        self.assertEqual(self.store.workspace("mycohub")["directiveWorkflows"][0]["status"],
+                         "approved-awaiting-dispatch")
+
+    def test_missing_sign_in_stops_before_model_run(self):
+        with patch("gemini_launch.shutil.which", return_value="agy"), patch(
+            "gemini_launch.subprocess.run",
+            return_value=subprocess.CompletedProcess(["agy", "login", "--status"], 1, "", "not signed in"),
+        ) as runner:
+            with self.assertRaisesRegex(Conflict, "sign-in required"):
+                launch(self.store, "mycohub", self.directive_id, 1)
+            runner.assert_called_once()
         self.assertEqual(self.store.workspace("mycohub")["directiveWorkflows"][0]["status"],
                          "approved-awaiting-dispatch")
 

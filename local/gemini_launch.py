@@ -46,6 +46,15 @@ def launch(store, workspace, directive_id, revision):
         executable = str(installed) if installed.is_file() else None
     if not executable:
         raise Conflict("Antigravity CLI is unavailable on the Studio host")
+    try:
+        auth = subprocess.run(
+            [executable, "login", "--status"], capture_output=True, text=True,
+            encoding="utf-8", timeout=15, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Conflict(f"Could not check Antigravity sign-in: {error}") from error
+    if auth.returncode != 0:
+        raise Conflict("Antigravity sign-in required. Run 'agy login' on the Studio host.")
     project = Path(data["workspaceLink"]["path"]).resolve()
     if not project.is_dir():
         raise Conflict("The registered project workspace is unavailable")

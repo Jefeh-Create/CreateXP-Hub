@@ -1554,7 +1554,8 @@ export async function submit(form, render) {
       : 'Filed in Create XP Hub') : 'Filed in MycoHub');
   } catch (error) {
     const message = posted ? 'Saved, but refresh failed. Retry to reconnect without creating another entry.' : error.message;
-    if (form.dataset.hubForm === 'launch-gemini' && /Gemini did not complete the directive/.test(error.message)) {
+    if (form.dataset.hubForm === 'launch-gemini' &&
+        /Gemini did not complete the directive|Antigravity sign-in required/.test(error.message)) {
       clearPending(form);
       try {
         workspace = await request(base);
