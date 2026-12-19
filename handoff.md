@@ -1,0 +1,16 @@
+﻿# Directive 121 review handoff
+- Worktree: `C:\Users\jeyma\CreateXP-Hub-review`; branch `relay/review-20261218` at `42a5592`; relay-r2 worktree untouched.
+- R1 tip confirmed: `e444e5541ff53f7a32edf6458edf1420e94d28f4` on `relay/r1-job-format`.
+- R1 contains exactly `Invoke-RelayRoute.ps1`, `Test-RelayRoute.ps1`, and `handoff.md`; implementation and handoff align.
+- R1 review: typed fields, 1200 text-element brief bound, secret screening, duplicate-key refusal, hop limit, and rerun idempotence present.
+- R2 review: only review/research/sort auto-wake; build/docs refused; cap checks precede run; watchdog enforces tokens/time; daily cap and JSONL accounting present.
+- R2 has one agent-launch function and fake-only tests; tests do not start a real agent/model.
+- `Test-RelayRoute.ps1` (Windows PowerShell 5.1): PASS, 12 decisions and idempotence.
+- `Test-RelayAutoWake.ps1` (Windows PowerShell 5.1): PASS, fake-path caps/refusals/accounting/idempotence.
+- Hub regression: 170/171; known baseline failure `test_unknown_stale_and_zero_capacity_values_are_distinct` (stale vs expected unknown).
+- No relay defects found; no fixes or commits made. `git diff --check` passed; review branch has no code changes.
+- R1/R2 are code-ready, but not pushable as a complete stack until all prerequisite Hub commits from Dec 9 onward are published, including `6003577` then `b229840`.
+- Then publish R1 `e444e55`, then R2 `42a5592`; do not publish R2 before its base/R1.
+- #118 cleanup: R1 tip and files confirmed in `CreateXP-Hub`; remote contains neither `b229840` nor `6003577` (no remote branches contain them).
+- Dry merge check against `origin/main` could not complete: `git merge-tree --write-tree` needs object writes in the shared repository outside this worktree, denied by sandbox.
+- No merges, pushes, Studio updates, package installs, or real model runs performed.
