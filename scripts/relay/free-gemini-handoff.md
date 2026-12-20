@@ -10,5 +10,5 @@
 - Antigravity is installed and signed in on this PC. Its free Gemini quota showed 39% remaining on 2026-12-18 before the blocked planning run.
 - Directive #122 revision 1 was delivered in Antigravity conversation `059dcf61-5b1a-40b1-9796-eb90ab440ac8`. The Director recorded the dispatch and acknowledgement in production Studio. Gemini's plan is Studio correspondence #123, Codex review is #124, and the planning assignment has a Director completion receipt. R3 implementation and Director acceptance of the plan are separate pending decisions.
 - The adapter does not yet connect to the R2 PowerShell router or Studio API. Do not infer a completed dispatch from a process exit alone.
-- The isolated Studio Gemini launch work is committed on `codex/studio-gemini-launch` at `31f400a`. It is not yet the production release. This standalone relay adapter is separate from that Studio endpoint.
+- The Studio Gemini launch was subsequently released from the isolated candidate lineage at `00836c8` on 2026-12-19. This standalone relay adapter remains separate from that Studio endpoint.
 - Next: review the R3 plan in Studio #123/#124 and choose implementation scope; then integrate any approved relay adapter with job intake, time and token caps, and Studio receipts. R2 still launches the retired Gemini CLI.
