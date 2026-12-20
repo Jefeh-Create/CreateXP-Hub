@@ -13,4 +13,4 @@
 - The separate `origin` remote (`mycoquest-command-center`) still has no relay branches; its `main` is `a1c4315`. Do not describe that remote as the CreateXP-Hub publication target.
 - `git merge-tree --write-tree origin/main relay/r2-autowake` succeeded, tree `d9dcc0084042b99d48626ba692d49b4790d994a1`; this is a dry merge, not a branch merge.
 - Repeated Windows PowerShell 5.1 relay checks: R1 and R2 PASS. Repeated Python Hub suite: 170/171, same known capacity `stale` versus `unknown` failure.
-- No relay code fixes were required. Review assignment #121 is ready for an accurate Studio checkpoint and Director disposition. R1/R2 publication is verified; full Gemini/Copilot integration is separate follow-on work.
+- No relay code fixes were required. Production Studio #121 now has checkpoint #9 and a Director completion receipt, verified on build `00836c8`. R1/R2 publication is verified; full Gemini/Copilot integration is separate follow-on work.
