@@ -9,4 +9,5 @@
 - The executor contains no real agent launcher, push, merge, or cleanup of review worktrees. R2's production auto-wake remains review/research/sort only.
 - Test result: 4 integration checks passed, covering main checkout isolation, review packet, cap/hop refusal, duplicate delivery, and replay after an interrupted fake write. `git diff --check` passed.
 - Limitations: the review packet is a file for Studio intake, not a Studio approval record. The existing Hub suite has one known baseline capacity test failure (`stale` versus `unknown`).
+- Copilot pilot preparation: the VS Code `copilot.exe` shim is present, but `copilot --help` reports that Copilot CLI is not installed. `gh copilot --help` offers a download path; no download or real Copilot run was started.
 - Next: independent QA of this branch; then build a separate provider-specific Copilot pilot with explicit scoped permissions and receipt verification. Real build dispatch stays disabled until its terms and permissions are verified. Gemini integration can use the same foundation after its own adapter is evaluated.
