@@ -8,6 +8,7 @@ import argparse
 from contextlib import closing
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -65,7 +66,13 @@ def load_job(path):
     usage = job["usage"]
     for field in ("cap_runs", "cap_tokens", "cap_minutes"):
         value = usage.get(field)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or (isinstance(value, float) and not math.isfinite(value)) or value <= 0
+                or (field != "cap_minutes" and not isinstance(value, int))):
+            raise ValueError(f"Invalid {field}")
+    for field in ("run_count", "tokens_used", "wall_clock_seconds"):
+        value = usage.get(field)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise ValueError(f"Invalid {field}")
     return raw, job
 
@@ -107,6 +114,10 @@ def record_or_replay(db, job, digest, base, branch, worktree, daily_cap):
 
 def ensure_worktree(repo, worktree, branch, base):
     if worktree.exists():
+        source_common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+        target_common = Path(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+        if source_common != target_common:
+            raise RuntimeError("Existing checkout does not belong to the supplied repository")
         if Path(git(worktree, "rev-parse", "--show-toplevel")).resolve() != worktree.resolve():
             raise RuntimeError("Existing path is not the reserved worktree")
         if git(worktree, "symbolic-ref", "--short", "HEAD") != branch:

@@ -83,6 +83,36 @@ class FakeBuild(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside"):
             MODULE.run(path, self.repo, self.relay, self.repo / ".worktrees", 3)
 
+    def test_invalid_usage_is_rejected_before_reservation(self):
+        cases = [(field, value) for field in ("cap_runs", "cap_tokens", "cap_minutes")
+                 for value in (float("nan"), float("inf"), -float("inf"), True, 0, -1)]
+        cases += [(field, 0.5) for field in ("cap_runs", "cap_tokens")]
+        cases += [(field, value) for field in ("run_count", "tokens_used", "wall_clock_seconds")
+                  for value in (None, True, -1, 0.5, "0", float("nan"))]
+        for field, value in cases:
+            with self.subTest(field=field, value=value):
+                path = self.stage("badusage1")
+                job = json.loads(path.read_text())
+                job["usage"][field] = value
+                path.write_text(json.dumps(job), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Invalid " + field):
+                    self.run_job(path)
+                self.assertFalse((self.relay / "r3-jobs.sqlite3").exists())
+                self.assertFalse(self.worktrees.exists())
+
+    def test_foreign_clone_is_rejected_without_modification(self):
+        path = self.stage("foreign01")
+        self.worktrees.mkdir()
+        foreign = self.worktrees / "foreign01"
+        git(self.repo, "clone", "--quiet", str(self.repo), str(foreign))
+        git(foreign, "checkout", "-b", "relay/r3-foreign01")
+        with self.assertRaisesRegex(RuntimeError, "does not belong"):
+            self.run_job(path)
+        self.assertEqual(git(foreign, "rev-parse", "HEAD"), self.base)
+        self.assertEqual(git(foreign, "status", "--porcelain"), "")
+        self.assertFalse((foreign / "r3-fake-result.txt").exists())
+        self.assertFalse((self.relay / "needs-jeffry" / "foreign01.review.json").exists())
+
     def test_duplicate_json_property_is_rejected(self):
         path = self.stage("fakejob04")
         path.write_text(path.read_text()[:-1] + ',"job_id":"fakejob05"}', encoding="utf-8")
